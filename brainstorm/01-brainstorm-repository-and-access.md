@@ -13,7 +13,10 @@ each server through Cloudflare with credentials that keep unmerged branches away
   - one for the prod servers, used by staging, prod and shared, from `main` only
   - one for uat and dev, which cannot read any prod secret or log in to a prod server
 - Five GitHub environments (`staging`, `prod`, `shared`, `uat`, `dev`), each holding only what it
-  needs. Only `uat` accepts any branch.
+  needs. Only `uat` accepts any branch. Made 2026-12-14, with no repository-wide secret. Each holds
+  `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_TENANCY_OCID`, `OCI_REGION`, `OCI_PRIVATE_KEY` and
+  `SSH_PRIVATE_KEY`: the `pons` identity and `pons-ci` key in `staging`, `prod` and `shared`; the
+  `pons-uat-dev` identity and `pons-ci-uat-dev` key in `uat` and `dev`.
 - Encryption keys for `staging`, `prod`, `shared` and `dev`, made by the owner, plus an offline
   recovery key that can open every secrets file.
 - Runs that touch the same server wait for each other.
@@ -22,15 +25,20 @@ each server through Cloudflare with credentials that keep unmerged branches away
 build guide where it allows a migration that is not backward compatible (constitution VII forbids it).
 **Out of scope:** changing anything on a server (brief 2); version and promotion checks (brief 7);
 empty folders or placeholder files for later briefs (constitution XI).
-**Waiting on:** a linked terra change: a second pons cloud identity limited to uat and dev, the
-existing one narrowed to prod, and a second SSH key on uat and dev in place of the shared one.
+**Waiting on:** nothing. The linked terra change (a second pons cloud identity limited to uat and dev,
+the existing one narrowed to prod, a second SSH key for uat and dev) is applied and proved, terra spec
+011. Its contract is terra's `docs/pons/credentials.md`.
 **Open questions:**
 - ~~Whether terra must replace dev to change its SSH key~~ Resolved 2026-12-14: no. terra sets keys at
   first boot only and leaves them to pons afterwards, so pons swaps the key on dev in place. uat gets
   the new key each time it is created.
-- How the key swap on dev is run, since this brief otherwise changes nothing on a server.
+- ~~How the key swap on dev is run, since this brief otherwise changes nothing on a server~~ Resolved
+  2026-12-14: done once by hand, outside this brief; the result is in terra's
+  `docs/proofs/0011-split-pons-credentials.md`.
 - Accepted risk: uat and dev share a set, so a uat run from a branch could reach dev while it is
-  running. dev will hold the owner's git and agent credentials. Revisit if anyone else can push.
+  running. So **no git credential that can push may ever be on dev**, the owner's included (terra spec
+  011 FR-015): `main` has no branch protection, so one would lead to the prod set. Read-only git
+  credentials and agent credentials are allowed. Revisit if anyone else can push.
 
 ## Why
 Today terra gives pons one cloud identity that reads every prod secret, including the database admin
