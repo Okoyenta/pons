@@ -1,0 +1,92 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Current state
+
+**No Ansible code exists yet.** The repository holds the constitution, the build guide and the Spec
+Kit setup. Paths, playbooks and workflows named below are the planned design; check that one exists
+before relying on it. Update this section as build steps land.
+
+- `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
+- `pons Infrastructure Repository Build Guide.md`: the design: repository layout, terra's handover,
+  memory budget, deploy flow and the 10-step "Build order". Where the two differ, the constitution
+  wins. Known difference: the guide allows a non-backward-compatible migration with a restore plan;
+  the constitution (VII) does not.
+
+Work follows the guide's build order, one step at a time, each through Spec Kit:
+`/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement`.
+Specs go in `specs/NNN-name/`. Every plan must pass the constitution's 11-point Constitution Check,
+which also lists what every spec must state.
+
+## What pons is
+
+Ansible, run by GitHub Actions, that installs and configures everything on the servers. It is one of
+three repositories:
+
+- **terra** (`../terra`, Terraform): anything rented: servers, networks, DNS, tunnels, Access apps,
+  buckets, the MySQL system, alarms. A need for a new hostname, port route, bucket or vault secret is
+  a linked terra change, never done here. `../terra/docs/pons/dev-role.md` is the contract for the
+  dev server.
+- **pons**: the software running on those servers.
+- **fabrica**: application code and images, web apps on Cloudflare Pages, mobile apps.
+
+pons learns about terra only through instance tags (`env`, `role`, `managed_by = terra`, read by the
+`oracle.oci.oci` dynamic inventory), terra outputs copied into `inventory/group_vars/` by PR, and
+`pons-*` OCI Vault secrets read at run time. Never read terra's state.
+
+## Architecture
+
+**Servers.** Prod and staging are not separate machines. Both run on two 6 GB Arm servers, kept apart
+by Compose project, network, database, secrets file and age key:
+
+- `app`: Caddy, `ai-prod` and `ai-staging` APIs, and `ai-shared` (Keycloak and Kill Bill, split by
+  realm and tenant).
+- `workers`: `<app>-worker` containers, PostgreSQL with pgvector, the `monitoring` project, and the
+  nightly backup jobs.
+- `uat` is a throwaway server terra creates to test server-level changes; `dev` hosts code-server and
+  T3 Code and is stopped by default. Neither can reach prod, its MySQL, or its monitoring.
+
+**Traffic.** Cloudflare Tunnel → `cloudflared` on the server → Caddy on `127.0.0.1:80` → container,
+routed by `Host`. No inbound ports are open. SSH uses the same tunnel
+(`cloudflared access ssh`, host `ssh-<role>.appliedintelligent.com`, user `ubuntu`).
+
+**Release flow.** fabrica builds an image → its bot bumps `environments/staging/versions.yml` →
+staging deploys automatically from `main` → a PR copies the same digest to
+`environments/prod/versions.yml` → the owner starts the prod deploy by hand. Rollback is reverting
+the version commit. Migrations run before the switch; a failure leaves the old containers running.
+
+**Secrets come from two places.** App secrets are in `secrets/<env>.sops.yaml`, with one age key each
+for `staging`, `prod`, `shared` and `dev`, plus the owner's offline recovery key. Infrastructure
+credentials stay in the OCI Vault.
+
+## Traps
+
+- `cloudflared` carries every route, SSH included. Upgrade its package only; never touch its config,
+  token or service, and on dev do not touch it at all.
+- `ai-backups-prod` locks objects for 30 days, so every backup needs a unique timestamped name.
+- The MySQL at `10.10.2.20:3306` is reachable only from `app` and `workers`, not from CI or a laptop.
+- A change to base, Docker, Caddy, firewall or `cloudflared` upgrades, or to a Keycloak or Kill Bill
+  version, needs a uat run before merge.
+- Restore drills put prod dumps in scratch databases on the prod side, never in staging.
+- GitHub's free plan has no branch protection or required reviewers here. The workarounds are in the
+  constitution's Active Exceptions.
+- All images must be arm64.
+
+## Commands
+
+There is nothing to build, lint or test yet. The planned checks are `yamllint`, `ansible-lint`, a
+syntax check of every playbook, and scripts that validate `versions.yml` and SOPS encryption, all run
+by `checks.yml`. Add the exact commands here when build step 1 creates them.
+
+Spec Kit's scripts in `.specify/scripts/bash/` are bash; on Windows run them through the Bash tool.
+
+## Working agreements
+
+- Linting, syntax checks and `--check --diff` runs are always allowed. Anything that changes a server,
+  database, backup or shared service needs the owner's explicit approval for that specific change.
+- Never decrypt SOPS files or read vault values, private keys, rendered env files or `.env*` files.
+  If a value is missing, ask.
+- Never deploy to prod or shared from a laptop, and never run state-changing commands on a server
+  outside a reviewed playbook.
+- PR titles say what changes on the servers: "Deploy Peel 1.4.2 to prod".
