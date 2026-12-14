@@ -83,14 +83,16 @@ All servers are `VM.Standard.A1.Flex` (Arm), Ubuntu 24.04 aarch64, user `ubuntu`
 
 terra's outputs (`server_private_ips`, `mysql_endpoint`, `media_buckets`, `media_s3_endpoint`, `object_storage_namespace`, `r2_buckets`, `r2_endpoint`, the `*_secret_id`s) hold no credentials. They rarely change. Copy them into `inventory/group_vars/` by PR, so each change is reviewed.
 
-**Linked terra work these decisions need** (one terra spec each, through Spec Kit, before the pons step that uses it):
+**Linked terra work these decisions need** (one terra spec each, through Spec Kit, before the pons brief that uses it). Updated 14 Dec 2026 to match the briefs in `brainstorm/`:
 
-| terra change | Needed by pons build step |
+| terra change | Needed by pons brief |
 | --- | --- |
+| Split pons's credentials: the existing `pons` identity narrowed to `ai/prod`, a second one limited to `ai/uat` and `ai/dev`, and a second SSH key for uat and dev in place of the shared `pons-ci` | 1 |
+| Mail service for alerts: a sending domain, its DNS records, and an alerts-only credential in `prod-vault` as a `pons-*` secret | 3 |
+| Better Stack heartbeats, one per backup job (free plan: 10, one in use) | 5 |
+| Login hostnames on `app`'s tunnel: `auth` (public, with a Better Stack monitor) and an Access-protected one for Keycloak's admin pages | 6 |
 | Container registry: private OCIR repositories `fabrica/<app>` in `ai`; bootstrap users `registry-pull` (auth token in `prod-vault` as `pons-registry-pull`) and `registry-push` (token copied by the owner into fabrica's `release` environment, like the Pages token); a cleanup rule that never removes an image pulled in the last 90 days | 7 |
-| API hostnames on `app`'s tunnel: `<app>-api` and `<app>-api-staging` for each product, and `auth` for Keycloak, all to `http://localhost:80`; added one product at a time through `stacks/prod/servers.tf`, each with a Better Stack monitor | 6, 7 |
-| Pages projects for the web apps: `<app>` and `<app>-staging` per product, on the `<app>` and `<app>-staging` domains (this widens terra spec 008 PR 2b, which so far covers only the site and blogs) | fabrica |
-| Better Stack heartbeats for the nightly backup jobs (free plan: 10) | 4 |
+| Hostnames for each product, one product at a time: `<app>-api` and `<app>-api-staging` on `app`'s tunnel to `http://localhost:80`, each with a Better Stack monitor (free plan: 10), and Pages projects `<app>` and `<app>-staging` (this widens terra spec 008 PR 2b, which so far covers only the site and blogs) | 8 |
 
 ## Accounts and prerequisites
 
@@ -392,25 +394,29 @@ A server-level change can lock everyone out, so it is tested first:
 
 ## Build order
 
-- [ ] **1. Repository and CI.** Layout, pinned Ansible and collections, `checks.yml`, the GitHub environments with the `pons` OCI key and the `pons-ci` SSH key. The owner creates the age keys (`staging`, `prod`, `shared`, `dev`) and the offline recovery key, and puts each environment's key in its GitHub environment.
-  Done when: the inventory lists `prod-app` and `prod-workers` from a workflow, `ansible -m ping` succeeds through Cloudflare Access, and the recovery key alone opens a test file from each environment, `shared` included.
-- [ ] **2. Server level on uat, then prod.** `base`, `docker`, `caddy`, `firewall`.
-  Done when: a uat run passes, then Caddy's holding page answers at `https://appliedintelligent.com` and `https://staging.appliedintelligent.com`. terra then unpauses the site monitors (`sites_monitored`).
-- [ ] **3. Databases.** MySQL databases and users; AI PostgreSQL on `workers`.
-  Done when: each user can log in to its own database only.
-- [ ] **4. Backups and restore.** Nightly dumps to R2; restore playbook; first drill; the backup heartbeats (linked terra change).
-  Done when: terra's `scripts/backup-proof.sh` passes, a restore of a prod dump into a scratch database matches, and the prod lock refuses an overwrite.
-- [ ] **5. Monitoring.** The monitoring stack, Alloy, exporters, Grafana behind Access, the Watchdog to Better Stack.
-  Done when: Better Stack shows signals and terra switches the heartbeat on; stopping Alertmanager for over 5 minutes emails the owner.
-- [ ] **6. Shared Keycloak and Kill Bill.** `auth` hostname (linked terra change); realms `prod` and `staging`; tenants `prod` and `staging`.
-  Done when: a staging token is refused by the prod realm, and a staging Kill Bill call cannot see prod's tenant.
-- [ ] **7. First API end to end.** Registry (linked terra change); its two API hostnames; fabrica image → staging bump → staging deploy → prod promotion → rollback drill.
-  Done when: the product's staging web app on Pages signs in through `auth` and calls `<app>-api-staging`.
-- [ ] **8. Analytics.** PostHog keys for the APIs per environment; business dashboards and `analytics_ro`.
-  Done when: a server event from staging shows only in PostHog's staging project, and Grafana shows Kill Bill's subscription count.
-- [ ] **9. MySQL admin rotation playbook.** Unblocks terra's runbook `mysql-admin-rotate`.
-- [ ] **10. dev role.** code-server and T3 Code per terra's `docs/pons/dev-role.md`.
-  Done when: terra's dev proof rows 4–6 pass (both web interfaces behind the Cloudflare login; dev cannot reach MySQL or prod).
+The work is split into 12 briefs in `brainstorm/`, one spec each (14 Dec 2026). They replace the 10 steps that stood here. Each brief holds its scope, open questions and the prompt for `/speckit-specify`. Where a brief records a later decision than this guide, the brief wins; the constitution wins over both.
+
+| Done | Brief | Waiting on |
+| --- | --- | --- |
+| [ ] | 1. Repository, checks and reaching the servers | terra: split credentials |
+| [ ] | 2. Server base, on uat then prod | 1 |
+| [ ] | 3. Monitoring and alerts | 2; terra: mail service |
+| [ ] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
+| [ ] | 5. Backups and restore drill | 3, 4; terra: backup heartbeats |
+| [ ] | 6. Shared login (Keycloak) with Google sign-in | 3 to 5; terra: login hostnames; a constitution amendment |
+| [ ] | 7. Release pipeline, proven with a test image | 2 to 4; terra: registry |
+| [ ] | 8. First real API | 4 to 7; fabrica's first image; terra: product hostnames |
+| [ ] | 9. Product analytics and business dashboards | 3, 4, 8 |
+| [ ] | 10. MySQL admin password rotation | 4 |
+| [ ] | 11. Dev server | 1 |
+| [ ] | 12. Billing with Kill Bill, only when a product is about to charge | 3 to 8 |
+
+Decisions in the briefs that change earlier sections of this guide:
+
+- pons has two credential sets, one for prod servers and one for uat and dev, not one shared set (brief 1).
+- Keycloak and Kill Bill are separate pieces of work, and Kill Bill waits (briefs 6 and 12).
+- Users sign in with Google only for now (brief 6).
+- Shared-service upgrades are rehearsed on a scratch copy on the prod side, not on uat, once the constitution is amended (brief 6).
 
 ## Risks and open questions
 

@@ -4,17 +4,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**No Ansible code exists yet.** The repository holds the constitution, the build guide and the Spec
-Kit setup. Paths, playbooks and workflows named below are the planned design; check that one exists
+**No Ansible code exists yet.** The repository holds the constitution, the build guide, the briefs
+and the Spec Kit setup. Paths, playbooks and workflows named below are the planned design; check that one exists
 before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
 - `pons Infrastructure Repository Build Guide.md`: the design: repository layout, terra's handover,
-  memory budget, deploy flow and the 10-step "Build order". Where the two differ, the constitution
-  wins. Known difference: the guide allows a non-backward-compatible migration with a restore plan;
+  memory budget and deploy flow. Where the two differ, the constitution wins. Known difference: the guide allows a non-backward-compatible migration with a restore plan;
   the constitution (VII) does not.
+- `brainstorm/NN-brainstorm-*.md`: 12 briefs, one spec each. They hold decisions later than the guide
+  and win over it. The guide's "Build order" lists them with what each waits on, terra changes included.
 
-Work follows the guide's build order, one step at a time, each through Spec Kit:
+Work follows the briefs, one at a time, each through Spec Kit, starting from the brief's
+"Prompt for /specify":
 `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement`.
 Specs go in `specs/NNN-name/`. Every plan must pass the constitution's 11-point Constitution Check,
 which also lists what every spec must state.
@@ -40,8 +42,8 @@ pons learns about terra only through instance tags (`env`, `role`, `managed_by =
 **Servers.** Prod and staging are not separate machines. Both run on two 6 GB Arm servers, kept apart
 by Compose project, network, database, secrets file and age key:
 
-- `app`: Caddy, `ai-prod` and `ai-staging` APIs, and `ai-shared` (Keycloak and Kill Bill, split by
-  realm and tenant).
+- `app`: Caddy, `ai-prod` and `ai-staging` APIs, and `ai-shared` (Keycloak, split by realm;
+  later Kill Bill, split by tenant, once a product charges money).
 - `workers`: `<app>-worker` containers, PostgreSQL with pgvector, the `monitoring` project, and the
   nightly backup jobs.
 - `uat` is a throwaway server terra creates to test server-level changes; `dev` hosts code-server and
