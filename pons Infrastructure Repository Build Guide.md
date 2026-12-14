@@ -1,0 +1,447 @@
+# pons: Deployment Repository Build Guide
+
+Dec 12, 2026 · @Evaristus Okoyenta · Draft: nothing in pons is built yet
+
+## Summary
+
+pons is the deployment repository, "the bridge" from fabrica (the apps) to terra (the ground they run on). It works like a Kubernetes manifests repository without Kubernetes. Version files say which image of each app runs where, and GitHub Actions runs Ansible to make the servers match them.
+
+pons starts where terra stops, at the operating system. terra hands over running, reachable Ubuntu servers with `cloudflared` already connected. pons installs and configures everything on them, for our own apps and for third-party services alike.
+
+**What pons deploys, and what it does not.** Each product has three parts. Its **web app** (Vite and TanStack, static files) runs on Cloudflare Pages, and its **mobile apps** (the same web app wrapped with Capacitor) ship through the app stores: fabrica deploys both, and pons never sees them. pons deploys what runs on our servers: each product's **API** (Express), its **workers**, any Python or Rust services, and the shared services (Keycloak, Kill Bill, PostgreSQL, monitoring).
+
+Goals for the first version:
+
+- Staging and prod run as two separate Docker Compose projects on the prod servers, with separate databases. One shared Keycloak and one shared Kill Bill serve both, kept apart by a realm and a tenant per environment.
+- A version bump from fabrica deploys to staging by itself. Prod changes only when the owner merges a prod bump and starts the deploy.
+- The same image (same digest) is promoted from staging to prod. Rollback means reverting the version commit.
+- Every database is dumped to Cloudflare R2 every night, and a restore has been tested.
+- Server-level changes (OS, Docker, Caddy, host firewall) are tested on terra's throwaway uat server before they reach prod.
+
+| pons owns | pons does not own |
+| --- | --- |
+| OS packages, users, SSH settings, unattended upgrades, swap, host firewall | Servers, disks, networks, NSGs, NAT, DNS, tunnels, Access (terra) |
+| Docker and Docker Compose; the Compose projects `ai-prod`, `ai-staging`, `ai-shared`, `monitoring` | Application code and images, in any language (fabrica) |
+| Running the APIs, workers and services on the servers | Web apps on Cloudflare Pages and mobile apps in the stores (fabrica) |
+| Caddy (local reverse proxy behind the tunnel; routes each hostname) | TLS certificates (Cloudflare terminates TLS) |
+| The shared Keycloak and Kill Bill, their realms and tenants | The MySQL DB system itself and its admin password (terra) |
+| Databases and users inside MySQL; the AI PostgreSQL (pgvector) on `workers` | The container registry, R2 and media buckets, and their rules (terra) |
+| Nightly backups to R2, and the restore playbook | Registry, media and backup keys (terra's bootstrap) |
+| Prometheus, Alertmanager, Loki, Grafana, Alloy, exporters, business dashboards | OCI alarms, Better Stack monitors and the heartbeat itself (terra) |
+| App configuration and app secrets, analytics keys included | Event tracking code and Google Analytics on the sites (fabrica) |
+| `cloudflared` package upgrades (never its config or token) | `cloudflared`'s install, token and routes (terra) |
+| The `dev` role on the dev server (T3 Code, code-server) | Starting and stopping the dev server (terra's `dev` workflow) |
+
+**Rule of thumb** (decided 4 Dec 2026): a resource rented from a cloud provider goes in terra; software that runs on it goes in pons. If pons needs a new hostname, port route, bucket, secret or permission, that is a linked terra change.
+
+## Decisions (12 Dec 2026)
+
+| Question | Decision |
+| --- | --- |
+| Container registry | **OCI Container Registry** in `eu-frankfurt-1` (`fra.ocir.io`): the private store for Docker images. fabrica's CI pushes each API, worker and service image there; the servers pull from it. The Always Free tier includes 500 GB of registry storage, and servers pull through the service gateway without leaving OCI. GitHub's free plan allows only 500 MB of private package storage and 1 GB of transfer a month |
+| Keycloak and Kill Bill for staging | **Shared.** One Keycloak with realms `prod` and `staging`; one Kill Bill with tenants `prod` and `staging`. Saves about 1 GB on `app`; upgrades are tested on uat first because they hit both environments |
+| Where each part runs | **Web apps on Cloudflare Pages** (fabrica). **APIs (Express) on `app`.** Agents, scheduled jobs and CPU-heavy work on `workers`, as `<app>-worker` containers. Mobile apps (Capacitor) in the app stores |
+| URLs | A subdomain per product. Web app: `<app>.appliedintelligent.com` (prod) and `<app>-staging.appliedintelligent.com` (staging), on Pages. API: `<app>-api.appliedintelligent.com` and `<app>-api-staging.appliedintelligent.com`, on `app`'s tunnel. Names use hyphens, not extra dots: Cloudflare's free certificate covers only one level below the domain |
+| Prod deploy approval | The owner merges the prod bump, then starts the prod deploy by hand, the same as terra's applies |
+| Analytics | **Google Analytics 4** for the company site and blogs; PostHog Cloud EU for product analytics in the web and mobile apps (first 1 million events a month free; separate prod and staging projects); Grafana dashboards for business figures from MySQL and Kill Bill |
+| Still open | The site and blog domains (also blocks terra's Pages work); what each product needs (databases, jobs, billing, login) |
+
+## What terra hands over
+
+Everything in this section is already built and applied in terra (see terra's build guide, "Status"). Changing any of it is a linked change in both repositories.
+
+**Servers**
+
+| Server | Env | Size | Network | Hostnames through its tunnel today |
+| --- | --- | --- | --- | --- |
+| `prod-app` | prod | 1 core, 6 GB, 50 GB | 10.10.1.0/24 | `appliedintelligent.com` and `staging.appliedintelligent.com` → `http://localhost:80` (public); `ssh-app` |
+| `prod-workers` | prod | 1 core, 6 GB, 50 GB | 10.10.2.148 | `grafana.appliedintelligent.com` → `http://localhost:3000` (Access, people); `ssh-workers` |
+| `uat-uat` | uat | 1 core, 6 GB, 50 GB | 10.20.1.0/24 | `ssh-uat`; exists only during a test, destroyed after 3 hours at most |
+| `dev-dev` | dev | 1 core, 6 GB, 50 GB | 10.30.1.0/24 | `ssh-dev`, `code` → `127.0.0.1:3773`, `vscode` → `127.0.0.1:8080` (Access, owner); stopped by default |
+
+All servers are `VM.Standard.A1.Flex` (Arm), Ubuntu 24.04 aarch64, user `ubuntu`, no public IP. They reach the internet outward through a NAT gateway and Oracle services through a service gateway. Inside a VCN, the `internal` NSG allows all TCP between servers. dev and uat cannot reach prod.
+
+**Tags** on every instance: `env` (prod, uat, dev), `role` (app, workers, uat, dev), `stack`, `managed_by = terra`.
+
+**Managed services**
+
+| Service | Where | Notes |
+| --- | --- | --- |
+| MySQL HeatWave (`MySQL.Free`, 50 GB fixed) | `10.10.2.20:3306` | Reachable only from `app` and `workers`. Admin password in `prod-vault` as `pons-mysql-admin`. Storage alarm at 70%. Maintenance Sunday 05:00 UTC; Oracle upgrades it automatically. No Oracle backups beyond 1 day, so pons's dumps are the real backup |
+| Media buckets | `ai-media-prod` (versioned, 30 days), `ai-media-staging` | S3-compatible endpoint from output `media_s3_endpoint`; keys in `prod-vault` as `pons-media-prod-s3`, `pons-media-staging-s3` |
+| R2 backup buckets | `ai-backups-prod` (expire 30 days, **locked 30 days**), `ai-backups-staging` (expire 7 days) | Endpoint from global output `r2_endpoint`; keys in `prod-vault` as `pons-r2-backup-prod`, `pons-r2-backup-staging` |
+| Better Stack heartbeat | paused | Address in `prod-vault` as `pons-betterstack-heartbeat`; terra switches it on once Alertmanager sends signals |
+
+**Credentials pons holds or reads**
+
+| Credential | Made by | How pons gets it |
+| --- | --- | --- |
+| OCI API key of the `pons` user | terra bootstrap (`bootstrap/keys/pons-*.pub.pem`) | The owner stores the private key in pons's GitHub environments. Rights: read instances (inventory) and read its `pons-*` vault secrets. Nothing else |
+| CI Access service token | terra | Vault secret `pons-access-ci` (prod and dev vaults; uat's in `uat-vault`). Lets CI pass Cloudflare Access to the `ssh-*` hostnames |
+| SSH private key matching `stacks/prod/keys/pons-ci.pub` | pons (the owner made the key pair) | pons's GitHub environments |
+| Everything else above (`pons-mysql-admin`, `pons-media-*-s3`, `pons-r2-backup-*`, `pons-betterstack-heartbeat`) | terra / bootstrap | Read from the vault at run time, never copied into the repository |
+
+terra's outputs (`server_private_ips`, `mysql_endpoint`, `media_buckets`, `media_s3_endpoint`, `object_storage_namespace`, `r2_buckets`, `r2_endpoint`, the `*_secret_id`s) hold no credentials. They rarely change. Copy them into `inventory/group_vars/` by PR, so each change is reviewed.
+
+**Linked terra work these decisions need** (one terra spec each, through Spec Kit, before the pons step that uses it):
+
+| terra change | Needed by pons build step |
+| --- | --- |
+| Container registry: private OCIR repositories `fabrica/<app>` in `ai`; bootstrap users `registry-pull` (auth token in `prod-vault` as `pons-registry-pull`) and `registry-push` (token copied by the owner into fabrica's `release` environment, like the Pages token); a cleanup rule that never removes an image pulled in the last 90 days | 7 |
+| API hostnames on `app`'s tunnel: `<app>-api` and `<app>-api-staging` for each product, and `auth` for Keycloak, all to `http://localhost:80`; added one product at a time through `stacks/prod/servers.tf`, each with a Better Stack monitor | 6, 7 |
+| Pages projects for the web apps: `<app>` and `<app>-staging` per product, on the `<app>` and `<app>-staging` domains (this widens terra spec 008 PR 2b, which so far covers only the site and blogs) | fabrica |
+| Better Stack heartbeats for the nightly backup jobs (free plan: 10) | 4 |
+
+## Accounts and prerequisites
+
+- **GitHub:** the `pons` repository in the same organisation. GitHub's free plan has no branch protection and no required reviewers on private repositories (terra hit this; see terra's `docs/github-settings.md`). pons uses the same answer: approval means the owner starting the prod deploy workflow by hand.
+- **PostHog Cloud EU:** one organisation with two projects, `prod` and `staging`, created by hand once (like the Cloudflare and Better Stack accounts). Their project keys go into pons's `config.yml` per environment.
+- **Everything else** comes from terra: the OCI tenancy, Cloudflare, Better Stack and the registry, through the credentials above.
+- **Local tools:** `ansible-core` (pinned in `requirements.txt`), `ansible-lint`, `yamllint`, `sops` and `age`, OCI CLI, `cloudflared`, Python 3.12.
+
+## Repository layout
+
+```
+pons/
+├── environments/
+│   ├── staging/
+│   │   ├── versions.yml          # image + digest per app; fabrica's release bot changes this
+│   │   └── config.yml            # non-secret settings: hostnames, PostHog project key, flags
+│   ├── prod/
+│   │   ├── versions.yml
+│   │   └── config.yml
+│   └── shared/
+│       ├── versions.yml          # Keycloak, Kill Bill: serve both environments; deployed like prod
+│       └── config.yml            # realms, tenants
+├── secrets/
+│   ├── staging.sops.yaml         # app secrets, encrypted to the staging age key
+│   ├── prod.sops.yaml            # encrypted to the prod age key
+│   ├── shared.sops.yaml          # Keycloak and Kill Bill; encrypted to the shared age key
+│   └── dev.sops.yaml
+├── inventory/
+│   ├── oci.yml                   # oracle.oci.oci dynamic inventory, managed_by == terra
+│   └── group_vars/
+│       ├── all.yml               # terra outputs copied by PR (MySQL host, buckets, endpoints, registry)
+│       ├── env_prod.yml  env_uat.yml  env_dev.yml
+│       └── role_app.yml  role_workers.yml  role_dev.yml
+├── playbooks/
+│   ├── server.yml                # server level: base, docker, caddy, firewall (uat first)
+│   ├── deploy.yml                # one environment's Compose project to its versions.yml
+│   ├── shared.yml                # Keycloak and Kill Bill, realms and tenants
+│   ├── databases.yml             # MySQL databases and users; AI PostgreSQL
+│   ├── monitoring.yml            # monitoring stack and business dashboards
+│   ├── backups.yml
+│   ├── restore.yml
+│   ├── mysql-admin-rotate.yml    # terra runbook mysql-admin-rotate waits for this
+│   └── dev.yml                   # the dev role
+├── roles/
+│   ├── base/  docker/  caddy/  cloudflared_upgrade/  firewall/
+│   ├── compose_project/          # renders compose.yml + env files, pulls, migrates, up -d --wait
+│   ├── keycloak/  killbill/
+│   ├── mysql_provision/  postgres_ai/
+│   ├── backups/
+│   ├── prometheus/  alertmanager/  loki/  grafana/  alloy/  exporters/
+│   └── dev/
+├── scripts/                      # CI helpers: access token, ssh config, versions checks
+├── docs/runbook.md
+├── .github/workflows/
+├── requirements.txt  requirements.yml   # ansible-core and pinned collections
+├── ansible.cfg  .ansible-lint  .yamllint  .sops.yaml
+└── README.md
+```
+
+**Collections** (pinned in `requirements.yml`): `oracle.oci`, `community.docker`, `community.mysql`, `community.postgresql`, `community.sops`.
+
+## Reaching the servers
+
+There are no open ports, so Ansible reaches each server's SSH through its Cloudflare Tunnel behind Access, the same way the owner does.
+
+1. The workflow loads the `pons` OCI key and reads `pons-access-ci` (client id and secret) from the environment's vault.
+2. It installs `cloudflared` and writes an SSH config that uses `cloudflared access ssh --hostname %h` as the `ProxyCommand`, with the service token in `TUNNEL_SERVICE_TOKEN_ID` / `TUNNEL_SERVICE_TOKEN_SECRET`.
+3. The inventory sets each host's address from its role tag: `ansible_host: "ssh-" ~ freeform_tags.role ~ ".appliedintelligent.com"`, with `ansible_user: ubuntu`.
+4. Ansible logs in with the `pons-ci` private key.
+
+**Inventory** (`inventory/oci.yml`): the `oracle.oci.oci` plugin, in the home region `eu-frankfurt-1`, filtered on `freeform_tags.managed_by == "terra"`, with groups keyed by `env_<env>` and `role_<role>`. A server added to terra's servers list appears in pons on the next run with no change here. A stopped dev server must be started first with terra's `dev` workflow.
+
+**Never touch `cloudflared`'s configuration.** cloud-init installed it with the token in `/etc/cloudflared/tunnel.env` (root, mode 600), and it carries every route, SSH included. pons upgrades only the package, one server at a time. On dev, pons does not touch it at all (terra `docs/pons/dev-role.md`).
+
+## Environments
+
+| Environment | Where | What runs | Deploys |
+| --- | --- | --- | --- |
+| **staging** | Compose project `ai-staging` on `prod-app` and `prod-workers` | Every app and its workers; staging databases | Automatically, when its `versions.yml` changes on `main` |
+| **prod** | Compose project `ai-prod` on the same servers | The same | When the owner starts `deploy.yml` for prod from `main` |
+| **shared** | Compose project `ai-shared` on `prod-app` | Keycloak (realms `prod`, `staging`), Kill Bill (tenants `prod`, `staging`) | Like prod: owner starts it, after a uat rehearsal for any version change |
+| **uat** | `uat-uat`, only during a test | `server.yml` and smoke checks; shared-service upgrade rehearsals | From the PR branch, by hand |
+| **dev** | `dev-dev` | T3 Code, code-server, coding tools | `dev.yml`, by hand (dev must be running) |
+
+Staging and prod share servers and the two shared services, but no data: separate Compose projects and networks, separate databases and users, separate realms and tenants, separate media and backup buckets, separate secrets files and age keys. Staging's age key can never decrypt prod's or shared's file.
+
+**Routing on `app`.** The tunnel sends every public hostname to `localhost:80`. Caddy listens on `127.0.0.1:80` with automatic HTTPS off (Cloudflare ends TLS) and routes by `Host`:
+
+| Hostname | Goes to |
+| --- | --- |
+| `<app>-api.appliedintelligent.com` | `<app>-api` in `ai-prod` |
+| `<app>-api-staging.appliedintelligent.com` | `<app>-api` in `ai-staging` |
+| `auth.appliedintelligent.com` | Keycloak in `ai-shared` (realm in the path: `/realms/prod`, `/realms/staging`) |
+| `appliedintelligent.com`, `staging.appliedintelligent.com` | Caddy's holding page until the site domain is settled |
+
+The web apps (`<app>` and `<app>-staging`) are on Cloudflare Pages and never reach Caddy; they and the mobile apps call the API hostnames. Caddy adds no CORS headers: each API answers CORS itself, for its own web app's origin and the Capacitor origins only. Kill Bill has no public hostname: APIs reach it on the Compose network. Its admin UI, if wanted, gets an Access-protected hostname from terra. Containers publish ports on `127.0.0.1` only. Each new hostname is a terra route first.
+
+## versions.yml
+
+```yaml
+# environments/staging/versions.yml: changed by fabrica's release bot; promoted to prod by PR
+# Only what runs on our servers: APIs, workers, services. Web apps (Pages) and mobile apps are not here.
+apps:
+  peel-api:    { image: fra.ocir.io/<namespace>/fabrica/peel-api,    version: 1.4.2, digest: "sha256:…" }
+  peel-worker: { image: fra.ocir.io/<namespace>/fabrica/peel-worker, version: 1.4.2, digest: "sha256:…" }
+  relay-api:   { image: fra.ocir.io/<namespace>/fabrica/relay-api,   version: 0.9.0, digest: "sha256:…" }
+  errand-api:  { image: fra.ocir.io/<namespace>/fabrica/errand-api,  version: 0.3.1, digest: "sha256:…" }
+  trim-api:    { image: fra.ocir.io/<namespace>/fabrica/trim-api,    version: 0.2.0, digest: "sha256:…" }
+```
+
+```yaml
+# environments/shared/versions.yml
+services:
+  keycloak: { image: quay.io/keycloak/keycloak, version: "<pinned>", digest: "sha256:…" }  # fabrica's keycloak image once there is a theme
+  killbill: { image: killbill/killbill, version: "<pinned>", digest: "sha256:…" }
+```
+
+- Containers run by **digest**, so a moved tag can never change what runs. The version is for people to read.
+- Promotion to prod copies an entry from staging's file to prod's in one PR, digest unchanged. `checks.yml` refuses a prod digest that never ran in staging (it searches staging's file history).
+- pons does not care which language built an image (fabrica uses TypeScript, Python and Rust). Every image follows the same runtime contract (fabrica guide, "Runtime contract").
+- Servers log in to the registry with the `pons-registry-pull` token and pull through the service gateway.
+
+## Deploys
+
+`compose_project` deploys one environment:
+
+1. Render `compose.yml` and one env file per service (mode 600, owner root) from `versions.yml`, `config.yml`, the decrypted secrets and terra's outputs.
+2. Pull the images by digest.
+3. Run each app's database migrations as a one-off container (`<app> migrate`) **before** switching. If a migration fails, the deploy stops and the old containers keep running.
+4. `docker compose up -d --wait`, which waits for each container's health check.
+5. Smoke check through Caddy (`/healthz` for each app, with its `Host` header).
+
+**Migrations must be backward compatible** (expand, then contract in a later release). Rollback reverts `versions.yml` and runs the old image against the new schema. A migration that breaks that rule needs a restore plan written in its PR.
+
+Deploys cause a few seconds of restart per changed container. That is accepted for now.
+
+**Shared services** change rarely and carry both environments, so a Keycloak or Kill Bill version change follows a stricter path:
+
+1. In a PR, bump `environments/shared/versions.yml`.
+2. Create uat in terra, restore last night's `keycloak` and `killbill` dumps there, and run the new version against them.
+3. Merge, then start the shared deploy. Take a fresh dump of both databases first (the playbook does this).
+
+## Memory budget
+
+Each server has 6 GB, so every container gets a `mem_limit`. These are starting estimates, to be tuned once Grafana shows real use.
+
+**`app`**
+
+| Item | Limit |
+| --- | --- |
+| Caddy, Alloy, cloudflared, OS | 0.5 GB |
+| Keycloak (shared, heap capped) | 0.75 GB |
+| Kill Bill (shared, heap capped) | 1.0 GB |
+| Four prod APIs (Express) | 1.0 GB |
+| Four staging APIs | 0.6 GB |
+| **Total** | about 3.85 GB of 6 GB, plus a 2 GB swap file. The web apps cost nothing here: they are on Pages |
+
+**`workers`**
+
+| Item | Limit |
+| --- | --- |
+| Prometheus | 512 MB |
+| Loki | 512 MB |
+| Grafana | 256 MB |
+| Alertmanager | 64 MB |
+| PostgreSQL (pgvector) for AI data | 1 GB |
+| Alloy, cloudflared, OS | 0.4 GB |
+| `<app>-worker` containers, prod and staging | the rest, about 3 GB |
+
+## Databases
+
+**MySQL (main database, terra's DB system).** `databases.yml` logs in as admin with `pons-mysql-admin`, from `app` or `workers` (nothing else can reach 3306). It creates one database and one user per app per environment, each user with rights on its own database only:
+
+| Database / user | Used by |
+| --- | --- |
+| `peel_prod`, `peel_staging`, and the same for `relay`, `errand`, `trim` | the apps and their workers |
+| `keycloak` | shared Keycloak (both realms) |
+| `killbill` | shared Kill Bill (both tenants) |
+| `analytics_ro` (user only) | Grafana: `SELECT` on prod app databases and `killbill`, for business dashboards |
+
+pons generates each user's password and stores it in the matching SOPS file. Apps receive a connection string; they never see the admin password.
+
+**Admin password rotation** (`mysql-admin-rotate.yml`): terra writes a new version of `pons-mysql-admin`. The playbook logs in with the previous version and runs `ALTER USER` to set the new one, then checks the new login. terra's runbook `mysql-admin-rotate` is marked unavailable until this playbook exists.
+
+**AI PostgreSQL** (pgvector, for embeddings and agent memory) runs as a container on `workers`, with its data on the 50 GB disk, databases `ai_prod` and `ai_staging`, and a 1 GB limit. It listens on the workers private IP so `app` can reach it through the `internal` NSG; dev and uat cannot. `postgres_exporter` feeds Prometheus.
+
+**Growth watch:** the free MySQL cannot grow beyond 50 GB, and `workers` holds PostgreSQL on a 50 GB disk that cannot grow without cost. Grafana has a panel for both.
+
+## Backups
+
+| What | When | Where | Name |
+| --- | --- | --- | --- |
+| Each prod MySQL database, plus `keycloak` and `killbill` (`mysqldump --single-transaction`, zstd) | Nightly, 02:00 UTC | `ai-backups-prod` | `mysql/<db>/<UTC timestamp>.sql.zst` |
+| Each staging MySQL database | Nightly, 02:30 UTC | `ai-backups-staging` | the same |
+| Each AI PostgreSQL database (`pg_dump -Fc`) | Nightly | `ai-backups-<env>` | `postgres/<db>/<UTC timestamp>.dump` |
+| Grafana's database; Keycloak realm exports | Weekly | `ai-backups-prod` | `config/<what>/<UTC timestamp>.*` |
+
+- **Names must be unique.** `ai-backups-prod` locks every object for 30 days, so an upload to an existing name fails. That lock is the point: a leaked key cannot delete prod backups.
+- `keycloak` and `killbill` hold prod data, so they go to the prod bucket even though staging uses them too.
+- Expiry is terra's rule (30 days prod, 7 days staging). pons never deletes backups.
+- The jobs run on `workers` from a systemd timer, with the R2 keys from the vault.
+- **Size:** terra's weekly drift run warns when R2 passes 8 GB (the free tier is 10 GB). Compress everything. If usage grows, back up less, not more often (terra runbook `r2-usage`).
+- **Know when a backup did not run:** each job pings its own Better Stack heartbeat on success (a linked terra change).
+- **Restore** (`restore.yml`): download a chosen dump into a new database, never over a live one; check it; then switch the app's connection over by config. Rehearse it monthly by restoring last night's prod dumps into scratch databases on the prod side (for example `peel_prod_drill`), checking them, then dropping them. Prod data never goes into a staging database, and no staging user has rights on the scratch ones. terra's runbook `backup-restore` points here.
+
+Media files are not backed up to R2. `ai-media-prod` keeps previous versions for 30 days (terra runbook `media-restore`).
+
+## Secrets
+
+terra holds infrastructure credentials only. App secrets live in pons, encrypted with SOPS and age:
+
+- `secrets/<env>.sops.yaml`: database passwords, Keycloak client secrets, Kill Bill API keys, model provider API keys, anything else an app needs.
+- One age key per environment, kept only in the matching GitHub environment (`staging`, `prod`, `shared` and `dev`; `shared` has its own key, separate from prod's). `.sops.yaml` maps each file to its environment's key and to the owner's recovery key, which is kept offline and can open every file, `shared` included.
+- Values from terra's vault (`pons-*`) are read at run time and never written to the repository.
+- Rendered env files on servers are mode 600, owned by root. Nothing secret goes into `compose.yml` or onto a command line.
+- PostHog project keys are public by design (they ship in browser code), so they live in `config.yml`. A PostHog personal API key, if an export job needs one, is a secret.
+
+## Analytics
+
+Three layers, each answering a different question:
+
+| Layer | Tool | Answers | Owner |
+| --- | --- | --- | --- |
+| Site traffic | Google Analytics 4 on the company site and blogs | Visits, pages, sources, campaigns, countries; marketing reports | fabrica (the tag and consent banner); the owner (the GA4 property, set up by hand) |
+| Product use | PostHog Cloud EU, projects `prod` and `staging`, in the web and mobile apps and the APIs | Sign-ups, activation, feature use, funnels, retention | fabrica (the events), pons (the APIs' keys per environment) |
+| Business | Grafana on `workers` | Revenue, subscriptions and churn from Kill Bill; counts from the app databases | pons (dashboards and the `analytics_ro` user) |
+
+pons's part:
+
+- Give each API `POSTHOG_KEY` and `POSTHOG_HOST` (`https://eu.i.posthog.com`) for its environment, for the events that must be exact (sign-up, payment). Staging always gets the staging project, so test traffic never reaches prod's numbers. The web and mobile apps get their keys from fabrica's build config, not from pons.
+- Google Analytics is entirely fabrica's and the owner's: it runs only on the Pages sites, so nothing on our servers is involved.
+- The business dashboards are files in pons, loaded by Grafana at start-up, and read only through `analytics_ro`. They show totals and trends, never lists of people. Grafana sits behind Access, so only the owner's team can open it.
+- Self-hosting product analytics (PostHog, Plausible, Umami) was considered and dropped. Each needs memory that `workers` does not have, and PostHog's free tier covers the first million events a month.
+
+## Monitoring
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| Prometheus, Alertmanager, Loki, Grafana | `workers`, in Compose project `monitoring` | Retention: metrics 15 days, logs 7 days |
+| Grafana | `127.0.0.1:3000` on workers → `grafana.appliedintelligent.com` behind Access | Grafana's own login as a second layer |
+| Alloy | `app` and `workers` (prod and staging) | Not on uat or dev: they have no network path to Loki or Prometheus. Host and container metrics, logs to Loki ([replaces Promtail](https://grafana.com/docs/alloy/latest/set-up/migrate/from-promtail/)) |
+| Exporters | workers | `mysqld_exporter` (a read-only MySQL user), `postgres_exporter`; Caddy's metrics; Keycloak's and Kill Bill's metrics endpoints |
+| App metrics | each app's `/metrics` | Labelled `env=prod` / `env=staging` |
+| Watchdog | Alertmanager | An always-firing `Watchdog` alert sent every 60 s to the Better Stack heartbeat address from `pons-betterstack-heartbeat`. Once signals arrive, terra switches the heartbeat on (terra spec 009 PR 3) |
+
+Alerts go by email at first. The OCI alarms (server down, CPU, memory) and Cloudflare tunnel alerts are terra's and keep working when the monitoring stack is down. Each API hostname gets a Better Stack uptime monitor on `/healthz` from terra when its route is added.
+
+## Server level and uat
+
+`server.yml` runs these roles:
+
+- **base:** users, SSH (key only, no root, no passwords), unattended security upgrades with a reboot window, journald limits, time sync, a 2 GB swap file.
+- **docker:** Docker Engine and the Compose plugin from Docker's arm64 apt repository; log rotation; the registry login.
+- **caddy:** on `app`, bound to `127.0.0.1:80`.
+- **firewall:** nftables. Allow loopback, established connections and VCN traffic on the ports in use; drop everything else. SSH arrives from `cloudflared` on localhost, so it can never be locked out from the outside.
+- **cloudflared_upgrade:** package upgrades only.
+
+A server-level change can lock everyone out, so it is tested first:
+
+1. Open a PR in pons.
+2. In terra, run `uat.yml create`. The run summary lists the handover: `ssh-uat`, private IP, tags, compartment, the Access token's secret id.
+3. Run pons's `server.yml` workflow with target `uat` from the PR branch, then the smoke checks.
+4. Destroy uat (or let terra's reaper do it after 3 hours). Link both runs in the PR.
+5. Merge, then run `server.yml` for prod: `app` first, then `workers`.
+
+`checks.yml` marks a PR that touches `roles/{base,docker,caddy,firewall,cloudflared_upgrade}`, `playbooks/server.yml` or `environments/shared/versions.yml` red until a uat run from that commit has passed, mirroring terra's `uat-required`.
+
+## CI/CD
+
+| Workflow | Trigger | What it does |
+| --- | --- | --- |
+| `checks.yml` | Every PR and push | `yamllint`, `ansible-lint`, syntax check of every playbook, `versions.yml` schema check (digest present; prod digests seen in staging), SOPS files encrypted, the uat-required check |
+| `staging-merge.yml` | A PR from fabrica's release bot | If the PR changes only `environments/staging/versions.yml` and `checks` passed, merges it. This stands in for auto-merge, which needs branch protection |
+| `deploy.yml` | Push to `main` touching `environments/staging/**` (staging); manual from `main` (prod, shared) | Runs the deploy for that environment in GitHub environment `staging`, `prod` or `shared`. For prod and shared, starting the workflow is the approval |
+| `server.yml` | Manual; target `uat` (any branch) or `prod` (`main` only) | Server-level playbook |
+| `databases.yml`, `monitoring.yml`, `backups.yml` | Manual, and after a change to their roles | Idempotent; safe to re-run |
+| `dev.yml` | Manual | Runs the `dev` role. dev must be running (terra's `dev` workflow) |
+| `restore-drill.yml` | Monthly | In GitHub environment `prod`: restores last night's prod dumps into scratch databases on the prod side, checks the row counts, then drops them |
+
+**GitHub environments.** Each holds the `pons` OCI key, the `pons-ci` SSH key and that environment's age key: `staging` (`main` only), `prod` (`main` only), `shared` (`main` only), `uat` (any branch; holds no prod age key), `dev` (`main` only). Workflows get read-only `contents` permission by default. Runs share one `concurrency` group per server, so two deploys never touch the same server at once.
+
+**Release flow** (with fabrica):
+
+1. A merge in fabrica builds an arm64 image for each changed API or worker and pushes it to the registry. (Web apps go to Pages and mobile apps to the stores, from fabrica, after the API they need is live.)
+2. fabrica's release bot opens a PR here bumping `environments/staging/versions.yml`.
+3. `checks` passes, `staging-merge` merges it, and `deploy.yml` deploys staging.
+4. Once staging looks right, fabrica's `promote` workflow opens a PR copying the entry into `environments/prod/versions.yml`. The owner reviews and merges it.
+5. The owner starts `deploy.yml` for prod.
+6. Rollback: revert the version commit and deploy again.
+
+## Conventions
+
+- Roles are idempotent: a second run changes nothing. CI runs the deploy with `--check --diff` first and shows the diff in the job summary.
+- Every role has a README listing its variables and the terra outputs it reads.
+- Names: Compose projects `ai-<env>`, `ai-shared`; containers `<app>-api`, `<app>-worker`; MySQL databases and users `<app>_<env>`; API hostnames `<app>-api` and `<app>-api-staging`; backups `<engine>/<db>/<UTC timestamp>`.
+- Never put a secret in a commit, a log line or a command line. Run tasks that handle secrets with `no_log: true`.
+- PR titles say what changes on the servers: "Deploy Peel 1.4.2 to prod", "Cap Kill Bill heap at 768 MB".
+- Every new service ships with its metrics, an alert rule and a runbook entry in the same PR.
+
+## Build order
+
+- [ ] **1. Repository and CI.** Layout, pinned Ansible and collections, `checks.yml`, the GitHub environments with the `pons` OCI key and the `pons-ci` SSH key. The owner creates the age keys (`staging`, `prod`, `shared`, `dev`) and the offline recovery key, and puts each environment's key in its GitHub environment.
+  Done when: the inventory lists `prod-app` and `prod-workers` from a workflow, `ansible -m ping` succeeds through Cloudflare Access, and the recovery key alone opens a test file from each environment, `shared` included.
+- [ ] **2. Server level on uat, then prod.** `base`, `docker`, `caddy`, `firewall`.
+  Done when: a uat run passes, then Caddy's holding page answers at `https://appliedintelligent.com` and `https://staging.appliedintelligent.com`. terra then unpauses the site monitors (`sites_monitored`).
+- [ ] **3. Databases.** MySQL databases and users; AI PostgreSQL on `workers`.
+  Done when: each user can log in to its own database only.
+- [ ] **4. Backups and restore.** Nightly dumps to R2; restore playbook; first drill; the backup heartbeats (linked terra change).
+  Done when: terra's `scripts/backup-proof.sh` passes, a restore of a prod dump into a scratch database matches, and the prod lock refuses an overwrite.
+- [ ] **5. Monitoring.** The monitoring stack, Alloy, exporters, Grafana behind Access, the Watchdog to Better Stack.
+  Done when: Better Stack shows signals and terra switches the heartbeat on; stopping Alertmanager for over 5 minutes emails the owner.
+- [ ] **6. Shared Keycloak and Kill Bill.** `auth` hostname (linked terra change); realms `prod` and `staging`; tenants `prod` and `staging`.
+  Done when: a staging token is refused by the prod realm, and a staging Kill Bill call cannot see prod's tenant.
+- [ ] **7. First API end to end.** Registry (linked terra change); its two API hostnames; fabrica image → staging bump → staging deploy → prod promotion → rollback drill.
+  Done when: the product's staging web app on Pages signs in through `auth` and calls `<app>-api-staging`.
+- [ ] **8. Analytics.** PostHog keys for the APIs per environment; business dashboards and `analytics_ro`.
+  Done when: a server event from staging shows only in PostHog's staging project, and Grafana shows Kill Bill's subscription count.
+- [ ] **9. MySQL admin rotation playbook.** Unblocks terra's runbook `mysql-admin-rotate`.
+- [ ] **10. dev role.** code-server and T3 Code per terra's `docs/pons/dev-role.md`.
+  Done when: terra's dev proof rows 4–6 pass (both web interfaces behind the Cloudflare login; dev cannot reach MySQL or prod).
+
+## Risks and open questions
+
+| Risk | Effect | What we do |
+| --- | --- | --- |
+| `app` runs out of memory | OOM kills, sites down | `mem_limit` everywhere, swap, Grafana alerts at 85%; resize servers if 4 cores and 24 GB is confirmed for prod |
+| A shared-service upgrade breaks both environments at once | Login or billing down in prod and staging | Rehearse on uat with restored dumps; dump right before the upgrade; pin by digest so rollback is a revert |
+| A server-level change locks pons out | No deploys | uat first; SSH arrives on localhost through the tunnel; OCI Bastion break-glass (terra runbook `bastion-break-glass`) |
+| A migration that cannot roll back | Rollback fails | Expand/contract rule; restore plan in the PR |
+| An API change breaks installed mobile apps | Old app versions fail; store updates take days | APIs stay backward compatible; breaking changes go to a new version path (`/v2`) and the old one stays until old apps are gone (fabrica's rule) |
+| Backups silently stop | Nothing to restore | Per-job heartbeats; monthly restore drill |
+| MySQL auto-upgrade breaks Keycloak or Kill Bill | Login or billing down | Read the release notes before Sunday's window; nightly dumps |
+| PostHog's free tier is outgrown | A bill | Watch usage monthly; sample high-volume events in fabrica |
+| Losing an age key | Secrets unreadable | Offline recovery key held by the owner, a recipient of every secrets file (`shared` included) |
+
+**Still open**
+
+1. The site and blog domains (also unblocks terra spec 008 PR 2b), and so what the apex and `staging` hostnames finally serve.
+2. What each product needs: MySQL only, AI PostgreSQL, a worker, Kill Bill, Keycloak login. Each product's first pons PR answers this for that product.
+
+## Sources
+
+- [Oracle Cloud Free Tier (500 GB Container Registry storage)](https://cloud.oracle.com/free)
+- [Oracle: Container Registry](https://www.oracle.com/cloud/cloud-native/container-registry/)
+- [GitHub: how use of GitHub Packages is measured](https://docs.github.com/en/billing/concepts/product-billing/github-packages)
+- [PostHog Cloud EU](https://posthog.com/eu) and [pricing](https://posthog.com/pricing)
+- [Google Analytics 4](https://developers.google.com/analytics/devguides/collection/ga4)
+- [Ansible: oracle.oci dynamic inventory](https://docs.oracle.com/en-us/iaas/tools/oci-ansible-collection/latest/collections/oracle/oci/oci_inventory.html)
+- [Cloudflare: SSH with cloudflared and Access](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/use-cases/ssh/)
+- [Cloudflare: Access service tokens](https://developers.cloudflare.com/cloudflare-one/identity/service-tokens/)
+- [SOPS](https://github.com/getsops/sops)
+- [Grafana: migrate from Promtail to Alloy](https://grafana.com/docs/alloy/latest/set-up/migrate/from-promtail/)
+- [Docker: Compose `up --wait`](https://docs.docker.com/reference/cli/docker/compose/up/)
+- terra build guide, `docs/runbook.md` and `docs/pons/dev-role.md` (the contract)
