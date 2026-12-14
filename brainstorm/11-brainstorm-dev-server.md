@@ -17,9 +17,12 @@ monitoring, since dev cannot reach it and is exempt; backups of dev.
 **Waiting on:** brief 1 only. Can be done earlier if the owner wants to work from it.
 **Open questions:**
 - T3 Code's real port. terra assumes 3773 and has not confirmed it.
-- How the owner's git and agent credentials get there: placed by the owner, or from the encrypted dev
-  file. Either way, use narrow tokens, because a uat run from a branch could reach dev while it is
-  running (accepted in brief 1).
+- How the owner's agent credentials and a read-only git credential get there: placed by the owner, or
+  from the encrypted dev file. Either way, use narrow tokens, because a uat run from a branch could
+  reach dev while it is running (accepted in brief 1). **No git credential on dev may push**, for the
+  same reason (terra `docs/pons/credentials.md`).
+- How finished work leaves dev, since it cannot push: for example, the owner fetches the commits from
+  dev over SSH and pushes from the laptop.
 
 ## Why
 The server already exists and its addresses are routed, but pons has installed nothing on it yet.
