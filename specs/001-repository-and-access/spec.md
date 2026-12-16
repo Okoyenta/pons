@@ -174,7 +174,9 @@ from their times that the second began work only after the first ended.
 - **Secrets read while a run is going** are not known to GitHub in advance, so GitHub does not hide
   them by itself. They must be hidden before anything else can print them.
 - **A file in the secrets folder with an unexpected name** fails the checks, rather than being skipped.
-- **A run waiting for approval** must not hold up staging runs: it has not started work yet.
+- **A run waiting for approval** holds its place in the queue, so staging waits too. Accepted by the owner on
+  2026-12-16, because every run is started by hand today. The owner approves or cancels promptly. Brief 7 must
+  solve it before staging deploys by itself.
 - **The recovery key is lost** but the environment keys are not: the owner makes a new one and every
   secrets file is re-encrypted. The runbook covers this.
 - **An encryption key is exposed**: re-encrypting is not enough, because old versions stay readable in

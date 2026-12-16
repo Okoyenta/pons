@@ -49,7 +49,9 @@ class CheckSecrets(unittest.TestCase):
             plain.write_text(text)
             done = subprocess.run(
                 ["sops", "encrypt", "--age", recipients, *options, str(plain)],
-                capture_output=True, text=True, cwd=folder,
+                capture_output=True,
+                text=True,
+                cwd=folder,
             )
         self.assertEqual(done.returncode, 0, done.stderr)
         path.write_text(done.stdout)

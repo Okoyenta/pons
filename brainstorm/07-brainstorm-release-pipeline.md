@@ -37,6 +37,8 @@ path is proven in staging, not on uat.
 - fabrica's guide has one pons pull request adding a product to both version files. Our constitution
   now requires separate staging and prod pull requests, so fabrica's guide needs correcting.
 - Whether the release bot's access can be limited to the staging version file.
+- **A prod run waiting for approval blocks staging** (found 2026-12-16; spec 001, research.md R5 has the
+  options). Accepted while every run is started by hand. It must be solved here, before staging deploys by itself.
 
 ## Why
 The guide proved the pipeline and the first product together, which would have left this work waiting
@@ -47,7 +49,8 @@ separates the two, and lets us break things on purpose before anyone depends on 
 Build the path that takes an app release to staging and then to prod, and prove it with a small test
 app before any real product uses it. A version file for each environment names the exact image that
 runs. A staging version bump from our release bot merges by itself once checks pass, and deploys.
-Production changes only when the owner merges a promotion of the same image and starts the deploy by
+A prod deploy that
+waits for the owner's approval never holds up a staging deploy, and two deploys never overlap. Production changes only when the owner merges a promotion of the same image and starts the deploy by
 hand; an image that never ran in staging is refused. Each deploy shows what will change, applies
 database changes first, waits for the new version to be healthy, and checks that it answers. If a
 database change fails, or the new version never becomes healthy, the deploy is reported as failed; a

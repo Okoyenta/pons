@@ -25,9 +25,6 @@ PUBLIC_KEY = re.compile(r"age1pq1[a-z0-9]{1900,2000}")
 SOPS_FIELDS = {"age", "lastmodified", "mac", "unencrypted_suffix", "version"}
 
 
-# A rule's path accepts both slashes, so that SOPS finds it on Windows too.
-
-
 class UniqueKeyLoader(yaml.SafeLoader):
     """Refuses a repeated name: YAML keeps only the last one, which would hide a readable value."""
 
@@ -45,7 +42,8 @@ UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, 
 def load(path):
     """Return the parsed file, or None when it is not one valid YAML mapping."""
     try:
-        data = yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
+        # A SafeLoader with one more refusal, so it is as safe.
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueKeyLoader)  # noqa: S506
     except (yaml.YAMLError, UnicodeDecodeError, TypeError, ValueError):
         return None  # The parser's message may quote the file, so it is dropped.
     return data if isinstance(data, dict) else None
@@ -76,6 +74,7 @@ def read_rules(path):
         if not isinstance(rule, dict) or set(rule) != {"path_regex", "age"}:
             faults.append(".sops.yaml: every rule must hold path_regex and age, and nothing else")
             continue
+        # The path accepts both slashes, so that SOPS finds the rule on Windows too.
         names = [e for e in ENVIRONMENTS if rule["path_regex"] == rf"^secrets[/\\]{e}\.sops\.yaml$"]
         if not names or names[0] in recipients:
             faults.append(".sops.yaml: a rule does not match exactly one environment's file, or repeats one")
@@ -83,7 +82,9 @@ def read_rules(path):
         keys = rule["age"].split(",") if isinstance(rule["age"], str) else rule["age"] or []
         keys = [str(key).strip() for key in keys]
         if len(keys) != 2 or len(set(keys)) != 2 or not all(PUBLIC_KEY.fullmatch(key) for key in keys):
-            faults.append(f".sops.yaml: {names[0]} needs two different post-quantum public keys, its own and the recovery key")
+            faults.append(
+                f".sops.yaml: {names[0]} needs two different post-quantum public keys, its own and the recovery key"
+            )
             continue
         recipients[names[0]] = set(keys)
 

@@ -14,7 +14,17 @@ nothing and its message names the step that failed.
 | `gateway: could not read pons-access-ci` | The gateway token could not be read from the vault. 401: the cloud key is wrong. 404: the right or the secret is gone | Compare with terra's `docs/pons/credentials.md`, and fix it in terra |
 | `gateway: token refused` | Cloudflare Access refused the token: expired, replaced or no longer allowed | Follow terra's runbook `access-token-rotate` |
 | `gateway: tunnel down` | `cloudflared` on that server is not connected | Check the server is running. If it is, use terra's runbook `bastion-break-glass`. Never edit `cloudflared`'s settings or token from here |
+| `gateway: no answer` | GitHub's machine could not reach Cloudflare, or the server's address does not exist | Run it again. If it repeats, check Cloudflare's status page, then the server's hostname in terra |
 | `login:` | The gateway answered, but SSH did not accept us | The login key on the server and the one in the GitHub environment differ: see `login-key-replace` |
+
+## run-stays-pending
+
+A run on the production servers stays "pending" and nothing happens. `staging`, `prod` and `shared` share one
+queue, and a `prod` or `shared` run holds its place **while it waits for the owner's approval**. Everything
+started after it waits too, automatic staging deploys included.
+
+Open the Actions page, find the run marked "waiting", and approve it or cancel it. Do not leave one waiting.
+Brief 7 must remove this before staging deploys by itself (spec 001, research.md R5).
 
 ## login-key-replace
 

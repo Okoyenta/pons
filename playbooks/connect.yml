@@ -19,15 +19,20 @@
       failed_when: false
       no_log: true
 
+    - name: Stop if the gateway did not answer
+      ansible.builtin.fail:
+        msg: "gateway: no answer for {{ inventory_hostname }}"
+      when: connect_gateway.status | default(-1) < 100
+
     - name: Stop if the gateway refused the token
       ansible.builtin.fail:
         msg: "gateway: token refused for {{ inventory_hostname }} (HTTP {{ connect_gateway.status }})"
-      when: connect_gateway.status | default(0) in [302, 401, 403]
+      when: connect_gateway.status in [302, 401, 403]
 
     - name: Stop if the server's tunnel is down
       ansible.builtin.fail:
         msg: "gateway: tunnel down for {{ inventory_hostname }} (HTTP 530)"
-      when: connect_gateway.status | default(0) == 530
+      when: connect_gateway.status == 530
 
     - name: Log in and read a few facts
       ansible.builtin.setup:
@@ -39,7 +44,7 @@
       ansible.builtin.fail:
         msg: >-
           login: {{ inventory_hostname }} did not accept the connection. The gateway answered
-          HTTP {{ connect_gateway.status | default('nothing') }}
+          HTTP {{ connect_gateway.status }}
       when: connect_login.unreachable | default(false)
 
     - name: Report the server

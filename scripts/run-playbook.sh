@@ -5,6 +5,7 @@
 #
 #   usage: scripts/run-playbook.sh <staging|prod|shared|uat|dev> <playbook>
 #   needs: the target's GitHub environment secrets, as variables of the same names
+#   exit 0: it succeeded on every expected server. 1: it failed. 2: wrong usage or a missing input.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -45,4 +46,4 @@ python3 scripts/read_access_token.py "$target" "$work/token"
 { read -r TUNNEL_SERVICE_TOKEN_ID && read -r TUNNEL_SERVICE_TOKEN_SECRET; } < "$work/token"
 export TUNNEL_SERVICE_TOKEN_ID TUNNEL_SERVICE_TOKEN_SECRET
 
-ansible-playbook --inventory "inventory/$servers.oci.yml" --extra-vars "target=$target" "$playbook"
+ansible-playbook --inventory "inventory/$servers.oci.yml" --extra-vars "target=$target" "$playbook" || exit 1

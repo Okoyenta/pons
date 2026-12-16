@@ -24,6 +24,8 @@ syntax() {
 check "files and formatting" pre-commit run --all-files --show-diff-on-failure
 check "ansible-lint" ansible-lint
 check "playbook syntax" syntax
+check "Python lint" ruff check .
+check "Python format" ruff format --check --diff .
 check "secrets are encrypted" python3 scripts/check_secrets.py
 check "script tests" python3 -m unittest discover --start-directory tests
 

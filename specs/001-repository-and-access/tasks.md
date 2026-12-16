@@ -153,13 +153,13 @@ description: "Tasks for Repository and Access"
 - [x] T037 [P] Write `docs/runbook.md` with three entries: failed connection (by `listing:`, `gateway:` and `login:`), replacing a login key, and a lost or exposed encryption or recovery key
 - [x] T038 [P] Update `docs/github-settings.md` (required check, `SOPS_AGE_KEY`, queues), the connection test in `README.md`, the commands and current state in `CLAUDE.md`, and the inventory layout in `pons Infrastructure Repository Build Guide.md`
 - [x] T039 End the Active Exception in `.specify/memory/constitution.md` as version 1.1.3. Only after T016
-- [ ] T040 (owner) Run `scripts/checks.sh`, then open PR 2 "Reach the servers from CI, read-only (no server change)"; the owner approves the merge
-- [ ] T041 [US2] Run `connect.yml` for `staging` from `main` (proof 4). If the inventory plugin fails on this Ansible version (V1), stop and bring the owner the two options in research.md. Record V2
-- [ ] T042 [US2] (owner) Finish proof 4: run `prod` and `shared`, each approved by the owner; record in `docs/proofs/0001-repository-and-access.md`
-- [ ] T043 [US2] (owner) Proof 5: the owner starts dev, the test reaches it, the owner stops dev, the test says how to start it; record both runs in `docs/proofs/0001-repository-and-access.md`
-- [ ] T044 [US3] From a scratch branch, run proofs 6, 7 and 11; record them in `docs/proofs/0001-repository-and-access.md`
+- [x] T040 (owner) Run `scripts/checks.sh`, then open PR 2 "Reach the servers from CI, read-only (no server change)"; the owner approves the merge
+- [x] T041 [US2] Run `connect.yml` for `staging` from `main` (proof 4). If the inventory plugin fails on this Ansible version (V1), stop and bring the owner the two options in research.md. Record V2
+- [x] T042 [US2] (owner) Finish proof 4: run `prod` and `shared`, each approved by the owner; record in `docs/proofs/0001-repository-and-access.md`
+- [x] T043 [US2] (owner) Proof 5: the owner starts dev, the test reaches it, the owner stops dev, the test says how to start it; record both runs in `docs/proofs/0001-repository-and-access.md`
+- [x] T044 [US3] From a scratch branch, run proofs 6, 7 and 11; record them in `docs/proofs/0001-repository-and-access.md`
 - [ ] T045 [US4] (owner) Run proof 9, approving `prod` and `shared`; the owner runs proof 10 on the laptop, stores the recovery key in two offline places, then deletes the key files
-- [ ] T046 [US5] (owner) Run proof 8, with one `prod` run left waiting for approval; record V3, and add its consequence to `docs/runbook.md`
+- [x] T046 [US5] (owner) Run proof 8, with one `prod` run left waiting for approval; record V3, and add its consequence to `docs/runbook.md`
 
 **Checkpoint**: all five stories are proved
 
@@ -167,10 +167,10 @@ description: "Tasks for Repository and Access"
 
 ## Phase 9: Polish
 
-- [ ] T047 Search the log of every run for secrets (proof 12); record the runs searched in `docs/proofs/0001-repository-and-access.md`
-- [ ] T048 [P] In terra, open a documentation pull request filling row 19 of `docs/proofs/0011-split-pons-credentials.md`
-- [ ] T049 Record V1 to V4 in `specs/001-repository-and-access/research.md`, tick the finished tasks here, and tick brief 1 in the build guide's "Build order"
-- [ ] T050 (owner) Open PR 3 "Record the proofs of repository and access (no server change)" with `docs/proofs/0001-repository-and-access.md`, linked to the terra pull request; delete the scratch branch after the merge
+- [x] T047 Search the log of every run for secrets (proof 12); record the runs searched in `docs/proofs/0001-repository-and-access.md`
+- [x] T048 [P] In terra, open a documentation pull request filling row 19 of `docs/proofs/0011-split-pons-credentials.md`
+- [x] T049 Record V1 to V4 in `specs/001-repository-and-access/research.md`, tick the finished tasks here, and tick brief 1 in the build guide's "Build order"
+- [x] T050 (owner) Open PR 3 "Record the proofs of repository and access (no server change)" with `docs/proofs/0001-repository-and-access.md`, linked to the terra pull request; delete the scratch branch after the merge
 
 ---
 
@@ -214,3 +214,13 @@ While waiting for the owner's ids and keys:
 4. **PR 3**: results only.
 
 No task changes anything on a server. Tasks marked (owner) wait for the owner each time.
+
+## Phase 10: Convergence
+
+- [x] T051 Stop a `prod` or `shared` run that waits for approval from holding up `staging` runs in `.github/workflows/connect.yml`, without weakening the approval (FR-013) or letting two runs overlap (FR-019). If GitHub cannot do all three, bring the owner the choice and record it in `research.md` R5. Update `docs/runbook.md` `run-stays-pending` to match, and name brief 7 (automatic staging deploys) as well as brief 5 in `research.md` V3 per Edge Cases "A run waiting for approval" (contradicts)
+- [x] T052 (owner) Decide about the five encryption keys, which the agent made on 2026-12-16 at the owner's request: accept them, or replace them by following `quickstart.md` O2 personally while no secrets file exists. Record the decision in `docs/proofs/0001-repository-and-access.md`; after a replacement, update `.sops.yaml` and repeat proofs 9 and 10. Decide before T045 deletes the key files per FR-018 (contradicts)
+- [x] T053 Write `tests/test_connect.py` for the failures in `playbooks/connect.yml`: token refused, tunnel down and login failed each give the message in `contracts/commands.md` and name the server, the run fails, and the other server is still reported. Fix what it finds per US2/AC5 and FR-011 (partial)
+- [x] T054 Make `scripts/run-playbook.sh` exit 1 when the playbook fails, keeping 2 for wrong usage or a missing input, and correct `tests/test_run_playbook.py`, which expects Ansible's own code per plan: contracts/commands.md rule 1 (contradicts)
+- [x] T055 Lint and format-check the Python in `scripts/` and `tests/` from `scripts/checks.sh`, with one tool pinned in `requirements-dev.in`, and fix what it finds per FR-001 (partial)
+- [x] T056 Update "Current state" in `CLAUDE.md` to the finished state of brief 1, in the same pull request as T050 per FR-022 (partial)
+- [x] T057 Add `scripts/targets.py` and `scripts/install-tools.sh` to the table in `contracts/commands.md`, or remove them if they are no longer needed per plan: Source Code (unrequested)

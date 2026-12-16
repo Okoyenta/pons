@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import read_access_token  # noqa: E402
+import read_access_token
 
 ID, SECRET = "made-up-id.access", "made-up-secret"
 
@@ -78,9 +78,12 @@ class ReadAccessToken(unittest.TestCase):
     def test_masked_before_a_failing_write(self):
         self.file.write_text("already here")
         out = io.StringIO()
-        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), contextlib.redirect_stdout(out):
-            with self.assertRaises(FileExistsError):
-                read_access_token.main(["dev", str(self.file)], client=self.good, root=self.root)
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}),
+            contextlib.redirect_stdout(out),
+            self.assertRaises(FileExistsError),
+        ):
+            read_access_token.main(["dev", str(self.file)], client=self.good, root=self.root)
         self.assertIn(f"::add-mask::{SECRET}", out.getvalue())
 
     def test_unknown_target(self):
@@ -95,7 +98,11 @@ class ReadAccessToken(unittest.TestCase):
         self.assertNotIn("details", err)
 
     def test_unexpected_content_is_not_printed(self):
-        for content in (SECRET, json.dumps({"client_id": ID}), json.dumps({"client_id": ID, "client_secret": f"{SECRET}\nx"})):
+        for content in (
+            SECRET,
+            json.dumps({"client_id": ID}),
+            json.dumps({"client_id": ID, "client_secret": f"{SECRET}\nx"}),
+        ):
             code, out, err = self.run_script("dev", str(self.file), client=FakeClient(content))
             self.assertEqual(code, 1)
             self.assertNotIn(SECRET, out + err)

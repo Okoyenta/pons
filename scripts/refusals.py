@@ -27,7 +27,7 @@ def cloud_answer(action):
         action()
     except read_access_token.TokenError as error:
         return f"error: {error}"
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - whatever it is, it is reported and never counts as a refusal
         status = getattr(error, "status", None)
         return "refused" if status in (403, 404) else f"error: {status or type(error).__name__}"
     return "allowed"
