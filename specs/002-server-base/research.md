@@ -19,11 +19,12 @@ Date: 2026-12-16. Facts come from package repositories, source code or official 
   - `uat-required.yml` sets it on every pull request: success when no server-level path changed, otherwise
     failure with "needs a uat run", unless that commit has already passed.
   - `server.yml` sets it to success after a passing uat run, in a separate job that holds no server credential.
-- `uat-required.yml` follows the `checks` run of a pull request (`workflow_run`). `pull_request_target`, the first
-  choice, has been blocked by GitHub in public repositories since 2026-12-02, and we leave that so. It always runs `main`'s version, so a branch cannot edit its
-  own gate, and it can set the status for outside contributors' pull requests too. This trigger is dangerous
-  when it runs the pull request's code. This one never checks that code out: it asks GitHub for the list of
-  changed files. The repository has no repository-wide secret it could lose.
+- `uat-required.yml` follows the `checks` run of a pull request (`workflow_run`). It always runs `main`'s version, so
+  a branch cannot edit its own gate, and it can set the status for outside contributors' pull requests too. That is
+  dangerous in a workflow that runs the pull request's code. This one never checks that code out: it asks GitHub for
+  the list of changed files. The repository has no repository-wide secret it could lose.
+- `pull_request_target`, the first choice, does the same more directly, but GitHub has blocked it in public
+  repositories since 2026-12-02. We leave that protection on.
 - The paths are in `scripts/server-level-paths.txt`, one prefix per line, as in terra.
 - **What counts as a pass** (FR-003, FR-004): the server was new when the run started, and no server-level path
   has changed on `main` since the branch left it. Other runs are useful while developing and do not set the status.

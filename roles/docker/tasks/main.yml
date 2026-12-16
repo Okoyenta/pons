@@ -28,6 +28,14 @@
     mode: "0644"
   register: docker_source
 
+- name: Make the folder for Docker's settings
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 # Before the package, so that Docker never runs without it. A port published without an address is reachable from
 # the server itself only: `ip` says so for the default network, `default-network-opts` for every other one.
 - name: Set how Docker behaves
@@ -50,7 +58,6 @@
     owner: root
     group: root
     mode: "0644"
-    directory_mode: "0755"
   notify: Restart Docker
 
 # A preview cannot install from a source that is not there yet, nor look at a service that is not installed.

@@ -6,6 +6,14 @@
     owner: root
     group: root
 
+- name: Make the folder for the time settings
+  ansible.builtin.file:
+    path: /etc/systemd/timesyncd.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 # The image's own time service, with Oracle's clock, which needs no internet.
 - name: Take the time from Oracle
   ansible.builtin.copy:
@@ -17,7 +25,6 @@
     owner: root
     group: root
     mode: "0644"
-    directory_mode: "0755"
   notify: Restart the time service
 
 - name: Keep the clock synchronised

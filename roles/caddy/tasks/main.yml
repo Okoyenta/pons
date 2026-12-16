@@ -28,6 +28,14 @@
     mode: "0644"
   register: caddy_source
 
+- name: Make the folder for the holding page
+  ansible.builtin.file:
+    path: /srv/holding
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Put the holding page in place
   ansible.builtin.copy:
     src: holding.html
@@ -35,7 +43,14 @@
     owner: root
     group: root
     mode: "0644"
-    directory_mode: "0755"
+
+- name: Make the folder for Caddy's settings
+  ansible.builtin.file:
+    path: /etc/caddy
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
 
 # Before the package: installing it starts Caddy at once, and its own settings listen on every address.
 - name: Set which names Caddy answers

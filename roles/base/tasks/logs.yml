@@ -1,3 +1,11 @@
+- name: Make the folder for the log settings
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Limit the system's log
   ansible.builtin.copy:
     content: |
@@ -9,7 +17,6 @@
     owner: root
     group: root
     mode: "0644"
-    directory_mode: "0755"
   notify: Restart the journal
 
 # It keeps a second copy of every line in /var/log, with no limit on its size.
