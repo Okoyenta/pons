@@ -25,5 +25,8 @@ The five keys were made on the owner's laptop on 2026-12-16 with age 1.4.0, and 
 halves stored in GitHub. The compartment and vault ids were looked up by name in the cloud, not read from
 terra's outputs; the names match terra's code.
 
+FR-018 says the owner creates the keys. The agent ran the commands instead, at the owner's request; no private
+half was displayed. On 2026-12-16 the owner was offered replacement keys and decided to keep these.
+
 The `prod` and `shared` approvals of 2026-12-16 were submitted by the agent through the owner's account, on the
 owner's instruction for those three runs (49847630452, 49847766325 and 49845271251).
