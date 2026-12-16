@@ -9,14 +9,18 @@ targets:
   dev: dev
 
 # The servers each set must have at least. A run stops when one is missing, because the cloud answers a
-# lost right with an empty list. Servers terra adds are included without an edit here.
+# lost right with an empty list. Servers terra adds are included without an edit here. The vault ids come
+# from terra's bootstrap output `vault_ids`; they are not secret.
 server_sets:
   prod:
     roles: [app, workers]
+    vault_id: ocid1.vault.oc1.eu-frankfurt-1.envrlzuraabcc.abtheljrowrzzuonroulj4e3gacsqvbjvc54a67miloxkv2y2olirpapmvta
   uat:
     roles: [uat]
+    vault_id: ocid1.vault.oc1.eu-frankfurt-1.envrmbf7aabk2.abtheljryevajnhijo7czaebhkdruc6yxiedh5yuutbv2zvvremudwec7c7q
   dev:
     roles: [dev]
+    vault_id: ocid1.vault.oc1.eu-frankfurt-1.envrmbf7aaaa6.abtheljsixsyj56ihvoqew2agkdz6f6oqev5lpryldkvsgfd6qlg24pphbma
 
 # SSH goes only through the Cloudflare tunnel, with the run's own key and nothing from the machine's SSH
 # settings. Host keys are not pinned: only the server holding terra's tunnel token can answer

@@ -1,0 +1,24 @@
+# The development server. Absent while it is stopped.
+# Read from the cloud by the tags terra sets, so a new server appears without an edit here. Lists running
+# servers only, and a lost right looks like an empty list: playbooks/expected-servers.yml catches both.
+plugin: oracle.oci.oci
+regions:
+  - eu-frankfurt-1
+compartments:
+  - compartment_ocid: ocid1.compartment.oc1..aaaaaaaaodxtbcwx643liem4p3cmscnxmli2qlfg5ampeox6vctgalybapxa
+    fetch_hosts_from_subcompartments: false
+# Not include_host_filters: it matches every server on this Ansible version (spec 001, research.md R1).
+filters:
+  - freeform_tags:
+      managed_by: terra
+hostname_format_preferences:
+  - display_name
+# Only the groups below, not the plugin's own.
+default_groups: []
+keyed_groups:
+  - key: freeform_tags.env
+    prefix: env
+  - key: freeform_tags.role
+    prefix: role
+compose:
+  ansible_host: "'ssh-' ~ freeform_tags.role ~ '.appliedintelligent.com'"

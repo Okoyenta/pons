@@ -10,6 +10,11 @@ Never paste a secret, token or private key here. Proofs not listed are still to 
 | 1 | Pull request 1 | green, under 5 minutes | 2026-12-16 15:27, [run 49832690674](https://github.com/Okoyenta/pons/actions/runs/49832690674): green in 43 s. The log shows each of the five checks running, with 20 script tests. There was no playbook yet for the syntax check to read |
 | 2 | Pull request 5: a formatting, a lint and a syntax fault, and a made-up readable value | red, each fault named, value not printed | 2026-12-16, [run 49835013756](https://github.com/Okoyenta/pons/actions/runs/49835013756): red for all four, each naming its file. The value appears nowhere in the log. The log did show that the formatting hook prints the lines it fixes, so `secrets/` was then left out of those hooks |
 | 3 | Merging pull request 5 with the owner's account | refused | 2026-12-16: refused while the checks ran and after they failed; GitHub's API answered 405 "Required status check "checks" is failing". Closed unmerged, branch deleted |
+| 10 | `scripts/keys-proof.sh recovery` on the laptop, with the real recovery key and the rules in `.sops.yaml` | all four opened | 2026-12-16, SOPS 3.13.3: all four opened. The four environments' keys were tried there too: each opened its own value and was refused the other three. Run by the agent at the owner's request; no key was displayed |
 
 `checks` has been required on `main`, administrators included, since 2026-12-16, after its first green run there
 ([run 49834538560](https://github.com/Okoyenta/pons/actions/runs/49834538560)). The setting was read back.
+
+The five keys were made on the owner's laptop on 2026-12-16 with age 1.4.0, and the four environments' private
+halves stored in GitHub. The compartment and vault ids were looked up by name in the cloud, not read from
+terra's outputs; the names match terra's code.

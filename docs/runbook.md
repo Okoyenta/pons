@@ -12,7 +12,7 @@ nothing and its message names the step that failed.
 |---|---|---|
 | `listing:` | A server the target needs is not in the cloud's list of running servers. It is not built or is stopped, or our cloud identity lost its right to see it: the cloud answers that with an empty list, not an error | Look at the server in the OCI console. Running there means a lost right or a changed tag: fix it in terra. For dev, start it with terra's `dev` workflow |
 | `gateway: could not read pons-access-ci` | The gateway token could not be read from the vault. 401: the cloud key is wrong. 404: the right or the secret is gone | Compare with terra's `docs/pons/credentials.md`, and fix it in terra |
-| `gateway: token refused` | Cloudflare Access refused the token: expired, replaced or no longer allowed | Follow terra's runbook for the Access token |
+| `gateway: token refused` | Cloudflare Access refused the token: expired, replaced or no longer allowed | Follow terra's runbook `access-token-rotate` |
 | `gateway: tunnel down` | `cloudflared` on that server is not connected | Check the server is running. If it is, use terra's runbook `bastion-break-glass`. Never edit `cloudflared`'s settings or token from here |
 | `login:` | The gateway answered, but SSH did not accept us | The login key on the server and the one in the GitHub environment differ: see `login-key-replace` |
 

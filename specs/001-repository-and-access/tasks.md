@@ -81,9 +81,9 @@ description: "Tasks for Repository and Access"
 
 ### Implementation for User Story 2
 
-- [ ] T020 [US2] (owner) Provide terra's `compartment_ids` and `vault_ids` for prod, uat and dev (quickstart.md O1)
-- [ ] T021 [US2] Create `inventory/prod.oci.yml`, `inventory/uat.oci.yml` and `inventory/dev.oci.yml` (research.md R1), giving each server the name, groups, address and user in data-model.md `Server`. Use `filters`, never the host filter options
-- [ ] T022 [US2] (all but the vault ids, which wait for T020) Create `inventory/group_vars/all.yml` with the vault ids, the SSH settings of research.md R3, and each target's inventory file and roles from data-model.md `Target.Inventory file` and data-model.md `Target.Expected roles`
+- [x] T020 [US2] (owner) Provide terra's `compartment_ids` and `vault_ids` for prod, uat and dev (quickstart.md O1)
+- [x] T021 [US2] Create `inventory/prod.oci.yml`, `inventory/uat.oci.yml` and `inventory/dev.oci.yml` (research.md R1), giving each server the name, groups, address and user in data-model.md `Server`. Use `filters`, never the host filter options
+- [x] T022 [US2] Create `inventory/group_vars/all.yml` with the vault ids, the SSH settings of research.md R3, and each target's inventory file and roles from data-model.md `Target.Inventory file` and data-model.md `Target.Expected roles`
 - [x] T023 [US2] Write `playbooks/expected-servers.yml` with the `listing:` message in contracts/commands.md; load `group_vars/all.yml` explicitly, so it also works when the list is empty
 - [x] T024 [US2] Write `scripts/read_access_token.py` (research.md R4)
 - [x] T025 [US2] Write `playbooks/connect.yml`: import `expected-servers.yml`; test the gateway for each server; log in; report name, system and processor type. Use the `gateway:` and `login:` messages in contracts/commands.md. One failing server does not hide the others
@@ -125,8 +125,8 @@ description: "Tasks for Repository and Access"
 
 ### Implementation for User Story 4
 
-- [ ] T032 [US4] (owner) Make the five keys, store four in GitHub and share the five public halves for `.sops.yaml` (quickstart.md O2). Keep the files until proof 10 has passed
-- [ ] T033 [US4] Create `.sops.yaml` with the public halves, meeting data-model.md `Encryption key.Public half`
+- [x] T032 [US4] (owner) Make the five keys, store four in GitHub and share the five public halves for `.sops.yaml` (quickstart.md O2). Keep the files until proof 10 has passed
+- [x] T033 [US4] Create `.sops.yaml` with the public halves, meeting data-model.md `Encryption key.Public half`
 - [x] T034 [US4] Write `scripts/keys-proof.sh` (research.md R7), working in a temporary folder that it removes
 - [x] T035 [US4] Add the `keys` job to `.github/workflows/credentials-proof.yml`, once each for `staging`, `prod`, `shared` and `dev`, matching data-model.md `Target.SOPS_AGE_KEY`
 
