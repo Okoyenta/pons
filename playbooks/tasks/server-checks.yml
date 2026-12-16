@@ -43,7 +43,7 @@
 - name: Settings are in force
   ansible.builtin.assert:
     that: item.that
-    fail_msg: "check: {{ inventory_hostname }}: {{ item.name }}. Runbook: {{ item.runbook }}"
+    fail_msg: "check: {{ inventory_hostname }}: {{ item.name }}{{ item.found | default('') }}. Runbook: {{ item.runbook }}"
     quiet: true
   loop:
     - name: SSH accepts something other than keys, or root
@@ -63,15 +63,17 @@
         {{ server_state.image_rules is not search('(?m)^-A ') }}
     - name: the reboot window or the update sources are wrong
       runbook: update-or-reboot-failed
+      found: " ({{ server_state.updates | regex_findall('.*(?:Allowed-Origins|Automatic-Reboot).*') | join(' ') }})"
       that: >-
         {{ ('Unattended-Upgrade::Automatic-Reboot-Time "' ~ reboot_time ~ '"') in server_state.updates
            and server_state.updates is search('(?m)^Unattended-Upgrade::Automatic-Reboot "true"')
            and (server_state.updates | regex_findall('(?m)^Unattended-Upgrade::Allowed-Origins:: "(.*)"')
-           | reject('match', '\\$\\{distro_id\\}') | list | length) == 0 }}
+           | reject('match', '\$\{distro_id\}') | list | length) == 0 }}
     - name: there is less than 2 GB of swap
       runbook: update-or-reboot-failed
+      found: " ({{ server_state.swap }})"
       that: >-
-        {{ server_state.swap is search('^/swapfile\\s+2\\d{9}') }}
+        {{ server_state.swap is search('^/swapfile\s+2\d{9}') }}
   loop_control:
     label: "{{ item.name }}"
 
