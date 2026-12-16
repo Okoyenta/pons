@@ -16,6 +16,14 @@ nothing and its message names the step that failed.
 | `gateway: tunnel down` | `cloudflared` on that server is not connected | Check the server is running. If it is, use terra's runbook `bastion-break-glass`. Never edit `cloudflared`'s settings or token from here |
 | `login:` | The gateway answered, but SSH did not accept us | The login key on the server and the one in the GitHub environment differ: see `login-key-replace` |
 
+## run-stays-pending
+
+A run on the production servers stays "pending" and nothing happens. `staging`, `prod` and `shared` share one
+queue, and a `prod` or `shared` run holds its place **while it waits for the owner's approval**. Everything
+started after it waits too, automatic staging deploys included.
+
+Open the Actions page, find the run marked "waiting", and approve it or cancel it. Do not leave one waiting.
+
 ## login-key-replace
 
 The key CI logs in with. There are two, one per credential set, and terra's `docs/pons/credentials.md` says

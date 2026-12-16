@@ -145,7 +145,7 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 |---|---|---|
 | V1 | Does the inventory plugin work on ansible-core 2.22.1? | settled: yes, not on 2.23 |
 | V2 | What does a healthy SSH route answer over HTTPS? | same |
-| V3 | Does a job waiting for approval hold the queue? | overlap test |
+| V3 | Does a job waiting for approval hold the queue? | settled 2026-12-16: yes. With a `prod` run unapproved, two `staging` runs and a `shared` run stayed pending (run 49847630452). Consequence: `docs/runbook.md`, `run-stays-pending`; brief 5 must allow for it |
 | V4 | What does SOPS print when no key matches? | settled, see R7 |
 
 If V1 fails, stop and choose between an older ansible-core and the inventory script of R1.
