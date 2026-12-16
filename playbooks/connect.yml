@@ -1,0 +1,49 @@
+# Logs in to every server of a target and reports what it found. Changes nothing.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Reach every server
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Ask the gateway for this server
+      ansible.builtin.uri:
+        url: "https://{{ ansible_host }}/"
+        headers:
+          CF-Access-Client-Id: "{{ lookup('ansible.builtin.env', 'TUNNEL_SERVICE_TOKEN_ID') }}"
+          CF-Access-Client-Secret: "{{ lookup('ansible.builtin.env', 'TUNNEL_SERVICE_TOKEN_SECRET') }}"
+        follow_redirects: none
+        timeout: 20
+      delegate_to: localhost
+      register: connect_gateway
+      failed_when: false
+      no_log: true
+
+    - name: Stop if the gateway refused the token
+      ansible.builtin.fail:
+        msg: "gateway: token refused for {{ inventory_hostname }} (HTTP {{ connect_gateway.status }})"
+      when: connect_gateway.status | default(0) in [302, 401, 403]
+
+    - name: Stop if the server's tunnel is down
+      ansible.builtin.fail:
+        msg: "gateway: tunnel down for {{ inventory_hostname }} (HTTP 530)"
+      when: connect_gateway.status | default(0) == 530
+
+    - name: Log in and read a few facts
+      ansible.builtin.setup:
+        gather_subset: ["!all", "!min", distribution, platform]
+      register: connect_login
+      ignore_unreachable: true
+
+    - name: Stop if the login failed
+      ansible.builtin.fail:
+        msg: >-
+          login: {{ inventory_hostname }} did not accept the connection. The gateway answered
+          HTTP {{ connect_gateway.status | default('nothing') }}
+      when: connect_login.unreachable | default(false)
+
+    - name: Report the server
+      ansible.builtin.debug:
+        msg: >-
+          reached {{ inventory_hostname }}: {{ ansible_facts.distribution }}
+          {{ ansible_facts.distribution_version }}, {{ ansible_facts.architecture }}

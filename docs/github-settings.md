@@ -11,8 +11,8 @@ too: never print a secret, and treat `--check --diff` output as published.
 - A pull request is required, administrators included. No approving review is required, because the
   owner is the only reviewer and cannot approve their own pull request.
 - Force pushes and deletion are blocked.
-- **Still to do:** require the `checks` status check once brief 1 creates it. Requiring it earlier
-  would block every merge.
+- The `checks` status check must pass, administrators included (since 2026-12-16). Only GitHub Actions can
+  report it. A branch does not have to be up to date with `main` first.
 
 ## Actions and security
 
@@ -29,6 +29,12 @@ too: never print a secret, and treat `--check --diff` output as published.
 | `shared` | `main` | owner | prod servers |
 | `uat` | any | none | uat and dev |
 | `dev` | `main` | none | uat and dev |
+
+`staging`, `prod`, `shared` and `dev` each also hold `SOPS_AGE_KEY`, the private half of their own
+encryption key (`docs/runbook.md`, `encryption-key-lost-or-exposed`). `uat` has none.
+
+Runs on the same servers wait in one queue, set in each workflow: `servers-prod` for `staging`, `prod` and
+`shared`, `servers-uat` and `servers-dev`.
 
 There are no repository-wide secrets. `staging` holds the prod servers' credentials without a reviewer,
 because it deploys by itself from `main`. So whoever can merge to `main` can reach the prod servers.

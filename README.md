@@ -19,7 +19,8 @@ is exposed, even if it was never merged: replace it first, then clean up.
 ## Checks
 
 Every push and pull request runs [`scripts/checks.sh`](scripts/checks.sh): formatting, lint, playbook
-syntax, encrypted secrets files and the script tests. `main` accepts a change only by pull request.
+syntax, encrypted secrets files and the script tests. `main` accepts a change only by pull request, and only
+when `checks` passes.
 
 On Linux with Python 3.13, in a virtual environment:
 
@@ -35,6 +36,18 @@ MSYS_NO_PATHCONV=1 docker run --rm --platform linux/amd64 -v "$(pwd -W):/repo" -
   -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
   python:3.13 bash -c 'PATH="$HOME/.local/bin:$PATH"; scripts/install-tools.sh checks && scripts/checks.sh'
 ```
+
+One test file on its own: `python -m unittest tests/test_refusals.py`.
+
+## Reaching the servers
+
+Two workflows, started by hand under Actions. Neither changes a server.
+
+- **`connect`** logs in to every server of a target and reports it. If it fails, the message names the step:
+  see [the runbook](docs/runbook.md#connection-failed).
+- **`credentials-proof`** shows that each credential opens only what it should. Run it after replacing a key.
+
+## Versions
 
 To change a Python version, edit `requirements.in` or `requirements-dev.in` and run the command at the top
 of the matching `.txt` file. Other tools are pinned in `scripts/install-tools.sh`.

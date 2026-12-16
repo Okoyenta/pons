@@ -25,6 +25,9 @@ PUBLIC_KEY = re.compile(r"age1pq1[a-z0-9]{1900,2000}")
 SOPS_FIELDS = {"age", "lastmodified", "mac", "unencrypted_suffix", "version"}
 
 
+# A rule's path accepts both slashes, so that SOPS finds it on Windows too.
+
+
 class UniqueKeyLoader(yaml.SafeLoader):
     """Refuses a repeated name: YAML keeps only the last one, which would hide a readable value."""
 
@@ -73,7 +76,7 @@ def read_rules(path):
         if not isinstance(rule, dict) or set(rule) != {"path_regex", "age"}:
             faults.append(".sops.yaml: every rule must hold path_regex and age, and nothing else")
             continue
-        names = [e for e in ENVIRONMENTS if rule["path_regex"] == rf"^secrets/{e}\.sops\.yaml$"]
+        names = [e for e in ENVIRONMENTS if rule["path_regex"] == rf"^secrets[/\\]{e}\.sops\.yaml$"]
         if not names or names[0] in recipients:
             faults.append(".sops.yaml: a rule does not match exactly one environment's file, or repeats one")
             continue

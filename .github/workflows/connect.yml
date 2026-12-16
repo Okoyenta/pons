@@ -1,0 +1,46 @@
+# Log in to every server of one target and report. Changes nothing. Runbook: connection-failed.
+name: connect
+run-name: connect to ${{ inputs.target }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Whose credentials to use
+        type: choice
+        required: true
+        options: [staging, prod, shared, uat, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  connect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ inputs.target }}
+    # Staging, prod and shared are the same servers, so they share one queue. `queue: max` keeps every
+    # waiting run; by default a new one would cancel the one already waiting.
+    concurrency:
+      group: servers-${{ contains(fromJSON('["staging", "prod", "shared"]'), inputs.target) && 'prod' || inputs.target }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Connect
+        env:
+          TARGET: ${{ inputs.target }}
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: scripts/run-playbook.sh "$TARGET" playbooks/connect.yml
