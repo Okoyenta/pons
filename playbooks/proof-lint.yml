@@ -1,0 +1,6 @@
+---
+- name: Breaks a lint rule
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - ansible.builtin.shell: echo hello

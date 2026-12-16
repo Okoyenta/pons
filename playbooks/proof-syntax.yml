@@ -1,0 +1,5 @@
+---
+- name: Not valid
+  hosts: localhost
+  gather_facts: false
+  taskz: []
