@@ -1,0 +1,139 @@
+# Set up the servers: logins, firewall, updates, containers, web proxy. Runbook: uat-test.
+#   uat:  test this branch's commit on a throwaway server. A pass opens the merge gate (uat-required.yml)
+#   prod: show what would change, wait for the owner, then change app and after it workers. From main only
+name: server
+run-name: server ${{ inputs.target }}${{ inputs.reboot && ', with a reboot' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which servers
+        type: choice
+        required: true
+        options: [uat, prod]
+      reboot:
+        description: "prod: reboot each server after setting it up (uat always reboots)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: inputs.target == 'uat'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: uat
+    concurrency:
+      group: servers-uat
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      counts: ${{ steps.test.outputs.counts }}
+    steps:
+      # With the history, to see whether the branch holds everything on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Test on uat
+        id: test
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: scripts/uat-test.sh
+
+  # Apart from the test, so that no job holds both a server's credentials and the right to open the gate.
+  record:
+    needs: test
+    if: needs.test.outputs.counts == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Mark the commit as tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context=uat-tested -f description="passed on uat" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null
+
+  # In `staging`, which holds the same servers' credentials and needs no approval, so that the owner reads
+  # this before approving `apply`.
+  preview:
+    if: inputs.target == 'prod'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Show what would change
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        # 3 means there are differences, which is what a preview is for.
+        run: scripts/compare.sh staging --skip-tags checks || [[ $? -eq 3 ]]
+
+  apply:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: prod
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Set up app, then workers
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          REBOOT: ${{ inputs.reboot }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh prod playbooks/server.yml --diff --extra-vars "reboot=$REBOOT" 2>&1 |
+            tee "$RUNNER_TEMP/apply.log" || ran=$?
+          { echo "### What changed"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"

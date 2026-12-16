@@ -1,0 +1,15 @@
+# Drop the open connection and log in again through the tunnel: a connection that is already open would
+# survive a change that shuts the next one out.
+- name: Log in again
+  block:
+    - name: Drop the open connection
+      ansible.builtin.meta: reset_connection
+
+    - name: Wait for a new login
+      ansible.builtin.wait_for_connection:
+        timeout: "{{ new_login_timeout | default(120) }}"
+  rescue:
+    - name: Stop if nobody can log in
+      ansible.builtin.fail:
+        msg: >-
+          login: {{ inventory_hostname }}: no new login after the change. Runbook: unreachable-after-change

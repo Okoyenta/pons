@@ -26,6 +26,25 @@ started after it waits too, automatic staging deploys included.
 Open the Actions page, find the run marked "waiting", and approve it or cancel it. Do not leave one waiting.
 Brief 7 must remove this before staging deploys by itself (spec 001, research.md R5).
 
+## uat-test
+
+`main` refuses a pull request whose status `uat-tested` is not green. It is red when the pull request changes how
+servers are set up (`scripts/server-level-paths.txt`) and its newest commit has not passed on uat.
+
+1. In terra, run the `uat` workflow with `create`. uat is destroyed after 3 hours at most.
+2. Here, run the `server` workflow: "Use workflow from" the pull request's branch, target `uat`.
+3. When it passes, `uat-tested` turns green by itself. In terra, run `uat` with `destroy`.
+
+If the run passes but the status stays red, the run says why. A pass counts only when:
+
+- the server was new. After a failed run, fix it and try again on the same server as often as you like, but the
+  last run needs a new one;
+- the branch holds every server-level change on `main`. Merge `main` into it;
+- no commit was added since. Any new commit needs its own run.
+
+There is no way around this check, also for an urgent fix and for a revert. If the status never appears at all,
+open the `uat-required` run of that pull request: while it fails, nothing can be merged.
+
 ## login-key-replace
 
 The key CI logs in with. There are two, one per credential set, and terra's `docs/pons/credentials.md` says

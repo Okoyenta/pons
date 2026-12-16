@@ -3,18 +3,19 @@
 # uses this, so credentials are handled in one place: written to a private folder, removed on exit,
 # never on a command line and never printed.
 #
-#   usage: scripts/run-playbook.sh <staging|prod|shared|uat|dev> <playbook>
+#   usage: scripts/run-playbook.sh <staging|prod|shared|uat|dev> <playbook> [ansible options]
 #   needs: the target's GitHub environment secrets, as variables of the same names
 #   exit 0: it succeeded on every expected server. 1: it failed. 2: wrong usage or a missing input.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ $# -ne 2 || ! -f "$2" ]]; then
-  echo "usage: $0 <target> <playbook>" >&2
+if [[ $# -lt 2 || ! -f "$2" ]]; then
+  echo "usage: $0 <target> <playbook> [ansible options]" >&2
   exit 2
 fi
 target="$1"
 playbook="$2"
+shift 2
 servers="$(python3 scripts/targets.py "$target")" || exit 2
 for name in OCI_USER_OCID OCI_FINGERPRINT OCI_TENANCY_OCID OCI_REGION OCI_PRIVATE_KEY SSH_PRIVATE_KEY; do
   if [[ -z "${!name:-}" ]]; then
@@ -46,4 +47,4 @@ python3 scripts/read_access_token.py "$target" "$work/token"
 { read -r TUNNEL_SERVICE_TOKEN_ID && read -r TUNNEL_SERVICE_TOKEN_SECRET; } < "$work/token"
 export TUNNEL_SERVICE_TOKEN_ID TUNNEL_SERVICE_TOKEN_SECRET
 
-ansible-playbook --inventory "inventory/$servers.oci.yml" --extra-vars "target=$target" "$playbook" || exit 1
+ansible-playbook --inventory "inventory/$servers.oci.yml" --extra-vars "target=$target" "$@" "$playbook" || exit 1

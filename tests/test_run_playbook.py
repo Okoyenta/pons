@@ -68,6 +68,11 @@ class RunPlaybook(unittest.TestCase):
         self.assertIn("token ready", output)
         self.assertIn("keys in the environment: 0", output)
 
+    def test_options_are_passed_on(self):
+        code, output = self.run_script("uat", "play.yml", "--check", "--extra-vars", "reboot=true")
+        self.assertEqual(code, 0, output)
+        self.assertIn("target=uat --check --extra-vars reboot=true play.yml", output)
+
     def test_any_failed_playbook_is_exit_1(self):
         # Ansible's own codes, such as 2 and 4, would look like wrong usage to a caller.
         for result in ("1", "2", "4"):

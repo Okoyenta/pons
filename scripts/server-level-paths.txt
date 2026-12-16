@@ -1,0 +1,22 @@
+# What counts as a server-level change: it must pass on uat before it can be merged (spec 002, FR-001).
+# One prefix per line. The gate reads main's copy, so a pull request cannot shorten the list for itself.
+roles/base/
+roles/firewall/
+roles/docker/
+roles/caddy/
+roles/cloudflared_upgrade/
+playbooks/server.yml
+playbooks/tasks/
+playbooks/uat-
+inventory/
+ansible.cfg
+requirements.txt
+requirements.yml
+scripts/run-playbook.sh
+scripts/run_report.py
+scripts/compare.sh
+scripts/uat-test.sh
+scripts/server_level.py
+scripts/server-level-paths.txt
+.github/workflows/server.yml
+.github/workflows/uat-required.yml

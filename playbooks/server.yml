@@ -1,0 +1,30 @@
+# Sets up every server of a target, one at a time: production's app before workers. Started by the server
+# workflow. A change here must pass on uat before it can be merged (docs/runbook.md, uat-test).
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    # staging runs on production's servers and needs no approval, so it may only look.
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that: target in ['uat', 'prod'] or (target == 'staging' and ansible_check_mode)
+        fail_msg: "target: {{ target }} is not allowed. Use uat or prod; staging only for a preview"
+        quiet: true
+
+- name: Set up every server
+  hosts: all
+  # The next server starts only after this one is set up, checked and, if asked, rebooted.
+  serial: 1
+  order: sorted
+  any_errors_fatal: true
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Check the server
+      ansible.builtin.import_tasks: tasks/server-checks.yml
+      tags: checks

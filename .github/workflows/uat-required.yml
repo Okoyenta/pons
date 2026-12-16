@@ -1,0 +1,61 @@
+# The merge gate: a pull request with a server-level change needs a pass on uat from its newest commit
+# (spec 002, research.md R2). Sets the status `uat-tested`, which main requires: renaming it blocks every merge.
+#
+# pull_request_target runs main's copy of this file, so a branch cannot weaken its own gate. It also gives
+# outside contributors' pull requests a token that can write, so NEVER check out or run the pull request's code.
+name: uat-required
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: uat-required-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # main's own scripts, not the pull request's.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set uat-tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          status() { # state, description
+            gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" \
+              -f state="$1" -f context=uat-tested -f description="$2" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/runbook.md#uat-test" > /dev/null
+          }
+
+          changed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')"
+          found="$(python3 scripts/server_level.py <<< "$changed")"
+          # GitHub lists 3000 files at most. Beyond that we cannot tell.
+          if [[ -z "$found" ]] && ((FILES < 3000)); then
+            status success "not server-level"
+            exit 0
+          fi
+
+          echo "Server-level changes:"
+          echo "$found"
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/status?per_page=100" \
+            --jq '.statuses[] | select(.context == "uat-tested" and .state == "success") | .description')"
+          if [[ "$passed" == "passed on uat" ]]; then
+            echo "This commit has already passed on uat."
+            exit 0
+          fi
+          status failure "needs a uat run: start the server workflow for uat from this branch"
