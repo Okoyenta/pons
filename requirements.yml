@@ -1,0 +1,4 @@
+# Ansible collections, added by the spec that first uses them.
+collections:
+  - name: oracle.oci
+    version: 5.5.0

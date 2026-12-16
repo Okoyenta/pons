@@ -231,7 +231,7 @@ services:
 4. `docker compose up -d --wait`, which waits for each container's health check.
 5. Smoke check through Caddy (`/health` for each app, with its `Host` header).
 
-**Migrations must be backward compatible** (expand, then contract in a later release). Rollback reverts `versions.yml` and runs the old image against the new schema. A migration that breaks that rule needs a restore plan written in its PR.
+**Migrations must be backward compatible** (expand, then contract in a later release). Rollback reverts `versions.yml` and runs the old image against the new schema. There is no exception: a change that cannot be made this way is split into releases that can (constitution VII).
 
 Deploys cause a few seconds of restart per changed container. That is accepted for now.
 
@@ -431,7 +431,7 @@ Decisions in the briefs that change earlier sections of this guide:
 | `app` runs out of memory | OOM kills, sites down | `mem_limit` everywhere, swap, Grafana alerts at 85%; resize servers if 4 cores and 24 GB is confirmed for prod |
 | A shared-service upgrade breaks both environments at once | Login or billing down in prod and staging | Rehearse on uat with restored dumps; dump right before the upgrade; pin by digest so rollback is a revert |
 | A server-level change locks pons out | No deploys | uat first; SSH arrives on localhost through the tunnel; OCI Bastion break-glass (terra runbook `bastion-break-glass`) |
-| A migration that cannot roll back | Rollback fails | Expand/contract rule; restore plan in the PR |
+| A migration that cannot roll back | Rollback fails | Not allowed: every migration expands first and contracts in a later release (constitution VII) |
 | An API change breaks installed mobile apps | Old app versions fail; store updates take days | APIs stay backward compatible; breaking changes go to a new version path (`/v2`) and the old one stays until old apps are gone (fabrica's rule) |
 | Backups silently stop | Nothing to restore | Per-job heartbeats; monthly restore drill |
 | MySQL auto-upgrade breaks Keycloak or Kill Bill | Login or billing down | Read the release notes before Sunday's window; nightly dumps |

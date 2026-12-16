@@ -1,0 +1,6 @@
+# What the checks need on top of requirements.txt.
+-c requirements.txt
+ansible-lint==26.11.1
+pre-commit==4.7.0
+shellcheck-py==0.12.0.1
+yamllint==1.38.0

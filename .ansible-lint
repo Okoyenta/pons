@@ -1,0 +1,8 @@
+profile: production
+# Collections come from requirements.yml through scripts/install-tools.sh, never from here.
+offline: true
+exclude_paths:
+  - .specify/
+  - .claude/
+  - specs/
+  - secrets/

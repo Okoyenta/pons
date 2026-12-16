@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Every check a change must pass, the same in CI and on a laptop. Needs no credential.
+# Runs them all, then fails if any failed. Tools: scripts/install-tools.sh checks
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 2
+
+failed=()
+check() { # name, command...
+  local name="$1"
+  shift
+  echo "=== $name"
+  "$@" || failed+=("$name")
+}
+
+syntax() {
+  local playbook bad=0
+  shopt -s nullglob
+  for playbook in playbooks/*.yml; do
+    ansible-playbook --inventory localhost, --syntax-check "$playbook" || bad=1
+  done
+  return "$bad"
+}
+
+check "files and formatting" pre-commit run --all-files --show-diff-on-failure
+check "ansible-lint" ansible-lint
+check "playbook syntax" syntax
+check "secrets are encrypted" python3 scripts/check_secrets.py
+check "script tests" python3 -m unittest discover --start-directory tests
+
+if ((${#failed[@]})); then
+  printf '\nFAILED:'
+  printf ' [%s]' "${failed[@]}"
+  echo
+  exit 1
+fi
+printf '\nAll checks passed\n'

@@ -1,0 +1,40 @@
+# pons
+
+The software on Applied Intelligent's servers, installed and configured with Ansible, run by GitHub
+Actions.
+
+| Repository | Owns |
+|---|---|
+| terra | Anything rented: servers, networks, DNS, tunnels, buckets, the MySQL system |
+| **pons** | Everything installed on those servers, and the settings and secrets it runs with |
+| fabrica | Application code and images, web apps, mobile apps |
+
+The rules are in [the constitution](.specify/memory/constitution.md) and the design is in the
+[build guide](pons%20Infrastructure%20Repository%20Build%20Guide.md). Work follows the briefs in
+`brainstorm/`, one spec each in `specs/`.
+
+**This repository and its workflow logs are public.** Never commit or print a secret. One that was pushed
+is exposed, even if it was never merged: replace it first, then clean up.
+
+## Checks
+
+Every push and pull request runs [`scripts/checks.sh`](scripts/checks.sh): formatting, lint, playbook
+syntax, encrypted secrets files and the script tests. `main` accepts a change only by pull request.
+
+On Linux with Python 3.13, in a virtual environment:
+
+```bash
+scripts/install-tools.sh checks
+scripts/checks.sh
+```
+
+On Windows, Ansible does not run directly. With Docker Desktop started, in Git Bash:
+
+```bash
+MSYS_NO_PATHCONV=1 docker run --rm --platform linux/amd64 -v "$(pwd -W):/repo" -w /repo \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+  python:3.13 bash -c 'PATH="$HOME/.local/bin:$PATH"; scripts/install-tools.sh checks && scripts/checks.sh'
+```
+
+To change a Python version, edit `requirements.in` or `requirements-dev.in` and run the command at the top
+of the matching `.txt` file. Other tools are pinned in `scripts/install-tools.sh`.
