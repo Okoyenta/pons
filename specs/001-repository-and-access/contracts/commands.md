@@ -38,7 +38,7 @@ Rules for all of them:
 | Step | Message must contain |
 |---|---|
 | Listing | `listing:` the target, the missing roles, and "not built, stopped, or a right was lost"; for dev also "start it with terra's dev workflow" |
-| Gateway | `gateway:` the server, and "token refused" (403) or "tunnel down" (530) |
+| Gateway | `gateway:` the server, and "token refused" (302, 401 or 403), "tunnel down" (530) or "no answer" |
 | Login | `login:` the server |
 
 ## Playbooks
