@@ -20,6 +20,9 @@ throwaway server first, because a mistake here can lock everyone out.
 **Out of scope:** metrics and alerts (brief 3); the registry login (brief 7); the dev server (brief 11).
 **Waiting on:** brief 1. Afterwards, terra unpauses the two site monitors.
 **Open questions:**
+- How the scheduled dry run gets its credentials. Since 2026-12-16 the `prod` environment waits for the
+  owner's approval, so a scheduled run there would never start by itself. Its report is also public, so
+  it must not show secrets.
 - The reboot window. It must avoid the nightly backups (02:00 UTC) and Sunday's database maintenance
   (05:00 UTC).
 - Principle IX wants metrics and an alert for every service, and monitoring arrives in brief 3. This

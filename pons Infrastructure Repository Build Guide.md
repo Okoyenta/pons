@@ -42,7 +42,7 @@ Goals for the first version:
 | Keycloak and Kill Bill for staging | **Shared.** One Keycloak with realms `prod` and `staging`; one Kill Bill with tenants `prod` and `staging`. Saves about 1 GB on `app`; upgrades are tested on uat first because they hit both environments |
 | Where each part runs | **Web apps on Cloudflare Pages** (fabrica). **APIs (Express) on `app`.** Agents, scheduled jobs and CPU-heavy work on `workers`, as `<app>-worker` containers. Mobile apps (Capacitor) in the app stores |
 | URLs | A subdomain per product. Web app: `<app>.appliedintelligent.com` (prod) and `<app>-staging.appliedintelligent.com` (staging), on Pages. API: `<app>-api.appliedintelligent.com` and `<app>-api-staging.appliedintelligent.com`, on `app`'s tunnel. Names use hyphens, not extra dots: Cloudflare's free certificate covers only one level below the domain |
-| Prod deploy approval | The owner merges the prod bump, then starts the prod deploy by hand, the same as terra's applies |
+| Prod deploy approval | The owner merges the prod bump, then starts the prod deploy by hand and approves it in GitHub, the same as terra's applies |
 | Analytics | **Google Analytics 4** for the company site and blogs; PostHog Cloud EU for product analytics in the web and mobile apps (first 1 million events a month free; separate prod and staging projects); Grafana dashboards for business figures from MySQL and Kill Bill |
 | Still open | The site and blog domains (also blocks terra's Pages work); what each product needs (databases, jobs, billing, login) |
 
@@ -101,7 +101,7 @@ terra's outputs (`server_private_ips`, `mysql_endpoint`, `media_buckets`, `media
 
 ## Accounts and prerequisites
 
-- **GitHub:** the `pons` repository in the same organisation. GitHub's free plan has no branch protection and no required reviewers on private repositories (terra hit this; see terra's `docs/github-settings.md`). pons uses the same answer: approval means the owner starting the prod deploy workflow by hand.
+- **GitHub:** the `pons` repository, public since 16 Dec 2026, with a protected `main` and the owner as required reviewer on `prod` and `shared` (`docs/github-settings.md`). Workflow logs are public, so nothing secret may reach them.
 - **PostHog Cloud EU:** one organisation with two projects, `prod` and `staging`, created by hand once (like the Cloudflare and Better Stack accounts). Their project keys go into pons's `config.yml` per environment.
 - **Everything else** comes from terra: the OCI tenancy, Cloudflare, Better Stack and the registry, through the credentials above.
 - **Local tools:** `ansible-core` (pinned in `requirements.txt`), `ansible-lint`, `yamllint`, `sops` and `age`, OCI CLI, `cloudflared`, Python 3.12.
@@ -371,8 +371,8 @@ A server-level change can lock everyone out, so it is tested first:
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | `checks.yml` | Every PR and push | `yamllint`, `ansible-lint`, syntax check of every playbook, `versions.yml` schema check (digest present; prod digests seen in staging), SOPS files encrypted, the uat-required check |
-| `staging-merge.yml` | A PR from fabrica's release bot | If the PR changes only `environments/staging/versions.yml` and `checks` passed, merges it. This stands in for auto-merge, which needs branch protection |
-| `deploy.yml` | Push to `main` touching `environments/staging/**` (staging); manual from `main` (prod, shared) | Runs the deploy for that environment in GitHub environment `staging`, `prod` or `shared`. For prod and shared, starting the workflow is the approval |
+| GitHub auto-merge | A PR from fabrica's release bot | Merges once `checks` passes, only if the PR changes nothing but `environments/staging/versions.yml` |
+| `deploy.yml` | Push to `main` touching `environments/staging/**` (staging); manual from `main` (prod, shared) | Runs the deploy for that environment in GitHub environment `staging`, `prod` or `shared`. For prod and shared, the run waits for the owner's approval in GitHub |
 | `server.yml` | Manual; target `uat` (any branch) or `prod` (`main` only) | Server-level playbook |
 | `databases.yml`, `monitoring.yml`, `backups.yml` | Manual, and after a change to their roles | Idempotent; safe to re-run |
 | `dev.yml` | Manual | Runs the `dev` role. dev must be running (terra's `dev` workflow) |
@@ -384,7 +384,7 @@ A server-level change can lock everyone out, so it is tested first:
 
 1. A merge in fabrica builds an arm64 image for each changed API or worker and pushes it to the registry. (Web apps go to Pages and mobile apps to the stores, from fabrica, after the API they need is live.)
 2. fabrica's release bot opens a PR here bumping `environments/staging/versions.yml`.
-3. `checks` passes, `staging-merge` merges it, and `deploy.yml` deploys staging.
+3. `checks` passes, auto-merge merges it, and `deploy.yml` deploys staging.
 4. Once staging looks right, fabrica's `promote` workflow opens a PR copying the entry into `environments/prod/versions.yml`. The owner reviews and merges it.
 5. The owner starts `deploy.yml` for prod.
 6. Rollback: revert the version commit and deploy again.
