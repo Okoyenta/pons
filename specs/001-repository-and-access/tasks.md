@@ -60,9 +60,9 @@ description: "Tasks for Repository and Access"
 - [x] T012 [P] [US1] Write `README.md`: what pons does and does not own, and how to run the checks on Linux and on Windows through Docker
 - [x] T013 [P] [US1] Correct `pons Infrastructure Repository Build Guide.md` where it allows a migration that is not backward compatible: the "Deploys" section and the "Risks" table (FR-021). Remove the matching "Known difference" note from `CLAUDE.md`
 - [ ] T014 [US1] Run `scripts/checks.sh` in the Docker container on the laptop and fix what it finds. Open: Docker Desktop did not start on 2026-12-16. All but the Ansible checks passed on Windows directly, and everything passed in CI
-- [ ] T015 [US1] (owner) Open PR 1 "Check every change before it can merge (no server change)" with the files of T001 to T014 and `specs/`; record proof 1 from its run; the owner approves the merge
-- [ ] T016 [US1] (owner) Make `checks` required on `main` in GitHub, administrators included, after its first green run on `main`; read the setting back
-- [ ] T017 [US1] Open the throwaway pull request of proofs 2 and 3 in quickstart.md, with a made-up value only; record what each fault printed and that the merge was refused in `docs/proofs/0001-repository-and-access.md`; close it and delete its branch
+- [x] T015 [US1] (owner) Open PR 1 "Check every change before it can merge (no server change)" with the files of T001 to T014 and `specs/`; record proof 1 from its run; the owner approves the merge
+- [x] T016 [US1] (owner) Make `checks` required on `main` in GitHub, administrators included, after its first green run on `main`; read the setting back
+- [x] T017 [US1] Open the throwaway pull request of proofs 2 and 3 in quickstart.md, with a made-up value only; record what each fault printed and that the merge was refused in `docs/proofs/0001-repository-and-access.md`; close it and delete its branch
 
 **Checkpoint**: PR 1 is live. The MVP works on its own
 
