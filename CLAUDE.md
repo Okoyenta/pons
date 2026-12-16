@@ -28,8 +28,9 @@ three repositories:
 
 - **terra** (`../terra`, Terraform): anything rented: servers, networks, DNS, tunnels, Access apps,
   buckets, the MySQL system, alarms. A need for a new hostname, port route, bucket or vault secret is
-  a linked terra change, never done here. `../terra/docs/pons/dev-role.md` is the contract for the
-  dev server.
+  a linked terra change, never done here. `../terra/docs/pons/` holds the contracts, one file per
+  topic (credentials, alert mail, heartbeats, login addresses, registry, product addresses, dev). They
+  win over the guide on names, addresses and secrets. Read the one your brief names.
 - **pons**: the software running on those servers.
 - **fabrica**: application code and images, web apps on Cloudflare Pages, mobile apps.
 
@@ -74,6 +75,9 @@ credentials stay in the OCI Vault.
 - GitHub's free plan has no branch protection or required reviewers here. The workarounds are in the
   constitution's Active Exceptions.
 - All images must be arm64.
+- Health pages are `/health` with `"status":"ok"`, as terra's monitor expects. fabrica's guide still
+  says `/healthz`.
+- uat has no registry login, so app deploys cannot be tested there.
 
 ## Commands
 

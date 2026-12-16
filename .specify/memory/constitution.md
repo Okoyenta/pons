@@ -186,10 +186,10 @@ Rationale: a solo team's scarcest resource is attention.
 |---|---|
 | Ansible | `ansible-core` pinned in `requirements.txt`; collections pinned in `requirements.yml` (`oracle.oci`, `community.docker`, `community.mysql`, `community.postgresql`, `community.sops`) |
 | Inventory | `oracle.oci.oci` dynamic inventory, `freeform_tags.managed_by == "terra"`, groups `env_<env>` and `role_<role>`; host `ssh-<role>.appliedintelligent.com`, user `ubuntu` |
-| Access | SSH only through `cloudflared access ssh` with the CI Access service token (`pons-access-ci`) and the `pons-ci` key |
+| Access | SSH only through `cloudflared access ssh` with the CI Access service token (`pons-access-ci`) and the environment's key: `pons-ci` on prod servers, `pons-ci-uat-dev` on uat and dev |
 | Servers | Ubuntu 24.04 aarch64 on Ampere A1; `app` and `workers`, 1 core and 6 GB each; a 2 GB swap file |
 | Runtime | Docker Engine and the Compose plugin from Docker's apt repository; Compose projects `ai-prod`, `ai-staging`, `ai-shared`, `monitoring` |
-| Images | fabrica's images from the OCI Container Registry (`fra.ocir.io`), pulled through the service gateway; third-party images from their publisher's registry; all run by digest, arm64 only |
+| Images | fabrica's images from the OCI Container Registry (`ocir.eu-frankfurt-1.oci.oraclecloud.com`), pulled through the service gateway; third-party images from their publisher's registry; all run by digest, arm64 only |
 | Proxy | Caddy on `app`, `127.0.0.1:80`, automatic HTTPS off (Cloudflare ends TLS), routing by `Host` |
 | Databases | MySQL HeatWave at `10.10.2.20:3306` (databases and users `<app>_<env>`, `keycloak`, `killbill`); PostgreSQL with pgvector on `workers` (`ai_prod`, `ai_staging`) |
 | Backups | Nightly to R2 `ai-backups-<env>`, names `<engine>/<db>/<UTC timestamp>`, compressed |
@@ -272,4 +272,4 @@ Complexity Tracking section.
 | III: prod deploys need an approval | The owner approves by starting the prod or shared deploy workflow by hand on `main`; the prod and shared environments accept `main` only. `main` has no branch protection, so merging only after `checks` passes is the owner's discipline | GitHub's free plan has neither required reviewers nor branch protection on private repositories (same finding as terra, 2026-12-07) | the repository moves to a GitHub plan with required reviewers on private repositories; then add the owner as reviewer on `prod` and `shared` and protect `main` |
 | III: staging deploys follow a reviewed merge | `staging-merge.yml` merges fabrica's release-bot PRs that change only `environments/staging/versions.yml` once `checks` pass, without a human review | Auto-merge needs branch protection, which the free plan lacks; staging is where review happens | branch protection becomes available; then use GitHub auto-merge with required checks |
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-14
+**Version**: 1.1.1 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-16

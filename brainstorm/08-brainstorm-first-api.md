@@ -5,7 +5,9 @@ Put the first product's API live in staging and then prod, with real sign-in and
 a repeatable recipe for the next product.
 
 ## What
-- The product's API runs in staging and prod at its own two addresses.
+- The first product is `lumen`, the first in terra's product list. Its API runs in staging and prod at
+  `lumen-api-staging.appliedintelligent.com` and `lumen-api.appliedintelligent.com`.
+- Its health page, `/health`, is public and says `"status":"ok"` only when the API can serve requests.
 - It has what it needs in each environment: its database, its file storage, sign-in through the shared
   login, and its own secrets.
 - The web app on Cloudflare Pages and the mobile app can call it, and other websites' pages cannot.
@@ -17,10 +19,15 @@ a repeatable recipe for the next product.
 staging, from the guide's estimates; the image's README gives the real figure.
 **Out of scope:** the app, its web and mobile clients (fabrica); other products; analytics (brief 9);
 billing (brief 12).
-**Waiting on:** briefs 4 to 7; fabrica's first API image following the runtime contract; linked terra
-changes for the two API addresses, each with an outside monitor, and for the web app's Pages projects.
+**Waiting on:** briefs 4 to 7; fabrica's first API image following the runtime contract. The addresses
+and Pages projects are live (terra spec 016); the contract is terra's `docs/pons/product-addresses.md`.
+Only the prod API has an outside monitor, paused until the health page answers. fabrica needs a
+`lumen-api` repository in terra's registry list before its first push.
 **Open questions:**
-- Which product goes first.
+- ~~Which product goes first~~ Resolved 2026-12-16: `lumen`. The guides still list only Peel, Relay,
+  Errand and Trim.
+- fabrica's guide says `/healthz`; terra's contract with fabrica says `/health`. fabrica's guide needs
+  correcting.
 - What it needs: database only, AI data, a worker, file storage.
 - Whether a mobile app ships with it. If so, the Apple sign-in question in brief 6 must be answered
   first.
@@ -39,6 +46,7 @@ the workers server. It arrives with metrics, logs, at least one alert and writte
 it fails. Done means: a person signs in on the staging web app and uses the API; the same release is
 promoted to prod and works there; a staging sign-in is refused by prod; a rollback has been performed;
 the alert has been seen to fire; and it stays within its planned memory. The work ends with a short
-checklist for adding the next product. Other products, analytics and billing are not part of this. It
-depends on the product's first release and on linked infrastructure changes for its addresses. The cost
-is zero.
+checklist for adding the next product. Other products, analytics and billing are not part of this. The
+first product is lumen. Its production address shows a public health page that says it is fine only when
+it can serve requests. The addresses already exist; the contract is terra's
+`docs/pons/product-addresses.md`. It depends on the product's first release. The cost is zero.

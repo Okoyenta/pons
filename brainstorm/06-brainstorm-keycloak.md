@@ -10,7 +10,10 @@ apart even though they share it.
 - **Google is the only way users sign in for now** (decided 2026-12-14), with a separate Google client
   for prod and for staging. No user passwords, resets or verification emails.
 - The administrator keeps a local login with a second factor, so a Google problem cannot lock us out.
-- Admin pages are not reachable on the public login address.
+- Admin pages are refused on the public login address. The owner reaches them at
+  `auth-admin.appliedintelligent.com`, behind Cloudflare Access.
+- The public address shows one health page, `/health/ready`, which says `"UP"` only when people can
+  really sign in. No other management page is public.
 - Realm settings live in the repository; changes made by hand are not kept.
 - **Upgrades are rehearsed on the prod side:** last night's copy is restored into a scratch database,
   the new version starts against it privately on `app`, is checked, and both are removed. A fresh copy
@@ -20,8 +23,9 @@ apart even though they share it.
 **In scope:** everything above; nightly backup of its database and a weekly export of realm settings.
 Memory on `app`: 0.75 GB, and about the same again during a rehearsal.
 **Out of scope:** Kill Bill (brief 12); a branded login page (fabrica); Apple and Facebook sign-in.
-**Waiting on:** briefs 3 to 5; a linked terra change (the `auth` hostname with its outside monitor, and
-an Access-protected way to the admin pages); the owner creating the two Google clients.
+**Waiting on:** briefs 3 to 5; the owner creating the two Google clients. Both addresses are live and the
+outside monitor is paused (terra spec 014); the contract is terra's `docs/pons/auth-addresses.md`. Once
+the health page shows `"UP"`, terra switches the monitor on.
 **Before planning:** a constitution amendment. Principle III requires this rehearsal on uat and
 Principle IV allows prod data there. A login copy holds the keys that sign prod logins, uat can be
 controlled by any branch, and uat has no managed MySQL to test against.
@@ -57,5 +61,7 @@ night. The owner is alerted when login is down or Google sign-ins start failing.
 sign in with Google in each environment, a staging token is refused by prod, the administration pages
 are unreachable publicly, an upgrade rehearsal completes and leaves nothing behind, and the service
 stays within its planned memory. Signing in with Apple or Facebook, linking accounts across providers,
-billing and a branded login page are not part of this. This depends on a linked infrastructure change
-for the login address and an amendment to our rules on where upgrades are rehearsed. The cost is zero.
+billing and a branded login page are not part of this. The public address shows one health page, which
+says the service is up only when people can sign in. Both addresses already exist; the contract is
+terra's `docs/pons/auth-addresses.md`. This depends on an amendment to our rules on where upgrades are
+rehearsed. The cost is zero.

@@ -9,7 +9,10 @@ month instead of hoping.
   a unique timestamped name.
 - Login (and later billing) data goes to the prod store, even though staging uses those services too.
 - Weekly copies of Grafana's settings.
-- Each job reports success to an outside heartbeat, so a job that stops is noticed.
+- Each job reports success to its own outside heartbeat, so a job that stops is noticed. There are six:
+  MySQL and PostgreSQL for each environment, the weekly settings export, and the monthly drill.
+- A job that covers several databases reports only when all of them were copied and uploaded. The one
+  settings heartbeat covers Grafana's settings and, after brief 6, the login settings too.
 - A restore into a new database, never over a live one.
 - A monthly drill, also startable by hand: restore last night's prod copies into scratch databases on
   the prod side, check them, then remove them. Prod data never goes into staging.
@@ -19,8 +22,8 @@ month instead of hoping.
 7 days staging).
 **Out of scope:** media files, which terra's bucket versioning covers; copies of the backups with a
 second provider.
-**Waiting on:** briefs 3 and 4, and a linked terra change: one heartbeat per backup job (the free plan
-allows 10, and one is already used).
+**Waiting on:** briefs 3 and 4 only. The heartbeats are live and paused (terra spec 013); the contract is
+terra's `docs/pons/backup-heartbeats.md`. As each job first reports, terra switches its check on.
 **Open questions:**
 - **Who creates the scratch databases?** The constitution limits the database admin login to the setup
   and rotation playbooks, so the drill cannot use it. Setting up fixed scratch databases and a
@@ -44,5 +47,7 @@ production side, checked, and removed. Prod data never enters a staging database
 backups ourselves; they expire on their own. Written steps cover losing one database, the workers
 server, or the whole managed database. Done means: a night's backups appear in the right stores, a
 restored copy matches the original, an attempt to overwrite a prod backup is refused, the staging
-credential cannot reach the prod store, and a skipped job raises an alert. This depends on a linked
-infrastructure change that adds a heartbeat per job. Storage must stay within the free allowance.
+credential cannot reach the prod store, and a skipped job raises an alert. A job that
+covers several databases reports success only when every one of them was stored. The outside checks
+already exist; the contract is terra's `docs/pons/backup-heartbeats.md`. Storage must stay within the
+free allowance.

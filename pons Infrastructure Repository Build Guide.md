@@ -38,7 +38,7 @@ Goals for the first version:
 
 | Question | Decision |
 | --- | --- |
-| Container registry | **OCI Container Registry** in `eu-frankfurt-1` (`fra.ocir.io`): the private store for Docker images. fabrica's CI pushes each API, worker and service image there; the servers pull from it. The Always Free tier includes 500 GB of registry storage, and servers pull through the service gateway without leaving OCI. GitHub's free plan allows only 500 MB of private package storage and 1 GB of transfer a month |
+| Container registry | **OCI Container Registry** in `eu-frankfurt-1` (`ocir.eu-frankfurt-1.oci.oraclecloud.com`): the private store for Docker images. fabrica's CI pushes each API, worker and service image there; the servers pull from it. Expected cost is 0 USD: terra assumes stored images share the account's 20 GB of free Object Storage with the media buckets, and warns at 16 GB (the 500 GB Oracle quotes is a service limit, not a free amount; terra spec 015). Servers pull through the service gateway without leaving OCI. GitHub's free plan allows only 500 MB of private package storage and 1 GB of transfer a month |
 | Keycloak and Kill Bill for staging | **Shared.** One Keycloak with realms `prod` and `staging`; one Kill Bill with tenants `prod` and `staging`. Saves about 1 GB on `app`; upgrades are tested on uat first because they hit both environments |
 | Where each part runs | **Web apps on Cloudflare Pages** (fabrica). **APIs (Express) on `app`.** Agents, scheduled jobs and CPU-heavy work on `workers`, as `<app>-worker` containers. Mobile apps (Capacitor) in the app stores |
 | URLs | A subdomain per product. Web app: `<app>.appliedintelligent.com` (prod) and `<app>-staging.appliedintelligent.com` (staging), on Pages. API: `<app>-api.appliedintelligent.com` and `<app>-api-staging.appliedintelligent.com`, on `app`'s tunnel. Names use hyphens, not extra dots: Cloudflare's free certificate covers only one level below the domain |
@@ -71,28 +71,33 @@ All servers are `VM.Standard.A1.Flex` (Arm), Ubuntu 24.04 aarch64, user `ubuntu`
 | Media buckets | `ai-media-prod` (versioned, 30 days), `ai-media-staging` | S3-compatible endpoint from output `media_s3_endpoint`; keys in `prod-vault` as `pons-media-prod-s3`, `pons-media-staging-s3` |
 | R2 backup buckets | `ai-backups-prod` (expire 30 days, **locked 30 days**), `ai-backups-staging` (expire 7 days) | Endpoint from global output `r2_endpoint`; keys in `prod-vault` as `pons-r2-backup-prod`, `pons-r2-backup-staging` |
 | Better Stack heartbeat | paused | Address in `prod-vault` as `pons-betterstack-heartbeat`; terra switches it on once Alertmanager sends signals |
+| Alert mail | OCI Email Delivery | Login in `prod-vault` as `pons-alert-mail-smtp`; sends only as `monitoring@alerts.appliedintelligent.com` |
+| Backup heartbeats | six, paused | Addresses in `prod-vault`, one per job; terra switches each on once its job signals |
+| Image registry | OCI Container Registry | Fetch-only login in `prod-vault` as `pons-registry-fetch`; first repository `fabrica/pons-test` |
 
 **Credentials pons holds or reads**
 
 | Credential | Made by | How pons gets it |
 | --- | --- | --- |
-| OCI API key of the `pons` user | terra bootstrap (`bootstrap/keys/pons-*.pub.pem`) | The owner stores the private key in pons's GitHub environments. Rights: read instances (inventory) and read its `pons-*` vault secrets. Nothing else |
+| OCI API key of `pons` (prod servers) | terra bootstrap | GitHub environments `staging`, `prod` and `shared`. Rights: list instances in `ai/prod` and read the prod vault's `pons-*` secrets. Nothing else |
+| OCI API key of `pons-uat-dev` (uat and dev) | terra bootstrap | GitHub environments `uat` and `dev`. Rights: list instances in `ai/uat` and `ai/dev` and read their `pons-access-ci`. No prod secret |
 | CI Access service token | terra | Vault secret `pons-access-ci` (prod and dev vaults; uat's in `uat-vault`). Lets CI pass Cloudflare Access to the `ssh-*` hostnames |
-| SSH private key matching `stacks/prod/keys/pons-ci.pub` | pons (the owner made the key pair) | pons's GitHub environments |
-| Everything else above (`pons-mysql-admin`, `pons-media-*-s3`, `pons-r2-backup-*`, `pons-betterstack-heartbeat`) | terra / bootstrap | Read from the vault at run time, never copied into the repository |
+| SSH private keys `pons-ci` (prod servers) and `pons-ci-uat-dev` (uat and dev) | the owner | The same environments as the matching OCI key |
+| Everything else above (`pons-mysql-admin`, `pons-media-*-s3`, `pons-r2-backup-*`, `pons-betterstack-*`, `pons-alert-mail-smtp`, `pons-registry-fetch`) | terra / bootstrap | Read from the vault at run time, never copied into the repository |
 
-terra's outputs (`server_private_ips`, `mysql_endpoint`, `media_buckets`, `media_s3_endpoint`, `object_storage_namespace`, `r2_buckets`, `r2_endpoint`, the `*_secret_id`s) hold no credentials. They rarely change. Copy them into `inventory/group_vars/` by PR, so each change is reviewed.
+terra's outputs (`server_private_ips`, `mysql_endpoint`, `media_buckets`, `media_s3_endpoint`, `object_storage_namespace`, `r2_buckets`, `r2_endpoint`, `registry_host`, `registry_repositories`, `product_apis`, the `*_secret_id`s) hold no credentials. They rarely change. Copy them into `inventory/group_vars/` by PR, so each change is reviewed.
 
-**Linked terra work these decisions need** (one terra spec each, through Spec Kit, before the pons brief that uses it). Updated 14 Dec 2026 to match the briefs in `brainstorm/`:
+**Linked terra work.** All of it is applied (16 Dec 2026, terra specs 011 to 016). Each part has a contract in terra's `docs/pons/`, which wins over this guide on names, addresses and secrets. Some of terra's own proofs are still open; each brief lists the ones to close first.
 
-| terra change | Needed by pons brief |
-| --- | --- |
-| Split pons's credentials: the existing `pons` identity narrowed to `ai/prod`, a second one limited to `ai/uat` and `ai/dev`, and a second SSH key for uat and dev in place of the shared `pons-ci` | 1 |
-| Mail service for alerts: a sending domain, its DNS records, and an alerts-only credential in `prod-vault` as a `pons-*` secret | 3 |
-| Better Stack heartbeats, one per backup job (free plan: 10, one in use) | 5 |
-| Login hostnames on `app`'s tunnel: `auth` (public, with a Better Stack monitor) and an Access-protected one for Keycloak's admin pages | 6 |
-| Container registry: private OCIR repositories `fabrica/<app>` in `ai`; bootstrap users `registry-pull` (auth token in `prod-vault` as `pons-registry-pull`) and `registry-push` (token copied by the owner into fabrica's `release` environment, like the Pages token); a cleanup rule that never removes an image pulled in the last 90 days | 7 |
-| Hostnames for each product, one product at a time: `<app>-api` and `<app>-api-staging` on `app`'s tunnel to `http://localhost:80`, each with a Better Stack monitor (free plan: 10), and Pages projects `<app>` and `<app>-staging` (this widens terra spec 008 PR 2b, which so far covers only the site and blogs) | 8 |
+| terra gives pons | Contract (`terra/docs/pons/`) | pons brief |
+| --- | --- | --- |
+| Two credential sets, prod apart from uat and dev | `credentials.md` | 1 |
+| A mail login for alerts | `alert-mail.md` | 3 |
+| Six backup heartbeats | `backup-heartbeats.md` | 5 |
+| `auth` and `auth-admin`, and the sign-in monitor | `auth-addresses.md` | 6 |
+| The private image registry and a fetch-only login | `image-registry.md` | 7 |
+| API addresses per product (first: `lumen`) and the API monitor | `product-addresses.md` | 8 |
+| The dev server and its two addresses | `dev-role.md` | 11 |
 
 ## Accounts and prerequisites
 
@@ -158,12 +163,12 @@ pons/
 
 There are no open ports, so Ansible reaches each server's SSH through its Cloudflare Tunnel behind Access, the same way the owner does.
 
-1. The workflow loads the `pons` OCI key and reads `pons-access-ci` (client id and secret) from the environment's vault.
+1. The workflow loads its environment's OCI key (`pons`, or `pons-uat-dev` for uat and dev) and reads `pons-access-ci` (client id and secret) from the environment's vault.
 2. It installs `cloudflared` and writes an SSH config that uses `cloudflared access ssh --hostname %h` as the `ProxyCommand`, with the service token in `TUNNEL_SERVICE_TOKEN_ID` / `TUNNEL_SERVICE_TOKEN_SECRET`.
 3. The inventory sets each host's address from its role tag: `ansible_host: "ssh-" ~ freeform_tags.role ~ ".appliedintelligent.com"`, with `ansible_user: ubuntu`.
-4. Ansible logs in with the `pons-ci` private key.
+4. Ansible logs in with the environment's SSH key: `pons-ci` on prod servers, `pons-ci-uat-dev` on uat and dev.
 
-**Inventory** (`inventory/oci.yml`): the `oracle.oci.oci` plugin, in the home region `eu-frankfurt-1`, filtered on `freeform_tags.managed_by == "terra"`, with groups keyed by `env_<env>` and `role_<role>`. A server added to terra's servers list appears in pons on the next run with no change here. A stopped dev server must be started first with terra's `dev` workflow.
+**Inventory** (`inventory/oci.yml`): the `oracle.oci.oci` plugin, in the home region `eu-frankfurt-1`, filtered on `freeform_tags.managed_by == "terra"`, with groups keyed by `env_<env>` and `role_<role>`. A server added to terra's servers list appears in pons on the next run with no change here. Each credential set lists only its own compartments (`ai/prod`, or `ai/uat` and `ai/dev`). A run fails when an expected host is missing, because a missing right looks like an empty list. A stopped dev server must be started first with terra's `dev` workflow.
 
 **Never touch `cloudflared`'s configuration.** cloud-init installed it with the token in `/etc/cloudflared/tunnel.env` (root, mode 600), and it carries every route, SSH included. pons upgrades only the package, one server at a time. On dev, pons does not touch it at all (terra `docs/pons/dev-role.md`).
 
@@ -185,7 +190,8 @@ Staging and prod share servers and the two shared services, but no data: separat
 | --- | --- |
 | `<app>-api.appliedintelligent.com` | `<app>-api` in `ai-prod` |
 | `<app>-api-staging.appliedintelligent.com` | `<app>-api` in `ai-staging` |
-| `auth.appliedintelligent.com` | Keycloak in `ai-shared` (realm in the path: `/realms/prod`, `/realms/staging`) |
+| `auth.appliedintelligent.com` | Keycloak in `ai-shared` (realm in the path: `/realms/prod`, `/realms/staging`); `/admin` refused; `/health/ready` published from its management port |
+| `auth-admin.appliedintelligent.com` | the same Keycloak's admin pages, behind Access for the owner |
 | `appliedintelligent.com`, `staging.appliedintelligent.com` | Caddy's holding page until the site domain is settled |
 
 The web apps (`<app>` and `<app>-staging`) are on Cloudflare Pages and never reach Caddy; they and the mobile apps call the API hostnames. Caddy adds no CORS headers: each API answers CORS itself, for its own web app's origin and the Capacitor origins only. Kill Bill has no public hostname: APIs reach it on the Compose network. Its admin UI, if wanted, gets an Access-protected hostname from terra. Containers publish ports on `127.0.0.1` only. Each new hostname is a terra route first.
@@ -196,11 +202,11 @@ The web apps (`<app>` and `<app>-staging`) are on Cloudflare Pages and never rea
 # environments/staging/versions.yml: changed by fabrica's release bot; promoted to prod by PR
 # Only what runs on our servers: APIs, workers, services. Web apps (Pages) and mobile apps are not here.
 apps:
-  peel-api:    { image: fra.ocir.io/<namespace>/fabrica/peel-api,    version: 1.4.2, digest: "sha256:…" }
-  peel-worker: { image: fra.ocir.io/<namespace>/fabrica/peel-worker, version: 1.4.2, digest: "sha256:…" }
-  relay-api:   { image: fra.ocir.io/<namespace>/fabrica/relay-api,   version: 0.9.0, digest: "sha256:…" }
-  errand-api:  { image: fra.ocir.io/<namespace>/fabrica/errand-api,  version: 0.3.1, digest: "sha256:…" }
-  trim-api:    { image: fra.ocir.io/<namespace>/fabrica/trim-api,    version: 0.2.0, digest: "sha256:…" }
+  peel-api:    { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/peel-api,    version: 1.4.2, digest: "sha256:…" }
+  peel-worker: { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/peel-worker, version: 1.4.2, digest: "sha256:…" }
+  relay-api:   { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/relay-api,   version: 0.9.0, digest: "sha256:…" }
+  errand-api:  { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/errand-api,  version: 0.3.1, digest: "sha256:…" }
+  trim-api:    { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/trim-api,    version: 0.2.0, digest: "sha256:…" }
 ```
 
 ```yaml
@@ -213,7 +219,7 @@ services:
 - Containers run by **digest**, so a moved tag can never change what runs. The version is for people to read.
 - Promotion to prod copies an entry from staging's file to prod's in one PR, digest unchanged. `checks.yml` refuses a prod digest that never ran in staging (it searches staging's file history).
 - pons does not care which language built an image (fabrica uses TypeScript, Python and Rust). Every image follows the same runtime contract (fabrica guide, "Runtime contract").
-- Servers log in to the registry with the `pons-registry-pull` token and pull through the service gateway.
+- Servers log in to the registry with the `pons-registry-fetch` login (token on standard input) and pull through the service gateway. uat and dev have no registry login.
 
 ## Deploys
 
@@ -223,7 +229,7 @@ services:
 2. Pull the images by digest.
 3. Run each app's database migrations as a one-off container (`<app> migrate`) **before** switching. If a migration fails, the deploy stops and the old containers keep running.
 4. `docker compose up -d --wait`, which waits for each container's health check.
-5. Smoke check through Caddy (`/healthz` for each app, with its `Host` header).
+5. Smoke check through Caddy (`/health` for each app, with its `Host` header).
 
 **Migrations must be backward compatible** (expand, then contract in a later release). Rollback reverts `versions.yml` and runs the old image against the new schema. A migration that breaks that rule needs a restore plan written in its PR.
 
@@ -295,7 +301,7 @@ pons generates each user's password and stores it in the matching SOPS file. App
 - Expiry is terra's rule (30 days prod, 7 days staging). pons never deletes backups.
 - The jobs run on `workers` from a systemd timer, with the R2 keys from the vault.
 - **Size:** terra's weekly drift run warns when R2 passes 8 GB (the free tier is 10 GB). Compress everything. If usage grows, back up less, not more often (terra runbook `r2-usage`).
-- **Know when a backup did not run:** each job pings its own Better Stack heartbeat on success (a linked terra change).
+- **Know when a backup did not run:** six heartbeats, one per job: MySQL and PostgreSQL for each environment, the weekly settings export, and the monthly drill. A job signals only after everything it covers succeeded and was uploaded (terra `docs/pons/backup-heartbeats.md`).
 - **Restore** (`restore.yml`): download a chosen dump into a new database, never over a live one; check it; then switch the app's connection over by config. Rehearse it monthly by restoring last night's prod dumps into scratch databases on the prod side (for example `peel_prod_drill`), checking them, then dropping them. Prod data never goes into a staging database, and no staging user has rights on the scratch ones. terra's runbook `backup-restore` points here.
 
 Media files are not backed up to R2. `ai-media-prod` keeps previous versions for 30 days (terra runbook `media-restore`).
@@ -338,7 +344,7 @@ pons's part:
 | App metrics | each app's `/metrics` | Labelled `env=prod` / `env=staging` |
 | Watchdog | Alertmanager | An always-firing `Watchdog` alert sent every 60 s to the Better Stack heartbeat address from `pons-betterstack-heartbeat`. Once signals arrive, terra switches the heartbeat on (terra spec 009 PR 3) |
 
-Alerts go by email at first. The OCI alarms (server down, CPU, memory) and Cloudflare tunnel alerts are terra's and keep working when the monitoring stack is down. Each API hostname gets a Better Stack uptime monitor on `/healthz` from terra when its route is added.
+Alerts go by email at first. The OCI alarms (server down, CPU, memory) and Cloudflare tunnel alerts are terra's and keep working when the monitoring stack is down. Each product's prod API gets a Better Stack monitor from terra that expects `"status":"ok"` on `/health`. It starts paused; terra switches it on once the page answers. Staging APIs have no outside monitor.
 
 ## Server level and uat
 
@@ -372,7 +378,7 @@ A server-level change can lock everyone out, so it is tested first:
 | `dev.yml` | Manual | Runs the `dev` role. dev must be running (terra's `dev` workflow) |
 | `restore-drill.yml` | Monthly | In GitHub environment `prod`: restores last night's prod dumps into scratch databases on the prod side, checks the row counts, then drops them |
 
-**GitHub environments.** Each holds the `pons` OCI key, the `pons-ci` SSH key and that environment's age key: `staging` (`main` only), `prod` (`main` only), `shared` (`main` only), `uat` (any branch; holds no prod age key), `dev` (`main` only). Workflows get read-only `contents` permission by default. Runs share one `concurrency` group per server, so two deploys never touch the same server at once.
+**GitHub environments.** Each holds its credential set's OCI key and SSH key (see "Credentials pons holds or reads") and that environment's age key: `staging` (`main` only), `prod` (`main` only), `shared` (`main` only), `uat` (any branch; holds no prod age key), `dev` (`main` only). Workflows get read-only `contents` permission by default. Runs share one `concurrency` group per server, so two deploys never touch the same server at once.
 
 **Release flow** (with fabrica):
 
@@ -394,18 +400,18 @@ A server-level change can lock everyone out, so it is tested first:
 
 ## Build order
 
-The work is split into 12 briefs in `brainstorm/`, one spec each (14 Dec 2026). They replace the 10 steps that stood here. Each brief holds its scope, open questions and the prompt for `/speckit-specify`. Where a brief records a later decision than this guide, the brief wins; the constitution wins over both.
+The work is split into 12 briefs in `brainstorm/`, one spec each (14 Dec 2026). They replace the 10 steps that stood here. Each brief holds its scope, open questions and the prompt for `/speckit-specify`. The terra changes they need are all applied (see "Linked terra work"). Where a brief records a later decision than this guide, the brief wins; the constitution wins over both.
 
 | Done | Brief | Waiting on |
 | --- | --- | --- |
-| [ ] | 1. Repository, checks and reaching the servers | terra: split credentials |
+| [ ] | 1. Repository, checks and reaching the servers | nothing |
 | [ ] | 2. Server base, on uat then prod | 1 |
-| [ ] | 3. Monitoring and alerts | 2; terra: mail service |
+| [ ] | 3. Monitoring and alerts | 2 |
 | [ ] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
-| [ ] | 5. Backups and restore drill | 3, 4; terra: backup heartbeats |
-| [ ] | 6. Shared login (Keycloak) with Google sign-in | 3 to 5; terra: login hostnames; a constitution amendment |
-| [ ] | 7. Release pipeline, proven with a test image | 2 to 4; terra: registry |
-| [ ] | 8. First real API | 4 to 7; fabrica's first image; terra: product hostnames |
+| [ ] | 5. Backups and restore drill | 3, 4 |
+| [ ] | 6. Shared login (Keycloak) with Google sign-in | 3 to 5; a constitution amendment |
+| [ ] | 7. Release pipeline, proven with a test image | 2 to 4 |
+| [ ] | 8. First real API | 4 to 7; fabrica's first image |
 | [ ] | 9. Product analytics and business dashboards | 3, 4, 8 |
 | [ ] | 10. MySQL admin password rotation | 4 |
 | [ ] | 11. Dev server | 1 |
@@ -439,7 +445,7 @@ Decisions in the briefs that change earlier sections of this guide:
 
 ## Sources
 
-- [Oracle Cloud Free Tier (500 GB Container Registry storage)](https://cloud.oracle.com/free)
+- [Oracle Cloud Free Tier](https://cloud.oracle.com/free)
 - [Oracle: Container Registry](https://www.oracle.com/cloud/cloud-native/container-registry/)
 - [GitHub: how use of GitHub Packages is measured](https://docs.github.com/en/billing/concepts/product-billing/github-packages)
 - [PostHog Cloud EU](https://posthog.com/eu) and [pricing](https://posthog.com/pricing)
