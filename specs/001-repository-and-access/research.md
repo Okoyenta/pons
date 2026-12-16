@@ -68,8 +68,8 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 - actionlint 1.7.12 does not know `queue` yet (its issues 654 and 657), so that one message is ignored
   in its configuration until a release adds it.
 - **V3, settled 2026-12-16**: a job waiting for approval holds its place in the group. The documentation does
-  not say so; proof 8 showed it. The spec's edge case says it must not hold up staging, so this is **open: the
-  owner's choice**.
+  not say so; proof 8 showed it. The spec's edge case says it must not hold up staging, so the
+  owner chose on 2026-12-16: **option A**.
 
 | Option | Staging waits for | Cost |
 |---|---|---|
@@ -78,7 +78,7 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 | C. No GitHub queue; the job takes our own lock after the approval | nothing | our own lock code guards production, and a fault in it lets two runs overlap |
 
   Giving the environment's secrets to a job without approval would also work, and is refused: FR-013 and the
-  constitution forbid it. **Recommended: A.** Today every run is started by hand, so nothing is held up unseen.
+  constitution forbid it. **Why A**: today every run is started by hand, so nothing is held up unseen.
 
 ## R6. Checking that secrets files are encrypted
 

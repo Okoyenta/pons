@@ -24,6 +24,7 @@ queue, and a `prod` or `shared` run holds its place **while it waits for the own
 started after it waits too, automatic staging deploys included.
 
 Open the Actions page, find the run marked "waiting", and approve it or cancel it. Do not leave one waiting.
+Brief 7 must remove this before staging deploys by itself (spec 001, research.md R5).
 
 ## login-key-replace
 
