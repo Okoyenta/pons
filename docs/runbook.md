@@ -45,16 +45,77 @@ If the run passes but the status stays red, the run says why. A pass counts only
 There is no way around this check, also for an urgent fix and for a revert. If the status never appears at all,
 open the `uat-required` run of that pull request: while it fails, nothing can be merged.
 
+## unreachable-after-change
+
+A run ended with `login: ... no new login after the change`, or a check named this entry. The run stopped there, so
+no other server was changed.
+
+1. Run `connect` for the same target. If it works, read the failed check's message: the server is reachable and only
+   that setting is wrong. Fix it by pull request.
+2. If it fails at `gateway: tunnel down`, wait 5 minutes and try again: the tunnel may still be restarting.
+3. If nobody can log in, use terra's runbook `bastion-break-glass`. The firewall lets it in. On the server, look at
+   `systemctl status pons-firewall cloudflared ssh` and `journalctl -b -p warning`.
+4. As an emergency only: `nft delete table inet pons` removes our firewall until the next boot. The cloud's own
+   network rules still keep strangers out. Never edit `cloudflared`'s settings.
+5. Put what you did by hand into a role, or undo it, within one working day, and record it here.
+6. If the server cannot be repaired, terra's runbook `server-replace` makes a new one. Then run `server` for `prod`.
+
+"Listening beyond the server itself" means that a program accepts connections from other machines. The firewall
+drops them, but find out what started it and bind it to `127.0.0.1` or remove it.
+
+## update-or-reboot-failed
+
+Security updates install between 06:00 and 07:00 UTC. A reboot they need comes at the next 04:00 (`app`) or 04:30
+(`workers`).
+
+- **What happened**: `/var/log/unattended-upgrades/unattended-upgrades.log`; `journalctl --list-boots`;
+  `/var/run/reboot-required` exists while a reboot is still due.
+- **A server did not come back**: terra's alarms `server-down` and `tunnel-down` report it, usually within 10 minutes
+  of the reboot. Follow those entries. A new kernel that does not start needs terra's `server-replace`.
+- **A run failed during the window**: run it again. It continues where it stopped.
+- **The check for swap or the window failed**: run `server` for `prod`, which puts the setting back.
+
+## site-not-answering
+
+`appliedintelligent.com` or `staging.appliedintelligent.com` does not show the holding page.
+
+| You see | Meaning | Do |
+|---|---|---|
+| Cloudflare error 1033 or 530 | the tunnel is down | `connect` for `staging`, then `connection-failed` |
+| Cloudflare error 502 | the tunnel works, Caddy does not | `systemctl status caddy` and `journalctl -u caddy` on `app`; run `server` for `prod` |
+| An empty page with 404 | Caddy does not know the name | `caddy_holding_names` in `roles/caddy/defaults/main.yml` |
+
+Other names, such as `auth`, answer 404 on purpose until their service exists.
+
+## tunnel-software-upgrade
+
+Cloudflare does not tell us about a new version here: look at its release page now and then.
+
+1. In `roles/cloudflared_upgrade/defaults/main.yml`, move the current version and SHA-256 to the `previous` pair, and
+   enter the new ones. The SHA-256 of `cloudflared-linux-arm64.deb` is on the release page.
+2. Open a pull request and follow `uat-test`. uat starts from the previous version and upgrades it.
+3. Merge, then run `server` for `prod`. SSH drops for a few seconds on each server; the run logs in again by itself.
+
+If the run says that the tunnel's settings, token or service changed, stop: pons must never change them. Compare with
+terra's `modules/server/cloud-init.sh.tftpl`.
+
 ## login-key-replace
 
-The key CI logs in with. There are two, one per credential set, and terra's `docs/pons/credentials.md` says
-which is where. **If a key was exposed, start now and do not wait for a quiet moment.**
+The only keys that may log in are `login_keys` in `inventory/group_vars/env_prod.yml` and `env_uat.yml`. Each run
+removes any other key. terra's `docs/pons/credentials.md` says which CI key is where. **If a key was exposed, start
+now and do not wait for a quiet moment.**
 
-1. Follow terra's runbook `login-key-rotate`. It makes the new key and stores it in GitHub.
-2. On a running server, add the new public key first, prove a login with it through the `connect` workflow,
-   then remove the old key and prove that it is refused. Never remove the owner's key.
-3. For the uat and dev set, start dev first, or it keeps the old key.
-4. Run `credentials-proof` with `refusals`.
+1. Follow terra's runbook `login-key-rotate` to make the new key, but do not store it in GitHub yet.
+2. Add the new public key to `login_keys`, next to the old one. Pull request, `uat-test`, merge, run `server` for
+   `prod`.
+3. Store the new private key in the GitHub environments. Run `connect`.
+4. Remove the old public key the same way. A run refuses a list without the owner's key or the key it is using.
+5. Prove that the old key is refused, then run `credentials-proof` with `refusals`.
+
+For an exposed key that cannot wait for uat, remove it by hand in an SSH session first, then do the steps above.
+
+The dev server is not set up by these runs (brief 11). Replace its key as terra's `credentials.md` says, with dev
+started.
 
 ## encryption-key-lost-or-exposed
 
