@@ -25,6 +25,9 @@ second provider.
 **Waiting on:** briefs 3 and 4 only. The heartbeats are live and paused (terra spec 013); the contract is
 terra's `docs/pons/backup-heartbeats.md`. As each job first reports, terra switches its check on.
 **Open questions:**
+- How the monthly drill starts by itself. Since 2026-12-16 the `prod` environment waits for the owner's
+  approval. Either the owner approves it each month, or it runs on a timer on `workers` like the
+  backups.
 - **Who creates the scratch databases?** The constitution limits the database admin login to the setup
   and rotation playbooks, so the drill cannot use it. Setting up fixed scratch databases and a
   drill-only user in advance looks simplest.

@@ -269,7 +269,10 @@ Complexity Tracking section.
 
 | Rule | Exception | Reason | Ends when |
 |---|---|---|---|
-| III: prod deploys need an approval | The owner approves by starting the prod or shared deploy workflow by hand on `main`; the prod and shared environments accept `main` only. `main` has no branch protection, so merging only after `checks` passes is the owner's discipline | GitHub's free plan has neither required reviewers nor branch protection on private repositories (same finding as terra, 2026-12-07) | the repository moves to a GitHub plan with required reviewers on private repositories; then add the owner as reviewer on `prod` and `shared` and protect `main` |
-| III: staging deploys follow a reviewed merge | `staging-merge.yml` merges fabrica's release-bot PRs that change only `environments/staging/versions.yml` once `checks` pass, without a human review | Auto-merge needs branch protection, which the free plan lacks; staging is where review happens | branch protection becomes available; then use GitHub auto-merge with required checks |
+| III: every change merges with `checks.yml` passing | `main` requires a pull request but not yet the `checks` status check, so merging only after it passes is the owner's discipline | `checks.yml` does not exist yet, and requiring a missing check would block every merge | brief 1 creates `checks.yml`; then make `checks` a required status check on `main` |
 
-**Version**: 1.1.1 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-16
+The two earlier exceptions (prod deploys without a required reviewer; `staging-merge.yml` in place of
+auto-merge) ended on 2026-12-16, when the repository became public: the owner is the required reviewer
+on `prod` and `shared`, and `main` is protected (`docs/github-settings.md`).
+
+**Version**: 1.1.2 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-16

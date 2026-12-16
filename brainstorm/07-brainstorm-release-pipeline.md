@@ -7,6 +7,8 @@ product meets a pipeline that already works.
 ## What
 - A version file per environment says exactly which image runs. The exact image decides, never a tag.
 - Staging: a version bump from fabrica's release bot merges by itself once checks pass, then deploys.
+  GitHub's own auto-merge does this now that the repository is public, only for pull requests that
+  change nothing but the staging version file.
 - Prod: the owner merges a promotion and starts the deploy by hand. A prod image that never ran in
   staging is refused.
 - Every deploy shows what will change, runs database changes first, waits until the new version is
@@ -34,8 +36,7 @@ path is proven in staging, not on uat.
   `fabrica/pons-test` that terra made for it. fabrica still has to build it.
 - fabrica's guide has one pons pull request adding a product to both version files. Our constitution
   now requires separate staging and prod pull requests, so fabrica's guide needs correcting.
-- Whether the release bot's access can be limited to the staging version file, given GitHub's free
-  plan.
+- Whether the release bot's access can be limited to the staging version file.
 
 ## Why
 The guide proved the pipeline and the first product together, which would have left this work waiting

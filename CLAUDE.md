@@ -72,8 +72,9 @@ credentials stay in the OCI Vault.
 - A change to base, Docker, Caddy, firewall or `cloudflared` upgrades, or to a Keycloak or Kill Bill
   version, needs a uat run before merge.
 - Restore drills put prod dumps in scratch databases on the prod side, never in staging.
-- GitHub's free plan has no branch protection or required reviewers here. The workarounds are in the
-  constitution's Active Exceptions.
+- The repository is public, and so are its workflow logs and job summaries. Never print a secret, and
+  treat `--check --diff` output as published. `main` takes pull requests only; `prod` and `shared` need
+  the owner's approval (`docs/github-settings.md`).
 - All images must be arm64.
 - Health pages are `/health` with `"status":"ok"`, as terra's monitor expects. fabrica's guide still
   says `/healthz`.
