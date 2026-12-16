@@ -1,0 +1,37 @@
+# Upgrades the tunnel software's package and nothing else. Its settings, token and service belong to terra: they
+# are compared before and after, by size and time, and the token is never read.
+- name: Look at terra's files
+  ansible.builtin.include_tasks: files.yml
+  vars:
+    cloudflared_upgrade_when: before
+
+- name: See which version is installed
+  ansible.builtin.command:
+    cmd: dpkg-query --show --showformat=${Version} cloudflared
+  register: cloudflared_upgrade_installed
+  changed_when: false
+  check_mode: false
+
+# Never a downgrade: terra's first boot installs the newest, so a rebuilt server may be ahead of this repository.
+- name: Upgrade the package
+  ansible.builtin.include_tasks: package.yml
+  vars:
+    cloudflared_upgrade_to: "{{ cloudflared_upgrade_version }}"
+    cloudflared_upgrade_to_sha256: "{{ cloudflared_upgrade_sha256 }}"
+  when: cloudflared_upgrade_installed.stdout is version(cloudflared_upgrade_version, '<')
+
+- name: Run the installed version
+  ansible.builtin.include_tasks: restart.yml
+
+- name: Look at terra's files again
+  ansible.builtin.include_tasks: files.yml
+  vars:
+    cloudflared_upgrade_when: after
+
+- name: Stop if terra's files changed
+  ansible.builtin.assert:
+    that: cloudflared_upgrade_files.before == cloudflared_upgrade_files.after
+    fail_msg: >-
+      check: {{ inventory_hostname }}: the tunnel's settings, token or service changed during the upgrade.
+      Runbook: tunnel-software-upgrade
+    quiet: true

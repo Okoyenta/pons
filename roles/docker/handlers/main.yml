@@ -1,0 +1,6 @@
+# Not on a server that is getting Docker now: it starts with the right settings.
+- name: Restart Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted
+  when: docker_before.stat.exists

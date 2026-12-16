@@ -1,0 +1,34 @@
+#!/usr/sbin/nft -f
+# Written by pons (spec 002, research.md R4). It replaces this one table in a single step and touches no other:
+# Docker and Oracle keep rules of their own. Never add `flush ruleset`.
+table inet pons
+delete table inet pons
+
+table inet pons {
+	chain incoming {
+		type filter hook input priority filter; policy drop;
+
+		# Tunnel logins and web traffic arrive here, from cloudflared. Removing this locks everyone out.
+		iif "lo" accept
+		# The server's disk and Oracle's services. Oracle: without it a server may not boot.
+		ip saddr 169.254.0.0/16 accept
+		ct state established,related accept
+		# The network address is renewed this way.
+		udp sport 67 udp dport 68 accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		# terra's emergency access (its runbook bastion-break-glass), which does not use the tunnel.
+		ip saddr {{ private_network }} tcp dport 22 accept
+	}
+
+	# Docker's published ports never pass the chain above.
+	chain forwarded {
+		type filter hook forward priority filter - 10; policy accept;
+
+		ct state established,related accept
+		# From another machine to a container. A port that another server needs is allowed above this line.
+		iifname "{{ ansible_facts.default_ipv4.interface }}" drop
+		# Containers may look names up, but not borrow the server's cloud identity: it opens the tunnel token.
+		ip daddr 169.254.169.254 meta l4proto { tcp, udp } th dport 53 accept
+		ip daddr 169.254.0.0/16 drop
+	}
+}

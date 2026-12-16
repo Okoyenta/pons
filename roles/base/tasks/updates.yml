@@ -1,0 +1,46 @@
+- name: Install the update service
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 900
+
+- name: Install security updates every day
+  ansible.builtin.copy:
+    content: |
+      // Written by pons.
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+# Read after Ubuntu's own 50unattended-upgrades. Docker, Caddy and cloudflared come from other sources, so they
+# are never touched: their versions are set in this repository.
+- name: Take them from Ubuntu only, and reboot in this server's window
+  ansible.builtin.copy:
+    content: |
+      // Written by pons. It installs between 06:00 and 07:00 UTC; a reboot it needs comes at the next time below.
+      #clear Unattended-Upgrade::Allowed-Origins;
+      #clear Unattended-Upgrade::Origins-Pattern;
+      Unattended-Upgrade::Allowed-Origins {
+        "${distro_id}:${distro_codename}";
+        "${distro_id}:${distro_codename}-security";
+        "${distro_id}ESMApps:${distro_codename}-apps-security";
+        "${distro_id}ESM:${distro_codename}-infra-security";
+      };
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "{{ reboot_time }}";
+    dest: /etc/apt/apt.conf.d/52pons-unattended-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Keep the update timers running
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [apt-daily.timer, apt-daily-upgrade.timer]

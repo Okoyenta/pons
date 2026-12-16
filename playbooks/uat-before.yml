@@ -26,3 +26,22 @@
         mode: "0600"
       delegate_to: localhost
       become: false
+
+    # A new uat arrives with the newest tunnel software, so it would never show an upgrade. Start from the
+    # previous one; the setup then upgrades it, as production will be.
+    - name: Go back to the previous tunnel software
+      when: not uat_before_marker.stat.exists
+      block:
+        - name: Install the previous version
+          ansible.builtin.include_role:
+            name: cloudflared_upgrade
+            tasks_from: package
+          vars:
+            cloudflared_upgrade_to: "{{ cloudflared_upgrade_previous_version }}"
+            cloudflared_upgrade_to_sha256: "{{ cloudflared_upgrade_previous_sha256 }}"
+            cloudflared_upgrade_downgrade: true
+
+        - name: Run it
+          ansible.builtin.include_role:
+            name: cloudflared_upgrade
+            tasks_from: restart

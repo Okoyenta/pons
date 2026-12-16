@@ -1,0 +1,17 @@
+# firewall
+
+Drops incoming traffic that is not listed in `templates/firewall.nft.j2`, and keeps containers away from other
+machines and from the server's cloud identity (spec 002, research.md R4).
+
+Two rules must never go: traffic inside the server, which carries tunnel logins, and SSH from the private network,
+which carries terra's emergency access. `tests/test_firewall_rules.py` fails without them.
+
+- It loads through its own service, `pons-firewall`. Ubuntu's `nftables` service stays off: stopping it deletes
+  Docker's and Oracle's rules as well.
+- The image's own incoming and forwarding rules are removed. Its `InstanceServices` rules stay: they keep ordinary
+  users away from the server's disk.
+- A container cannot reach a service on the server itself.
+
+| Variable | From |
+|---|---|
+| `private_network` | `inventory/group_vars/env_*.yml`, a copy of terra's output `vcn_cidr` |

@@ -1,0 +1,8 @@
+# The throwaway test server. It never holds production's CI key.
+
+# As terra's stacks/uat/keys.
+login_keys:
+  - { name: owner, key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuuRHIygiBoTPEmteyTvBP7Ei4GqRQGCVXovBNNlIdT }
+  - { name: pons-ci-uat-dev, key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILyz0USefdYHkW6ppnORVdeiAQf1zeLsQew3AexLqtRL }
+
+private_network: 10.20.0.0/16

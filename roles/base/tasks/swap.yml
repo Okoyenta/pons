@@ -1,0 +1,54 @@
+- name: Make the swap file
+  ansible.builtin.command:
+    cmd: fallocate --length {{ base_swap_mb }}M /swapfile
+    creates: /swapfile
+
+- name: Look at the swap file
+  ansible.builtin.stat:
+    path: /swapfile
+    get_checksum: false
+  register: base_swap_file
+
+- name: Let only root read it
+  ansible.builtin.file:
+    path: /swapfile
+    owner: root
+    group: root
+    mode: "0600"
+  when: base_swap_file.stat.exists
+
+- name: See whether it is formatted
+  ansible.builtin.command:
+    cmd: blkid --probe --match-tag TYPE --output value /swapfile
+  register: base_swap_format
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Format it
+  ansible.builtin.command:
+    cmd: mkswap /swapfile
+  when: base_swap_file.stat.exists and base_swap_format.stdout != 'swap'
+  changed_when: true
+
+- name: Use it at every boot
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: ^/swapfile\s
+    line: /swapfile none swap sw 0 0
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: See which swap is in use
+  ansible.builtin.command:
+    cmd: swapon --show=NAME --noheadings
+  register: base_swap_used
+  changed_when: false
+  check_mode: false
+
+- name: Use it now
+  ansible.builtin.command:
+    cmd: swapon /swapfile
+  when: base_swap_file.stat.exists and '/swapfile' not in base_swap_used.stdout_lines
+  changed_when: true

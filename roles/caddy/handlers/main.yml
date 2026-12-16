@@ -1,0 +1,6 @@
+# Not on a server that is getting Caddy now: it starts with the right settings.
+- name: Reload Caddy
+  ansible.builtin.systemd_service:
+    name: caddy
+    state: reloaded
+  when: caddy_before.stat.exists

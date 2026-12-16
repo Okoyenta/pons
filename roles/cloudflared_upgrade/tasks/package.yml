@@ -1,0 +1,19 @@
+# Cloudflare's package source keeps only its newest version, so the named one comes from the release page.
+- name: Download the package
+  ansible.builtin.get_url:
+    url: "{{ cloudflared_upgrade_releases }}/{{ cloudflared_upgrade_to }}/cloudflared-linux-arm64.deb"
+    dest: /var/cache/apt/archives/cloudflared-{{ cloudflared_upgrade_to }}.deb
+    checksum: sha256:{{ cloudflared_upgrade_to_sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the package
+  ansible.builtin.apt:
+    deb: /var/cache/apt/archives/cloudflared-{{ cloudflared_upgrade_to }}.deb
+    allow_downgrade: "{{ cloudflared_upgrade_downgrade | default(false) }}"
+    lock_timeout: 900
+  environment:
+    # Otherwise Ubuntu may restart the tunnel in the middle of this step, which runs through it.
+    NEEDRESTART_SUSPEND: "1"
+  when: not ansible_check_mode

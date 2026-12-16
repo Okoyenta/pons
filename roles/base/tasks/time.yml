@@ -1,0 +1,12 @@
+- name: Use UTC
+  ansible.builtin.file:
+    src: /usr/share/zoneinfo/Etc/UTC
+    dest: /etc/localtime
+    state: link
+    owner: root
+    group: root
+
+- name: Install the time service
+  ansible.builtin.apt:
+    name: chrony
+    lock_timeout: 900

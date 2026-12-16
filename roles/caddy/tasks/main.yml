@@ -1,0 +1,68 @@
+- name: See whether Caddy is installed
+  ansible.builtin.stat:
+    path: /usr/bin/caddy
+    get_checksum: false
+  register: caddy_before
+
+- name: Trust Caddy's signing key
+  ansible.builtin.copy:
+    src: caddy.asc
+    dest: /etc/apt/keyrings/caddy.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Caddy's source
+  ansible.builtin.copy:
+    content: |
+      # Written by pons.
+      Types: deb
+      URIs: https://dl.cloudsmith.io/public/caddy/stable/deb/debian
+      Suites: any-version
+      Components: main
+      Architectures: arm64
+      Signed-By: /etc/apt/keyrings/caddy.asc
+    dest: /etc/apt/sources.list.d/caddy.sources
+    owner: root
+    group: root
+    mode: "0644"
+  register: caddy_source
+
+- name: Put the holding page in place
+  ansible.builtin.copy:
+    src: holding.html
+    dest: /srv/holding/index.html
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+
+# Before the package: installing it starts Caddy at once, and its own settings listen on every address.
+- name: Set which names Caddy answers
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: /etc/caddy/Caddyfile
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "{{ '/usr/bin/caddy validate --adapter caddyfile --config %s' if caddy_before.stat.exists else omit }}"
+  notify: Reload Caddy
+
+# As in the docker role, a preview stops where the source is not there yet.
+- name: Install Caddy
+  when: not (ansible_check_mode and caddy_source is changed)
+  block:
+    - name: Install the package
+      ansible.builtin.apt:
+        name: caddy={{ caddy_version }}
+        update_cache: true
+        cache_valid_time: "{{ 0 if caddy_source is changed else 3600 }}"
+        allow_downgrade: true
+        lock_timeout: 900
+
+    - name: Keep Caddy running
+      ansible.builtin.systemd_service:
+        name: caddy
+        enabled: true
+        state: started
+      when: caddy_before.stat.exists or not ansible_check_mode

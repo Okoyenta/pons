@@ -1,0 +1,9 @@
+# Production's servers. Public, like this whole repository.
+
+# The only keys that may log in, as terra's stacks/prod/keys. A key removed here is removed from the servers.
+login_keys:
+  - { name: owner, key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuuRHIygiBoTPEmteyTvBP7Ei4GqRQGCVXovBNNlIdT }
+  - { name: pons-ci, key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDSRG/qWVCxW6a5ixrOpQKgZXisR08fwJxj7Jww+oJrR }
+
+# terra's output vcn_cidr. SSH is accepted from here, for terra's emergency access.
+private_network: 10.10.0.0/16

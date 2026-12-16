@@ -1,0 +1,5 @@
+# Exact: nothing upgrades Caddy but a change here.
+caddy_version: 2.11.9
+caddy_holding_names:
+  - appliedintelligent.com
+  - staging.appliedintelligent.com

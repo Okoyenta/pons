@@ -1,0 +1,9 @@
+# Exact versions: nothing upgrades Docker but a change here. Docker's source keeps the old ones.
+docker_packages:
+  - docker-ce=5:29.10.2-1~ubuntu.24.04~noble
+  - docker-ce-cli=5:29.10.2-1~ubuntu.24.04~noble
+  - containerd.io=2.4.3-1~ubuntu.24.04~noble
+  - docker-compose-plugin=5.8.1-1~ubuntu.24.04~noble
+# Per container: three files of this size.
+docker_log_size: 10m
+docker_log_files: "3"

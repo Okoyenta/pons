@@ -1,0 +1,4 @@
+# UTC. Clear of the nightly backups (02:00) and MySQL's maintenance (Sunday 05:00), and never the same half hour
+# as the other production server.
+reboot_time: "04:00"
+web_proxy: true

@@ -1,3 +1,132 @@
 # What must be true of every server after a run (spec 002, FR-025). Reads only, so the drift check runs it too.
 - name: A new login works
   ansible.builtin.import_tasks: new-login.yml
+
+- name: Read the state of the server
+  ansible.builtin.command:
+    cmd: "{{ item.value }}"
+  loop: "{{ server_checks_commands | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    server_checks_commands:
+      ssh: sshd -T
+      firewall: nft list table inet pons
+      image_rules: iptables --list-rules INPUT
+      sockets: ss -Hlntup
+      updates: apt-config dump Unattended-Upgrade
+      containers: docker info --format {% raw %}{{.ServerVersion}}{% endraw %}
+      compose: docker compose version --short
+      swap: swapon --show=NAME,SIZE --noheadings --bytes
+      tunnel: systemctl is-active cloudflared
+  register: server_checks_read
+  changed_when: false
+  check_mode: false
+
+- name: Keep them by name
+  ansible.builtin.set_fact:
+    server_state: >-
+      {{ dict(server_checks_read.results | map(attribute='item.key')
+              | zip(server_checks_read.results | map(attribute='stdout'))) }}
+
+# The clock needs a moment after a reboot.
+- name: The clock is synchronised and in UTC
+  ansible.builtin.command:
+    cmd: timedatectl show --property NTPSynchronized --property Timezone --value
+  register: server_checks_clock
+  until: server_checks_clock.stdout_lines | sort in [['Etc/UTC', 'yes'], ['UTC', 'yes']]
+  retries: 12
+  delay: 10
+  changed_when: false
+  check_mode: false
+
+- name: Settings are in force
+  ansible.builtin.assert:
+    that: item.that
+    fail_msg: "check: {{ inventory_hostname }}: {{ item.name }}. Runbook: {{ item.runbook }}"
+    quiet: true
+  loop:
+    - name: SSH accepts something other than keys, or root
+      runbook: unreachable-after-change
+      that: >-
+        server_state.ssh is search('(?m)^passwordauthentication no$')
+        and server_state.ssh is search('(?m)^kbdinteractiveauthentication no$')
+        and server_state.ssh is search('(?m)^permitrootlogin no$')
+        and server_state.ssh is search('(?m)^pubkeyauthentication yes$')
+    - name: the firewall is not in force
+      runbook: unreachable-after-change
+      that: server_state.firewall is search('hook input .*policy drop')
+    - name: the image's own incoming rules are back
+      runbook: unreachable-after-change
+      that: server_state.image_rules is not search('(?m)^-A ')
+    - name: the reboot window or the update sources are wrong
+      runbook: update-or-reboot-failed
+      that: >-
+        ('Unattended-Upgrade::Automatic-Reboot-Time "' ~ reboot_time ~ '"') in server_state.updates
+        and server_state.updates is search('(?m)^Unattended-Upgrade::Automatic-Reboot "true"')
+        and (server_state.updates | regex_findall('(?m)^Unattended-Upgrade::Allowed-Origins:: "(.*)"')
+             | reject('match', '\\$\\{distro_id\\}') | list | length) == 0
+    - name: there is less than 2 GB of swap
+      runbook: update-or-reboot-failed
+      that: server_state.swap is search('^/swapfile\\s+2\\d{9}')
+  loop_control:
+    label: "{{ item.name }}"
+
+# One line per listening program. Allowed beyond the server itself: SSH; the program that renews the network
+# address; and cloudflared's own outgoing connection, where the firewall drops anything it did not ask for.
+- name: Nothing listens beyond the server itself
+  ansible.builtin.assert:
+    that: server_checks_open | length == 0
+    fail_msg: >-
+      check: {{ inventory_hostname }}: listening beyond the server itself: {{ server_checks_open | join('; ') }}.
+      Runbook: unreachable-after-change
+    quiet: true
+  vars:
+    server_checks_open: >-
+      {{ server_state.sockets.splitlines()
+         | map('regex_replace', '\s+', ' ')
+         | reject('search', '^(tcp|udp) \S+ \d+ \d+ (127\.[0-9.]+(%lo)?|\[::1\]):\d+ ')
+         | reject('search', '^tcp \S+ \d+ \d+ (0\.0\.0\.0|\[::\]|\*):22 ')
+         | reject('search', '^udp .*:(68|546) .*"systemd-network"')
+         | reject('search', '^udp .*"cloudflared"')
+         | list }}
+
+# Really tried, from outside the server. "Permission denied (publickey)" means no other way in is offered.
+- name: Try to log in without a key, and as root
+  ansible.builtin.command:
+    cmd: >-
+      ssh {{ ansible_ssh_common_args }} -o BatchMode=yes -o ConnectTimeout=30 {{ item.options }}
+      {{ item.user }}@{{ ansible_host }} true
+  loop:
+    - { user: "{{ ansible_user }}", options: "-o PreferredAuthentications=password,keyboard-interactive" }
+    - { user: root, options: "-i {{ ansible_ssh_private_key_file }}" }
+  loop_control:
+    label: "{{ item.user }}"
+  delegate_to: localhost
+  become: false
+  register: server_checks_refused
+  changed_when: false
+  failed_when: server_checks_refused.rc == 0 or 'Permission denied (publickey)' not in server_checks_refused.stderr
+  check_mode: false
+
+- name: The web proxy answers as it should
+  when: web_proxy
+  block:
+    - name: Ask for each name
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        headers:
+          Host: "{{ item.host }}"
+        status_code: "{{ item.status }}"
+        return_content: true
+      register: server_checks_page
+      failed_when: >-
+        server_checks_page.status != item.status
+        or (item.status == 200 and 'Applied Intelligent' not in server_checks_page.content)
+      check_mode: false
+      loop:
+        - { host: appliedintelligent.com, status: 200 }
+        - { host: staging.appliedintelligent.com, status: 200 }
+        - { host: auth.appliedintelligent.com, status: 404 }
+      loop_control:
+        label: "{{ item.host }}"

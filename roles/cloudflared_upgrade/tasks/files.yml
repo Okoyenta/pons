@@ -1,0 +1,20 @@
+- name: List terra's tunnel files
+  ansible.builtin.find:
+    paths: [/etc/cloudflared, /etc/systemd/system]
+    patterns: ["*"]
+    excludes: ["*.wants"]
+    file_type: any
+    recurse: false
+    hidden: true
+    get_checksum: false
+  register: cloudflared_upgrade_found
+
+- name: Remember their size, time, owner and mode
+  ansible.builtin.set_fact:
+    cloudflared_upgrade_files: >-
+      {{ cloudflared_upgrade_files | default({}) | combine({cloudflared_upgrade_when: cloudflared_upgrade_mine}) }}
+  vars:
+    cloudflared_upgrade_mine: >-
+      {{ cloudflared_upgrade_found.files | selectattr('path', 'search', 'cloudflared') | sort(attribute='path')
+         | map('dict2items') | map('selectattr', 'key', 'in', ['path', 'size', 'mtime', 'uid', 'gid', 'mode'])
+         | map('items2dict') | list }}

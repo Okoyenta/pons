@@ -1,0 +1,52 @@
+# Who may log in. A mistake here locks everyone out, so the list is checked before anything is written.
+- name: Read the public half of the key this run uses
+  ansible.builtin.command:
+    cmd: ssh-keygen -y -f {{ ansible_ssh_private_key_file }}
+  delegate_to: localhost
+  become: false
+  register: base_key_in_use
+  changed_when: false
+  check_mode: false
+
+- name: Stop if the list would lock out the owner or this run
+  ansible.builtin.assert:
+    that:
+      - "'owner' in (login_keys | map(attribute='name'))"
+      - base_key_in_use.stdout.split()[:2] | join(' ') in (login_keys | map(attribute='key'))
+    fail_msg: >-
+      keys: login_keys for {{ inventory_hostname }} must hold the owner's key and the key this run uses.
+      Runbook: login-key-replace
+    quiet: true
+
+- name: Accept the listed keys and no other
+  ansible.builtin.copy:
+    content: |
+      # Written by pons (inventory/group_vars). A key added by hand is removed by the next run.
+      {% for item in login_keys %}
+      {{ item.key }} {{ item.name }}
+      {% endfor %}
+    dest: /home/{{ ansible_user }}/.ssh/authorized_keys
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+
+- name: Leave root without any key
+  ansible.builtin.file:
+    path: /root/.ssh/authorized_keys
+    state: absent
+
+# SSH keeps the first value it reads, so 00- wins over the image's own files.
+- name: Accept keys only, and never root
+  ansible.builtin.copy:
+    content: |
+      # Written by pons.
+      PubkeyAuthentication yes
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+    dest: /etc/ssh/sshd_config.d/00-pons.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload SSH

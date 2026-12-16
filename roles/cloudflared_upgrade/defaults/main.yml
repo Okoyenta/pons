@@ -1,0 +1,7 @@
+# The release this repository wants, and the one before it, from which uat rehearses the upgrade.
+# SHA-256 of cloudflared-linux-arm64.deb, from the release page.
+cloudflared_upgrade_version: 2026.12.0
+cloudflared_upgrade_sha256: d31aef9629b7cd0157baba418cb56f62ef1100e4fca4509cbb6c84ff392f7efe
+cloudflared_upgrade_previous_version: 2026.11.2
+cloudflared_upgrade_previous_sha256: 85bb532501cadec4bcbca2468004afbd0428f7c40d91b6065ad293ab73db6f91
+cloudflared_upgrade_releases: https://github.com/cloudflare/cloudflared/releases/download
