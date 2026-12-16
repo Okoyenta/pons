@@ -8,6 +8,8 @@ each server through Cloudflare with credentials that keep unmerged branches away
 - Checks on every commit and pull request: formatting, linting, playbook syntax, and proof that
   every secrets file is encrypted.
 - A server list built from terra's tags, so a server added in terra appears here with no edit.
+- Each credential set lists only its own servers, and a run fails if an expected server is missing: a
+  missing right looks like an empty list.
 - A connection test that logs in to a server through Cloudflare Access and changes nothing.
 - **Two separate credential sets** (decided 2026-12-14), each with its own cloud identity and SSH key:
   - one for the prod servers, used by staging, prod and shared, from `main` only
@@ -27,7 +29,8 @@ build guide where it allows a migration that is not backward compatible (constit
 empty folders or placeholder files for later briefs (constitution XI).
 **Waiting on:** nothing. The linked terra change (a second pons cloud identity limited to uat and dev,
 the existing one narrowed to prod, a second SSH key for uat and dev) is applied and proved, terra spec
-011. Its contract is terra's `docs/pons/credentials.md`.
+011. Its contract is terra's `docs/pons/credentials.md`. The first server listing with each set closes
+row 19 of terra's proof 0011; brief 2's first uat run closes row 20.
 **Open questions:**
 - ~~Whether terra must replace dev to change its SSH key~~ Resolved 2026-12-14: no. terra sets keys at
   first boot only and leaves them to pons afterwards, so pons swaps the key on dev in place. uat gets
@@ -59,5 +62,5 @@ and dev, and an offline recovery key held by the owner can open all of them. Run
 never overlap. Done means: the production servers are listed and reachable from CI; the test-server
 credential is refused when it tries to read a production secret or log in to a production server; an
 unencrypted secrets file fails the checks; and the recovery key alone opens a test file from every
-environment. This depends on a linked infrastructure change that creates the second credential set.
-The cost is zero.
+environment. A run also fails when a server it expects is missing from the list. The two credential
+sets already exist; the contract is terra's `docs/pons/credentials.md`. The cost is zero.

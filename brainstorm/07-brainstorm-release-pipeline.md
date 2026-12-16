@@ -20,11 +20,18 @@ product meets a pipeline that already works.
 becomes healthy; removing the test app afterwards.
 **Out of scope:** a real product (brief 8); building images (fabrica); releases without a few seconds
 of restart, which the guide accepts for now.
-**Waiting on:** briefs 2 to 4, and a linked terra change: the private image registry with separate pull
-and push credentials.
+**Waiting on:** briefs 2 to 4. The registry is live (terra spec 015); the contract is terra's
+`docs/pons/image-registry.md`. Before planning, terra's registry proofs need running: none of the 16 in
+proof 0015 is recorded yet, including a fetch from a prod server. uat has no registry login, so this
+path is proven in staging, not on uat.
 **Open questions:**
-- **Who supplies the test image?** pons may not build app images. A tiny image from fabrica that
-  follows the runtime contract fits best and tests its push to the registry too.
+- **Who moves the deploy labels?** terra's daily clean-up keeps images labelled `prod`, `prod-previous`,
+  `staging` or `staging-previous`, the newest 5 of each app, and anything under 30 days old. terra's
+  contract has fabrica move the labels, but pons starts prod deploys and rolls back by revert, with a
+  login that cannot move labels. An old image still running could lose its protection. Settle this with
+  terra and fabrica before planning.
+- ~~Who supplies the test image?~~ Mostly resolved 2026-12-15: fabrica, into the repository
+  `fabrica/pons-test` that terra made for it. fabrica still has to build it.
 - fabrica's guide has one pons pull request adding a product to both version files. Our constitution
   now requires separate staging and prod pull requests, so fabrica's guide needs correcting.
 - Whether the release bot's access can be limited to the staging version file, given GitHub's free
@@ -47,6 +54,7 @@ failed database change leaves the old version running. Rolling back means revert
 and deploying again. Staging and prod share no network, settings or secrets. Adding a product later
 needs configuration only. Done means the test app has been deployed to staging, promoted, and rolled
 back; a failed database change, an unhealthy version and an untested prod image have each been shown to
-be handled correctly; a second deploy changes nothing; and the test app has been removed. This depends
-on a linked infrastructure change that provides the image registry. The cost is zero within the free
-allowance.
+be handled correctly; a second deploy changes nothing; and the test app has been removed. An image
+that is running, or that we would roll back to, is never removed by the registry's clean-up. The
+registry already exists; the contract is terra's `docs/pons/image-registry.md`. The cost is zero within
+the free allowance.
