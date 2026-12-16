@@ -1,0 +1,28 @@
+# First step of a uat test: is this server new? Only then does a pass count (spec 002, FR-003).
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Prepare the test server
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that: target == 'uat'
+        fail_msg: "target: {{ target }} is not allowed. This playbook is for uat only"
+        quiet: true
+
+    - name: Look for an earlier run
+      ansible.builtin.stat:
+        path: /etc/ssh/sshd_config.d/00-pons.conf
+      register: uat_before_marker
+
+    - name: Note whether the server is new
+      ansible.builtin.copy:
+        content: "{{ 'used' if uat_before_marker.stat.exists else 'new' }}"
+        dest: "{{ server_state_file }}"
+        mode: "0600"
+      delegate_to: localhost
+      become: false

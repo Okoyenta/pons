@@ -1,4 +1,5 @@
-# Logs in to every server of a target and reports what it found. Changes nothing.
+# Logs in to every server of a target and reports what it found. Changes nothing. The report is public: add
+# nothing to it that reads a file holding a secret.
 - name: Check the server list
   ansible.builtin.import_playbook: expected-servers.yml
 
@@ -52,3 +53,32 @@
         msg: >-
           reached {{ inventory_hostname }}: {{ ansible_facts.distribution }}
           {{ ansible_facts.distribution_version }}, {{ ansible_facts.architecture }}
+
+    - name: Read what runs on the server
+      ansible.builtin.command:
+        cmd: "{{ item.cmd }}"
+      become: true
+      register: connect_facts
+      changed_when: false
+      # A report, not a check: a command the server does not have must not hide the others.
+      failed_when: false
+      loop:
+        - { about: listening, cmd: ss -Hlntup }
+        - { about: running services, cmd: systemctl list-units --type=service --state=running --plain --no-legend }
+        - { about: firewall rules loaded by iptables, cmd: iptables-save }
+        - { about: firewall rules the image loads at boot, cmd: cat /etc/iptables/rules.v4 }
+        - { about: clock, cmd: timedatectl show }
+        - { about: time sources, cmd: "grep -rsE '^(server|pool|peer|sourcedir|NTP|FallbackNTP)' /etc/chrony /etc/systemd/timesyncd.conf" }
+        - { about: tunnel software, cmd: dpkg-query --show cloudflared }
+        - { about: login settings, cmd: "grep -rsE '^[A-Z]' /etc/ssh/sshd_config.d" }
+        - { about: memory in MB, cmd: free --mega }
+        - { about: swap, cmd: swapon --show }
+      loop_control:
+        label: "{{ item.about }}"
+
+    - name: Report what runs on the server
+      ansible.builtin.debug:
+        msg: "{{ [item.item.about ~ ':'] + item.stdout_lines | default([]) }}"
+      loop: "{{ connect_facts.results }}"
+      loop_control:
+        label: "{{ inventory_hostname }}"

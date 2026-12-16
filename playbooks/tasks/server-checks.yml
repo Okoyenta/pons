@@ -1,0 +1,3 @@
+# What must be true of every server after a run (spec 002, FR-025). Reads only, so the drift check runs it too.
+- name: A new login works
+  ansible.builtin.import_tasks: new-login.yml

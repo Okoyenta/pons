@@ -99,6 +99,9 @@ class Connect(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertIn("reached prod-app:", output)
         self.assertEqual(self.seen, [tuple(TOKEN.values())] * 2)
+        for about in ("listening:", "memory in MB:", "tunnel software:"):
+            self.assertIn(about, output)
+        self.assertNotRegex(output, r"changed=[1-9]")
 
     def test_token_refused(self):
         for status in (302, 401, 403):

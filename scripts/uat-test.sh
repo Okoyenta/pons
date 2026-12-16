@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# The whole test of a commit on uat (spec 002, contracts/commands.md). Started by the server workflow.
+#
+#   usage: scripts/uat-test.sh
+#   needs: the uat environment's secrets, as scripts/run-playbook.sh; origin/main fetched
+#   exit 0: everything passed. GITHUB_OUTPUT gets counts=true only if the pass may open the merge gate
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/uat-test.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+step() { printf '\n=== %s\n' "$1"; }
+
+step "Is the server new?"
+scripts/run-playbook.sh uat playbooks/uat-before.yml --extra-vars "server_state_file=$work/state"
+
+step "Preview"
+code=0
+scripts/compare.sh uat --skip-tags checks || code=$?
+# 3 means differences, which is what a new server shows.
+if ((code != 0 && code != 3)); then exit 1; fi
+
+step "Set up"
+scripts/run-playbook.sh uat playbooks/server.yml
+
+step "Set up again: nothing may change"
+scripts/run-playbook.sh uat playbooks/server.yml | tee "$work/second.log"
+if ! python3 scripts/run_report.py "$work/second.log"; then
+  echo "::error::The second run changed something. A role is not idempotent."
+  exit 1
+fi
+
+# A pass counts only on a new server, and only if it was tested together with everything on main.
+reason=""
+if [[ "$(cat "$work/state")" != new ]]; then
+  reason="the server was set up before. Destroy uat, create a new one and run this again"
+fi
+missing="$(git diff --name-only HEAD...origin/main | python3 scripts/server_level.py)"
+if [[ -n "$missing" ]]; then
+  reason="main has server-level changes this branch does not: ${missing//$'\n'/, }. Merge main into it"
+fi
+if [[ -n "$reason" ]]; then
+  echo "::warning::Everything passed, but it does not count for the merge: $reason."
+else
+  echo "counts=true" >> "${GITHUB_OUTPUT:-/dev/null}"
+  echo "Everything passed, and it counts for the merge."
+fi
