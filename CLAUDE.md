@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**No Ansible code exists yet.** The repository holds the constitution, the build guide, the briefs
-and the Spec Kit setup. Paths, playbooks and workflows named below are the planned design; check that one exists
-before relying on it. Update this section as build steps land.
+**Nothing is installed on a server yet.** Brief 1 is being built (`specs/001-repository-and-access/tasks.md`):
+the checks, the read-only connection test and the credential proofs. Other paths, playbooks and workflows named
+below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
 - `pons Infrastructure Repository Build Guide.md`: the design: repository layout, terra's handover,
@@ -81,9 +81,14 @@ credentials stay in the OCI Vault.
 
 ## Commands
 
-There is nothing to build, lint or test yet. The planned checks are `yamllint`, `ansible-lint`, a
-syntax check of every playbook, and scripts that validate `versions.yml` and SOPS encryption, all run
-by `checks.yml`. Add the exact commands here when build step 1 creates them.
+- All checks: `scripts/install-tools.sh checks`, then `scripts/checks.sh`. Linux only; `README.md` has the
+  Docker command for Windows. CI runs the same script, and `main` requires it to pass.
+- One test file: `python -m unittest tests/test_refusals.py`. Tests that need Ansible or Linux file modes skip
+  themselves on Windows.
+- Connection test: the `connect` workflow, by hand, per target. Credential proofs: `credentials-proof`.
+
+Every playbook that reaches a server imports `playbooks/expected-servers.yml` first, and every workflow runs it
+through `scripts/run-playbook.sh` in the server's queue (`tests/test_workflow_queues.py` enforces the queue).
 
 Spec Kit's scripts in `.specify/scripts/bash/` are bash; on Windows run them through the Bash tool.
 

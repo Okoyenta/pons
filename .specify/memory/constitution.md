@@ -267,12 +267,8 @@ Complexity Tracking section.
 
 ### Active Exceptions
 
-| Rule | Exception | Reason | Ends when |
-|---|---|---|---|
-| III: every change merges with `checks.yml` passing | `main` requires a pull request but not yet the `checks` status check, so merging only after it passes is the owner's discipline | `checks.yml` does not exist yet, and requiring a missing check would block every merge | brief 1 creates `checks.yml`; then make `checks` a required status check on `main` |
+None. The three earlier ones ended on 2026-12-16. Two ended when the repository became public: the owner is
+the required reviewer on `prod` and `shared`, and `main` is protected. The third ended when `checks` became a
+required status check on `main` (`docs/github-settings.md`).
 
-The two earlier exceptions (prod deploys without a required reviewer; `staging-merge.yml` in place of
-auto-merge) ended on 2026-12-16, when the repository became public: the owner is the required reviewer
-on `prod` and `shared`, and `main` is protected (`docs/github-settings.md`).
-
-**Version**: 1.1.2 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-16
+**Version**: 1.1.3 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-16

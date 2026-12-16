@@ -93,7 +93,9 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 - **Proof**: `scripts/keys-proof.sh` encrypts a harmless value for each environment in a temporary
   folder, then tries to open all four. CI runs it once per environment; the owner runs it with the
   recovery key. Nothing is written to the repository. A failure counts as "refused" only when SOPS says
-  no key matched. **Verify V4**: the exact message in SOPS 3.13.3.
+  no key matched. **V4, settled 2026-12-16**: SOPS 3.13.3 says "identity did not match any of the
+  recipients" when it tried one key and "no identity matched any of the recipients" when it tried several,
+  wrapped over lines. Both count as a refusal, nothing else does.
 
 ## R8. Proving the refusals
 
@@ -142,7 +144,7 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 | V1 | Does the inventory plugin work on ansible-core 2.22.1? | first production connection test |
 | V2 | What does a healthy SSH route answer over HTTPS? | same |
 | V3 | Does a job waiting for approval hold the queue? | overlap test |
-| V4 | What does SOPS print when no key matches? | script tests |
+| V4 | What does SOPS print when no key matches? | settled, see R7 |
 
 If V1 fails, stop and choose between an older ansible-core and the inventory script of R1.
 

@@ -1,0 +1,37 @@
+# Settings every target shares. Public: no secret may be added here.
+
+# Which servers each target runs on. Staging, prod and shared live on the same two.
+targets:
+  staging: prod
+  prod: prod
+  shared: prod
+  uat: uat
+  dev: dev
+
+# The servers each set must have at least. A run stops when one is missing, because the cloud answers a
+# lost right with an empty list. Servers terra adds are included without an edit here. The vault ids come
+# from terra's bootstrap output `vault_ids`; they are not secret.
+server_sets:
+  prod:
+    roles: [app, workers]
+    vault_id: ocid1.vault.oc1.eu-frankfurt-1.envrlzuraabcc.abtheljrowrzzuonroulj4e3gacsqvbjvc54a67miloxkv2y2olirpapmvta
+  uat:
+    roles: [uat]
+    vault_id: ocid1.vault.oc1.eu-frankfurt-1.envrmbf7aabk2.abtheljryevajnhijo7czaebhkdruc6yxiedh5yuutbv2zvvremudwec7c7q
+  dev:
+    roles: [dev]
+    vault_id: ocid1.vault.oc1.eu-frankfurt-1.envrmbf7aaaa6.abtheljsixsyj56ihvoqew2agkdz6f6oqev5lpryldkvsgfd6qlg24pphbma
+
+# SSH goes only through the Cloudflare tunnel, with the run's own key and nothing from the machine's SSH
+# settings. Host keys are not pinned: only the server holding terra's tunnel token can answer
+# (spec 001, research.md R3). The gateway token comes from the environment, never the command line.
+ansible_user: ubuntu
+ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'PONS_SSH_KEY_FILE') }}"
+ansible_ssh_common_args: >-
+  -F /dev/null
+  -o IdentitiesOnly=yes
+  -o IdentityAgent=none
+  -o StrictHostKeyChecking=no
+  -o UserKnownHostsFile=/dev/null
+  -o LogLevel=ERROR
+  -o ProxyCommand="cloudflared access ssh --hostname %h"

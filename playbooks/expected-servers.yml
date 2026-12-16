@@ -1,0 +1,23 @@
+# Imported first by every playbook that reaches a server. Stops the run before any connection when a
+# server is missing from the list.
+- name: Check that every expected server is listed
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  # Loaded here as well, so that it works when the list is empty.
+  vars_files:
+    - ../inventory/group_vars/all.yml
+  vars:
+    server_set: "{{ targets[target] }}"
+    listed: "{{ groups['env_' ~ server_set] | default([]) }}"
+  tasks:
+    - name: Compare the list with what this target needs
+      ansible.builtin.assert:
+        that: groups['role_' ~ item] | default([]) | intersect(listed) | length > 0
+        fail_msg: >-
+          listing: {{ target }} has no running server with the role {{ item }}. It is not built, stopped,
+          or a right was lost.
+          {{ "Start it with terra's dev workflow." if server_set == 'dev' else '' }}
+        quiet: true
+      loop: "{{ server_sets[server_set].roles }}"

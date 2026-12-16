@@ -34,7 +34,7 @@ class CheckSecrets(unittest.TestCase):
         for e in ENVIRONMENTS:
             if e not in leave_out:
                 names = (changed or {}).get(e, (e, "recovery"))
-                lines.append(f"  - path_regex: ^secrets/{e}\\.sops\\.yaml$")
+                lines.append(f"  - path_regex: ^secrets[/\\\\]{e}\\.sops\\.yaml$")
                 lines.append(f"    age: {','.join(self.keys[n] for n in names)}")
         (self.root / ".sops.yaml").write_text("\n".join(lines) + "\n")
 

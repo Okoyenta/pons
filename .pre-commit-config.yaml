@@ -1,6 +1,8 @@
 # Run through scripts/checks.sh. yamllint, shellcheck and actionlint come from scripts/install-tools.sh.
 # Spec Kit and Claude Code files are vendored; their formatting is not ours to change.
-exclude: ^(\.specify|\.claude)/
+# secrets/ is left out because a hook that fixes a file prints the changed lines, and logs are public:
+# scripts/check_secrets.py checks those files and never prints a value.
+exclude: ^(\.specify|\.claude|secrets)/
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
