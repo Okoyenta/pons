@@ -33,10 +33,10 @@ class ServerLevel(unittest.TestCase):
 
     def test_the_gate_reads_both_names_of_a_renamed_file_and_every_page(self):
         gate = (ROOT / ".github/workflows/uat-required.yml").read_text(encoding="utf-8")
-        for text in (".previous_filename", "--paginate", "pull_request_target"):
+        for text in (".previous_filename", "--paginate", "workflow_run:", "workflows: [checks]"):
             self.assertIn(text, gate)
         # With this trigger, running the pull request's own code would hand it the token.
-        for text in ("pull_request.head.ref", "ref:", "environment:", "secrets."):
+        for text in ("head_branch", "ref:", "pull_request_target:", "environment:", "secrets."):
             self.assertNotIn(text, gate)
 
 

@@ -1,13 +1,16 @@
 # The merge gate: a pull request with a server-level change needs a pass on uat from its newest commit
 # (spec 002, research.md R2). Sets the status `uat-tested`, which main requires: renaming it blocks every merge.
 #
-# pull_request_target runs main's copy of this file, so a branch cannot weaken its own gate. It also gives
-# outside contributors' pull requests a token that can write, so NEVER check out or run the pull request's code.
+# It follows the `checks` run of a pull request. GitHub then uses main's copy of this file, so a branch cannot weaken
+# its own gate, and a branch without `checks` gets no status and cannot merge. The token here can write, also for
+# outside contributors' pull requests, so NEVER check out or run the pull request's code. GitHub blocks the more
+# direct trigger, pull_request_target, in public repositories.
 name: uat-required
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: [checks]
+    types: [requested]
 
 permissions:
   contents: read
@@ -15,11 +18,12 @@ permissions:
   statuses: write
 
 concurrency:
-  group: uat-required-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: uat-required-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
 
 jobs:
   gate:
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -31,9 +35,7 @@ jobs:
       - name: Set uat-tested
         env:
           GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          COMMIT: ${{ github.event.pull_request.head.sha }}
-          FILES: ${{ github.event.pull_request.changed_files }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
         run: |
           status() { # state, description
             gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" \
@@ -41,11 +43,27 @@ jobs:
               -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/docs/runbook.md#uat-test" > /dev/null
           }
 
-          changed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files?per_page=100" \
-            --jq '.[] | .filename, (.previous_filename // empty)')"
+          # By commit: GitHub does not name the pull request when it comes from a fork.
+          numbers="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.head.sha == env.COMMIT) | .number')"
+          if [[ -z "$numbers" ]]; then
+            echo "No open pull request into main has this as its newest commit."
+            exit 0
+          fi
+
+          changed=""
+          too_many=""
+          for number in $numbers; do
+            changed+="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" \
+              --jq '.[] | .filename, (.previous_filename // empty)')"$'\n'
+            # GitHub lists 3000 files at most. Beyond that we cannot tell.
+            count="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .changed_files)"
+            if ((count >= 3000)); then
+              too_many=yes
+            fi
+          done
           found="$(python3 scripts/server_level.py <<< "$changed")"
-          # GitHub lists 3000 files at most. Beyond that we cannot tell.
-          if [[ -z "$found" ]] && ((FILES < 3000)); then
+          if [[ -z "$found" && -z "$too_many" ]]; then
             status success "not server-level"
             exit 0
           fi
