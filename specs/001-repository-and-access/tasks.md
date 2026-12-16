@@ -76,19 +76,19 @@ description: "Tasks for Repository and Access"
 
 ### Tests for User Story 2
 
-- [ ] T018 [P] [US2] Write `tests/test_read_access_token.py` with a fake cloud client: both values are masked before the file is written, the file is mode 600, an unknown target exits 2, a cloud error exits 1, and the values appear nowhere but in the masking lines
-- [ ] T019 [P] [US2] Write `tests/test_expected_servers.py`, running the playbook against small static lists: full list passes, extra server passes, one missing fails and names it, empty list fails, and dev's message says how to start it
+- [x] T018 [P] [US2] Write `tests/test_read_access_token.py` with a fake cloud client: both values are masked before the file is written, the file is mode 600, an unknown target exits 2, a cloud error exits 1, and the values appear nowhere but in the masking lines
+- [x] T019 [P] [US2] Write `tests/test_expected_servers.py`, running the playbook against small static lists: full list passes, extra server passes, one missing fails and names it, empty list fails, and dev's message says how to start it
 
 ### Implementation for User Story 2
 
 - [ ] T020 [US2] (owner) Provide terra's `compartment_ids` and `vault_ids` for prod, uat and dev (quickstart.md O1)
 - [ ] T021 [US2] Create `inventory/prod.oci.yml`, `inventory/uat.oci.yml` and `inventory/dev.oci.yml` (research.md R1), giving each server the name, groups, address and user in data-model.md `Server`. Use `filters`, never the host filter options
-- [ ] T022 [US2] Create `inventory/group_vars/all.yml` with the vault ids, the SSH settings of research.md R3, and each target's inventory file and roles from data-model.md `Target.Inventory file` and data-model.md `Target.Expected roles`
-- [ ] T023 [US2] Write `playbooks/expected-servers.yml` with the `listing:` message in contracts/commands.md; load `group_vars/all.yml` explicitly, so it also works when the list is empty
-- [ ] T024 [US2] Write `scripts/read_access_token.py` (research.md R4)
-- [ ] T025 [US2] Write `playbooks/connect.yml`: import `expected-servers.yml`; test the gateway for each server; log in; report name, system and processor type. Use the `gateway:` and `login:` messages in contracts/commands.md. One failing server does not hide the others
-- [ ] T026 [US2] Write `scripts/run-playbook.sh`: refuse a target outside data-model.md `Target`, write the cloud config and SSH key to the runner's temporary folder with mode 600, read the token, run the playbook, and remove the files on every exit
-- [ ] T027 [US2] Write `.github/workflows/connect.yml` per contracts/commands.md: input `target`, environment set from it, queue from data-model.md `Target.Queue` with `queue: max` and no cancelling, 15-minute limit
+- [ ] T022 [US2] (all but the vault ids, which wait for T020) Create `inventory/group_vars/all.yml` with the vault ids, the SSH settings of research.md R3, and each target's inventory file and roles from data-model.md `Target.Inventory file` and data-model.md `Target.Expected roles`
+- [x] T023 [US2] Write `playbooks/expected-servers.yml` with the `listing:` message in contracts/commands.md; load `group_vars/all.yml` explicitly, so it also works when the list is empty
+- [x] T024 [US2] Write `scripts/read_access_token.py` (research.md R4)
+- [x] T025 [US2] Write `playbooks/connect.yml`: import `expected-servers.yml`; test the gateway for each server; log in; report name, system and processor type. Use the `gateway:` and `login:` messages in contracts/commands.md. One failing server does not hide the others
+- [x] T026 [US2] Write `scripts/run-playbook.sh`: refuse a target outside data-model.md `Target`, write the cloud config and SSH key to the runner's temporary folder with mode 600, read the token, run the playbook, and remove the files on every exit
+- [x] T027 [US2] Write `.github/workflows/connect.yml` per contracts/commands.md: input `target`, environment set from it, queue from data-model.md `Target.Queue` with `queue: max` and no cancelling, 15-minute limit
 
 **Checkpoint**: code ready for PR 2; it is proved after the merge (Phase 8)
 
@@ -102,12 +102,12 @@ description: "Tasks for Repository and Access"
 
 ### Tests for User Story 3
 
-- [ ] T028 [P] [US3] Write `tests/test_refusals.py` with fake answers: 403 and 404 from the cloud and 403 from the gateway count as refused; success, 401, 5xx, 530 and a timeout all fail the proof; a failing control fails the proof
+- [x] T028 [P] [US3] Write `tests/test_refusals.py` with fake answers: 403 and 404 from the cloud and 403 from the gateway count as refused; success, 401, 5xx, 530 and a timeout all fail the proof; a failing control fails the proof
 
 ### Implementation for User Story 3
 
-- [ ] T029 [US3] Write `scripts/refusals.py` with the three attempts and controls in research.md R8, printing a table and never a value
-- [ ] T030 [US3] Write `.github/workflows/credentials-proof.yml` with input `proof` and the `refusals` job in environment `uat`
+- [x] T029 [US3] Write `scripts/refusals.py` with the three attempts and controls in research.md R8, printing a table and never a value
+- [x] T030 [US3] Write `.github/workflows/credentials-proof.yml` with input `proof` and the `refusals` job in environment `uat`
 
 **Checkpoint**: code ready for PR 2
 
@@ -121,14 +121,14 @@ description: "Tasks for Repository and Access"
 
 ### Tests for User Story 4
 
-- [ ] T031 [P] [US4] Write `tests/test_keys_proof.py` with throwaway keys: own key opens only its own, the recovery key opens all four, a key that opens too much or too little fails, and a missing tool is an error and not a refusal. Record SOPS's exact "no key matched" message (V4) in research.md
+- [x] T031 [P] [US4] Write `tests/test_keys_proof.py` with throwaway keys: own key opens only its own, the recovery key opens all four, a key that opens too much or too little fails, and a missing tool is an error and not a refusal. Record SOPS's exact "no key matched" message (V4) in research.md
 
 ### Implementation for User Story 4
 
 - [ ] T032 [US4] (owner) Make the five keys, store four in GitHub and share the five public halves for `.sops.yaml` (quickstart.md O2). Keep the files until proof 10 has passed
 - [ ] T033 [US4] Create `.sops.yaml` with the public halves, meeting data-model.md `Encryption key.Public half`
-- [ ] T034 [US4] Write `scripts/keys-proof.sh` (research.md R7), working in a temporary folder that it removes
-- [ ] T035 [US4] Add the `keys` job to `.github/workflows/credentials-proof.yml`, once each for `staging`, `prod`, `shared` and `dev`, matching data-model.md `Target.SOPS_AGE_KEY`
+- [x] T034 [US4] Write `scripts/keys-proof.sh` (research.md R7), working in a temporary folder that it removes
+- [x] T035 [US4] Add the `keys` job to `.github/workflows/credentials-proof.yml`, once each for `staging`, `prod`, `shared` and `dev`, matching data-model.md `Target.SOPS_AGE_KEY`
 
 **Checkpoint**: code ready for PR 2
 
@@ -140,7 +140,7 @@ description: "Tasks for Repository and Access"
 
 **Independent Test**: two production runs started together do not overlap
 
-- [ ] T036 [US5] Write `tests/test_workflow_queues.py`: every workflow job that calls `scripts/run-playbook.sh` sets a queue at job level, does not cancel running work, and maps `staging`, `prod` and `shared` to the same group, per data-model.md `Target.Queue`. Later briefs are then held to it
+- [x] T036 [US5] Write `tests/test_workflow_queues.py`: every workflow job that calls `scripts/run-playbook.sh` sets a queue at job level, does not cancel running work, and maps `staging`, `prod` and `shared` to the same group, per data-model.md `Target.Queue`. Later briefs are then held to it
 
 **Checkpoint**: every part of PR 2 is written
 
@@ -150,9 +150,9 @@ description: "Tasks for Repository and Access"
 
 **Purpose**: GitHub only starts a workflow by hand once it is on `main`, so these proofs follow the merge
 
-- [ ] T037 [P] Write `docs/runbook.md` with three entries: failed connection (by `listing:`, `gateway:` and `login:`), replacing a login key, and a lost or exposed encryption or recovery key
-- [ ] T038 [P] Update `docs/github-settings.md` (required check, `SOPS_AGE_KEY`, queues), the connection test in `README.md`, the commands and current state in `CLAUDE.md`, and the inventory layout in `pons Infrastructure Repository Build Guide.md`
-- [ ] T039 End the Active Exception in `.specify/memory/constitution.md` as version 1.1.3. Only after T016
+- [x] T037 [P] Write `docs/runbook.md` with three entries: failed connection (by `listing:`, `gateway:` and `login:`), replacing a login key, and a lost or exposed encryption or recovery key
+- [x] T038 [P] Update `docs/github-settings.md` (required check, `SOPS_AGE_KEY`, queues), the connection test in `README.md`, the commands and current state in `CLAUDE.md`, and the inventory layout in `pons Infrastructure Repository Build Guide.md`
+- [x] T039 End the Active Exception in `.specify/memory/constitution.md` as version 1.1.3. Only after T016
 - [ ] T040 (owner) Run `scripts/checks.sh`, then open PR 2 "Reach the servers from CI, read-only (no server change)"; the owner approves the merge
 - [ ] T041 [US2] Run `connect.yml` for `staging` from `main` (proof 4). If the inventory plugin fails on this Ansible version (V1), stop and bring the owner the two options in research.md. Record V2
 - [ ] T042 [US2] (owner) Finish proof 4: run `prod` and `shared`, each approved by the owner; record in `docs/proofs/0001-repository-and-access.md`

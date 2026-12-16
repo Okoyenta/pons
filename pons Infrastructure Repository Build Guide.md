@@ -126,7 +126,7 @@ pons/
 │   ├── shared.sops.yaml          # Keycloak and Kill Bill; encrypted to the shared age key
 │   └── dev.sops.yaml
 ├── inventory/
-│   ├── oci.yml                   # oracle.oci.oci dynamic inventory, managed_by == terra
+│   ├── prod.oci.yml  uat.oci.yml  dev.oci.yml   # dynamic inventory, one per set of servers
 │   └── group_vars/
 │       ├── all.yml               # terra outputs copied by PR (MySQL host, buckets, endpoints, registry)
 │       ├── env_prod.yml  env_uat.yml  env_dev.yml
@@ -168,7 +168,7 @@ There are no open ports, so Ansible reaches each server's SSH through its Cloudf
 3. The inventory sets each host's address from its role tag: `ansible_host: "ssh-" ~ freeform_tags.role ~ ".appliedintelligent.com"`, with `ansible_user: ubuntu`.
 4. Ansible logs in with the environment's SSH key: `pons-ci` on prod servers, `pons-ci-uat-dev` on uat and dev.
 
-**Inventory** (`inventory/oci.yml`): the `oracle.oci.oci` plugin, in the home region `eu-frankfurt-1`, filtered on `freeform_tags.managed_by == "terra"`, with groups keyed by `env_<env>` and `role_<role>`. A server added to terra's servers list appears in pons on the next run with no change here. Each credential set lists only its own compartments (`ai/prod`, or `ai/uat` and `ai/dev`). A run fails when an expected host is missing, because a missing right looks like an empty list. A stopped dev server must be started first with terra's `dev` workflow.
+**Inventory** (`inventory/<prod|uat|dev>.oci.yml`; staging and shared use prod's): the `oracle.oci.oci` plugin, in the home region `eu-frankfurt-1`, filtered on `freeform_tags.managed_by == "terra"`, with groups keyed by `env_<env>` and `role_<role>`. A server added to terra's servers list appears in pons on the next run with no change here. Each credential set lists only its own compartments (`ai/prod`, or `ai/uat` and `ai/dev`). A run fails when an expected host is missing, because a missing right looks like an empty list: every playbook that reaches a server imports `playbooks/expected-servers.yml` first, and every workflow starts it through `scripts/run-playbook.sh`. A stopped dev server must be started first with terra's `dev` workflow.
 
 **Never touch `cloudflared`'s configuration.** cloud-init installed it with the token in `/etc/cloudflared/tunnel.env` (root, mode 600), and it carries every route, SSH included. pons upgrades only the package, one server at a time. On dev, pons does not touch it at all (terra `docs/pons/dev-role.md`).
 
