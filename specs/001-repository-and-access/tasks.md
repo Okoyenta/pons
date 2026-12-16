@@ -153,11 +153,11 @@ description: "Tasks for Repository and Access"
 - [x] T037 [P] Write `docs/runbook.md` with three entries: failed connection (by `listing:`, `gateway:` and `login:`), replacing a login key, and a lost or exposed encryption or recovery key
 - [x] T038 [P] Update `docs/github-settings.md` (required check, `SOPS_AGE_KEY`, queues), the connection test in `README.md`, the commands and current state in `CLAUDE.md`, and the inventory layout in `pons Infrastructure Repository Build Guide.md`
 - [x] T039 End the Active Exception in `.specify/memory/constitution.md` as version 1.1.3. Only after T016
-- [ ] T040 (owner) Run `scripts/checks.sh`, then open PR 2 "Reach the servers from CI, read-only (no server change)"; the owner approves the merge
+- [x] T040 (owner) Run `scripts/checks.sh`, then open PR 2 "Reach the servers from CI, read-only (no server change)"; the owner approves the merge
 - [ ] T041 [US2] Run `connect.yml` for `staging` from `main` (proof 4). If the inventory plugin fails on this Ansible version (V1), stop and bring the owner the two options in research.md. Record V2
 - [ ] T042 [US2] (owner) Finish proof 4: run `prod` and `shared`, each approved by the owner; record in `docs/proofs/0001-repository-and-access.md`
 - [ ] T043 [US2] (owner) Proof 5: the owner starts dev, the test reaches it, the owner stops dev, the test says how to start it; record both runs in `docs/proofs/0001-repository-and-access.md`
-- [ ] T044 [US3] From a scratch branch, run proofs 6, 7 and 11; record them in `docs/proofs/0001-repository-and-access.md`
+- [x] T044 [US3] From a scratch branch, run proofs 6, 7 and 11; record them in `docs/proofs/0001-repository-and-access.md`
 - [ ] T045 [US4] (owner) Run proof 9, approving `prod` and `shared`; the owner runs proof 10 on the laptop, stores the recovery key in two offline places, then deletes the key files
 - [ ] T046 [US5] (owner) Run proof 8, with one `prod` run left waiting for approval; record V3, and add its consequence to `docs/runbook.md`
 

@@ -16,8 +16,10 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
     (its issue 320). Use `filters` with `freeform_tags`, which does not go through templates.
   - It imports `ansible.module_utils.six`, which ansible-core removes in 2.24.
 - **Risk**: users report that Oracle has the collection in maintenance mode (issue 312). It works on
-  ansible-core 2.22 as far as the source shows. **Verify V1**: it runs on 2.22.1.
-- **Trigger to replace it**: before moving to ansible-core 2.24. The replacement is a small inventory
+  ansible-core 2.22.1. **V1, settled 2026-12-16**: it runs, with warnings.
+- **Trigger to replace it**: before moving to ansible-core **2.23**. Besides the import above, the plugin sets a
+  variable named after each server, such as `prod-app`, and 2.23 stops accepting names with a hyphen (seen in
+  the first run's warnings). The replacement is a small inventory
   script using Oracle's Python SDK, and needs a constitution amendment.
 - **Alternative rejected for now**: writing that script today. It would report errors and stopped
   servers properly, but it replaces a constitution rule before there is a need.
@@ -141,7 +143,7 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 
 | # | Question | When |
 |---|---|---|
-| V1 | Does the inventory plugin work on ansible-core 2.22.1? | first production connection test |
+| V1 | Does the inventory plugin work on ansible-core 2.22.1? | settled: yes, not on 2.23 |
 | V2 | What does a healthy SSH route answer over HTTPS? | same |
 | V3 | Does a job waiting for approval hold the queue? | overlap test |
 | V4 | What does SOPS print when no key matches? | settled, see R7 |
