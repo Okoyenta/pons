@@ -1,0 +1,8 @@
+# The image starts it for network file shares, which we do not use, and it listens on every address. The socket
+# comes first: it would start the service again.
+- name: Switch off the port mapper
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    masked: true
+  loop: [rpcbind.socket, rpcbind.service]

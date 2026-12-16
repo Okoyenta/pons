@@ -12,3 +12,6 @@
 
 - name: Swap
   ansible.builtin.import_tasks: swap.yml
+
+- name: Services we do not use
+  ansible.builtin.import_tasks: services.yml

@@ -1,7 +1,8 @@
 # base
 
 What every server needs before anything runs on it (spec 002, research.md R5 to R7): logins by key only and never as
-root, daily security updates with a reboot window, limited logs, the right time, and swap.
+root, daily security updates with a reboot window, limited logs, the right time, and swap. It also
+switches off `rpcbind`, which the image starts and which listens on every address.
 
 | Variable | From | Meaning |
 |---|---|---|

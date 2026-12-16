@@ -94,8 +94,9 @@ Date: 2026-12-16. Facts come from package repositories, source code or official 
 
 - **Logs**: journald limited to 500 MB, persistent. `rsyslog` is removed: it writes a second copy of everything,
   with no size limit, and brief 3 reads the journal. Containers: `json-file`, 3 files of 10 MB.
-- **Time**: UTC, chrony with Oracle's time service at `169.254.169.254`. Which time service the image already
-  runs is V2; if it is chrony with that source, the role only asserts it.
+- **Time**: UTC, with the image's own `systemd-timesyncd` and Oracle's time service at `169.254.169.254`. It already
+  runs and works (V2), so chrony, the first choice here, would only add a package.
+- **Services that listen**: `rpcbind`, for network file shares we do not use, is switched off (V2).
 - **Swap**: a 2 GB `/swapfile`, in `/etc/fstab`.
 
 ## R8. Container runtime
@@ -161,11 +162,11 @@ address in `bastion_client_cidrs` of `stacks/uat`. The branch is never merged, a
 
 | # | Question | When | If not |
 |---|---|---|---|
-| V1 | Do the image's firewall rules look as described, with `InstanceServices` separate? | PR 1's report on both prod servers | adjust the removal in R4 before writing it |
-| V2 | Which time service and which listening services does the image have? | the same report | switch off what listens; adjust R7 |
-| V3 | Which tunnel-software version runs in production? | the same report | a real upgrade happens in the first production run |
-| V4 | Does `cloudflared` hold a UDP port open on all addresses for its outgoing connection? | the same report | the listening check allows that one program; the firewall drops anything unasked |
-| V5 | Does GitHub accept `uat-tested` as a required check from its Actions app? | after PR 1 | require it from any source |
+| V1 | Do the image's firewall rules look as described, with `InstanceServices` separate? | **Settled 2026-12-16**, [run 49894866089](https://github.com/Okoyenta/pons/actions/runs/49894866089): as described, the same on both servers. `InstanceServices` is a chain of its own, called from `OUTPUT` | R4 stands |
+| V2 | Which time service and which listening services does the image have? | **Settled**, same run: `systemd-timesyncd`, synchronised, UTC. `rpcbind` listens on port 111 on every address | R7 uses `systemd-timesyncd`; `base` switches `rpcbind` off |
+| V3 | Which tunnel-software version runs in production? | **Settled**, same run: 2026.12.0 on both, the version this repository wants | the first production run upgrades nothing; the upgrade is proven on uat only |
+| V4 | Does `cloudflared` hold a UDP port open on all addresses for its outgoing connection? | **Settled**, same run: yes, four UDP ports per server | the listening check allows that one program; the firewall drops anything unasked |
+| V5 | Does GitHub accept `uat-tested` as a required check from its Actions app? | **Settled 2026-12-16**: yes, required from app 15368, administrators included; the setting was read back | none |
 | V6 | Does system memory fit 0.5 GB and 0.4 GB? | a day after the production run | correct the budget in the guide |
 
 ## Sources

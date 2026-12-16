@@ -6,7 +6,22 @@
     owner: root
     group: root
 
-- name: Install the time service
-  ansible.builtin.apt:
-    name: chrony
-    lock_timeout: 900
+# The image's own time service, with Oracle's clock, which needs no internet.
+- name: Take the time from Oracle
+  ansible.builtin.copy:
+    content: |
+      # Written by pons.
+      [Time]
+      NTP=169.254.169.254
+    dest: /etc/systemd/timesyncd.conf.d/pons.conf
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  notify: Restart the time service
+
+- name: Keep the clock synchronised
+  ansible.builtin.systemd_service:
+    name: systemd-timesyncd
+    enabled: true
+    state: started
