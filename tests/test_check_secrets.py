@@ -1,0 +1,177 @@
+"""scripts/check_secrets.py against files made here by the real sops and age-keygen, with throwaway keys."""
+
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "check_secrets.py"
+ENVIRONMENTS = ("staging", "prod", "shared", "dev")
+VALUE = "made-up-value-for-tests"
+
+
+def public_key(*options):
+    """Make a key pair and keep only the public half."""
+    private = subprocess.run(["age-keygen", *options], check=True, capture_output=True, text=True).stdout
+    return re.search(r"public key: (age1\S+)", private).group(1)
+
+
+class CheckSecrets(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.keys = {name: public_key() for name in (*ENVIRONMENTS, "recovery", "stranger")}
+        cls.keys["older kind"] = public_key("-pq=false")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def rules(self, changed=None, leave_out=()):
+        lines = ["creation_rules:"]
+        for e in ENVIRONMENTS:
+            if e not in leave_out:
+                names = (changed or {}).get(e, (e, "recovery"))
+                lines.append(f"  - path_regex: ^secrets/{e}\\.sops\\.yaml$")
+                lines.append(f"    age: {','.join(self.keys[n] for n in names)}")
+        (self.root / ".sops.yaml").write_text("\n".join(lines) + "\n")
+
+    def secret(self, name="dev", keys=None, text=f"database:\n  password: {VALUE}\n", options=()):
+        """Encrypt text as secrets/<name>.sops.yaml for the named keys."""
+        path = self.root / "secrets" / f"{name}.sops.yaml"
+        path.parent.mkdir(exist_ok=True)
+        recipients = ",".join(self.keys[k] for k in keys or (name, "recovery"))
+        # Encrypted in a folder of its own, so that no .sops.yaml has a say.
+        with tempfile.TemporaryDirectory() as folder:
+            plain = Path(folder) / "plain.yaml"
+            plain.write_text(text)
+            done = subprocess.run(
+                ["sops", "encrypt", "--age", recipients, *options, str(plain)],
+                capture_output=True, text=True, cwd=folder,
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        path.write_text(done.stdout)
+        return path
+
+    def run_check(self):
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.root)], capture_output=True, text=True)
+        self.assertNotIn(VALUE, result.stdout + result.stderr, "a value was printed")
+        self.assertEqual(result.stderr, "")
+        return result.returncode, result.stdout
+
+    def assert_fault(self, text):
+        code, output = self.run_check()
+        self.assertEqual(code, 1, output)
+        self.assertIn(text, output)
+
+    def test_nothing_to_check(self):
+        self.assertEqual(self.run_check()[0], 0)
+
+    def test_valid_files(self):
+        self.rules()
+        for e in ENVIRONMENTS:
+            self.secret(e, text=f"# a note\nlist: [{VALUE}, 5, true]\nempty: ''\nnested:\n  key: {VALUE}\n")
+        code, output = self.run_check()
+        self.assertEqual(code, 0, output)
+
+    def test_plain_file(self):
+        self.rules()
+        (self.root / "secrets").mkdir()
+        (self.root / "secrets/dev.sops.yaml").write_text(f"password: {VALUE}\n")
+        self.assert_fault("secrets/dev.sops.yaml: not encrypted")
+
+    def test_value_added_by_hand(self):
+        self.rules()
+        path = self.secret()
+        path.write_text(f"token: {VALUE}\n" + path.read_text())
+        self.assert_fault("readable value at token")
+
+    def test_readable_value_hidden_by_a_repeated_name(self):
+        self.rules()
+        path = self.secret()
+        path.write_text(f"database: {VALUE}\n" + path.read_text())
+        self.assert_fault("a name is repeated")
+
+    def test_readable_comment(self):
+        self.rules()
+        path = self.secret()
+        path.write_text(f"# {VALUE}\n" + path.read_text())
+        self.assert_fault("readable comment")
+
+    def test_value_left_readable_by_the_default_suffix(self):
+        self.rules()
+        self.secret(text=f"password_unencrypted: {VALUE}\n")
+        self.assert_fault("readable value at password_unencrypted")
+
+    def test_value_left_readable_by_an_option(self):
+        self.rules()
+        self.secret(text=f"password: {VALUE}\nhost: {VALUE}\n", options=("--encrypted-regex", "^password$"))
+        self.assert_fault("readable value at host")
+        self.assert_fault("unexpected encryption settings: encrypted_regex")
+
+    def test_wrong_environment(self):
+        self.rules()
+        self.secret("dev", keys=("prod", "recovery"))
+        self.assert_fault("not encrypted for the dev key")
+        self.assert_fault("also opens with the prod key")
+
+    def test_no_recovery_key(self):
+        self.rules()
+        self.secret("dev", keys=("dev",))
+        self.assert_fault("not encrypted for the recovery key")
+
+    def test_extra_key(self):
+        self.rules()
+        self.secret("dev", keys=("dev", "recovery", "stranger"))
+        self.assert_fault("also opens with an unknown key")
+
+    def test_unknown_file_names(self):
+        self.rules()
+        self.secret("dev")
+        for name in ("uat.sops.yaml", "dev.yaml", "more/dev.sops.yaml"):
+            path = self.root / "secrets" / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("x: 1\n")
+            self.assert_fault(f"secrets/{name}: not the secrets file of a known environment")
+            path.unlink()
+
+    def test_no_rules(self):
+        self.secret("dev")
+        self.assert_fault(".sops.yaml: missing")
+
+    def test_plain_file_without_rules(self):
+        (self.root / "secrets").mkdir()
+        (self.root / "secrets/dev.sops.yaml").write_text(f"password: {VALUE}\n")
+        self.assert_fault("secrets/dev.sops.yaml: not encrypted")
+
+    def test_rule_missing(self):
+        self.rules(leave_out=("shared",))
+        self.assert_fault("no valid rule for shared")
+
+    def test_environments_share_a_key(self):
+        self.rules(changed={"staging": ("prod", "recovery")})
+        self.assert_fault("needs five different keys")
+
+    def test_rule_without_recovery(self):
+        self.rules(changed={"prod": ("prod", "stranger")})
+        self.assert_fault("needs five different keys")
+
+    def test_older_kind_of_key(self):
+        self.rules(changed={"prod": ("older kind", "recovery")})
+        self.assert_fault("prod needs two different post-quantum public keys")
+
+    def test_broken_yaml_is_not_quoted(self):
+        self.rules()
+        (self.root / "secrets").mkdir()
+        (self.root / "secrets/dev.sops.yaml").write_text(f"password: [{VALUE}\n")
+        self.assert_fault("not valid YAML")
+
+    def test_wrong_usage(self):
+        result = subprocess.run([sys.executable, str(SCRIPT), str(self.root / "nowhere")], capture_output=True)
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

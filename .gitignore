@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Ansible
+*.retry
+.ansible/
+collections/
+
+# Secrets and keys never belong here, encrypted files in secrets/ aside
+.env*
+*.pem
+*.key
+*.agekey
+
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp

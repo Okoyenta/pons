@@ -1,0 +1,31 @@
+# Run through scripts/checks.sh. yamllint, shellcheck and actionlint come from scripts/install-tools.sh.
+# Spec Kit and Claude Code files are vendored; their formatting is not ours to change.
+exclude: ^(\.specify|\.claude)/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      - id: yamllint
+        name: yamllint
+        language: system
+        entry: yamllint --strict
+        types: [yaml]
+      - id: shellcheck
+        name: shellcheck
+        language: system
+        entry: shellcheck
+        types: [shell]
+      - id: actionlint
+        name: actionlint
+        language: system
+        entry: actionlint
+        files: ^\.github/workflows/
+        types: [yaml]

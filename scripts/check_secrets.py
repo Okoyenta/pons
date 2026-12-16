@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Check that every file in secrets/ is properly encrypted, without any key.
+
+usage: scripts/check_secrets.py [repository folder]
+
+A file passes when its name belongs to an environment, every value is encrypted, and it can be opened
+by exactly that environment's key and the recovery key, as listed in .sops.yaml. Values are never
+printed, only the names that lead to them. Exit 0: all good. 1: a fault. 2: wrong usage.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+ENVIRONMENTS = ("staging", "prod", "shared", "dev")
+ENCRYPTED = re.compile(r"ENC\[AES256_GCM,data:[^,\]]*,iv:[^,\]]+,tag:[^,\]]+,type:[a-z]+\]")
+READABLE_COMMENT = re.compile(r"(^|\s)#(?!ENC\[)")
+# Post-quantum keys only. Anyone can keep a copy of these files, the repository being public, and age
+# warns that files made for its older keys may one day be opened (spec 001, research.md R7).
+PUBLIC_KEY = re.compile(r"age1pq1[a-z0-9]{1900,2000}")
+# What SOPS writes by default. Anything else is another kind of key, or an option that leaves values
+# readable. The default suffix option is harmless: a value it left readable is caught as a value.
+SOPS_FIELDS = {"age", "lastmodified", "mac", "unencrypted_suffix", "version"}
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    """Refuses a repeated name: YAML keeps only the last one, which would hide a readable value."""
+
+
+def _mapping(loader, node, deep=False):
+    names = [loader.construct_object(key, deep=True) for key, _ in node.value]
+    if len(names) != len(set(map(str, names))):
+        raise yaml.YAMLError("a name is repeated")
+    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+
+
+UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
+
+
+def load(path):
+    """Return the parsed file, or None when it is not one valid YAML mapping."""
+    try:
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
+    except (yaml.YAMLError, UnicodeDecodeError, TypeError, ValueError):
+        return None  # The parser's message may quote the file, so it is dropped.
+    return data if isinstance(data, dict) else None
+
+
+def readable_values(value, where=""):
+    """Yield the place of every value that is not encrypted. Empty values hide nothing."""
+    if isinstance(value, dict):
+        for name, item in value.items():
+            yield from readable_values(item, f"{where}.{name}" if where else str(name))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from readable_values(item, f"{where}[{index}]")
+    elif value is not None and value != "" and not ENCRYPTED.fullmatch(str(value)):
+        yield where
+
+
+def read_rules(path):
+    """Return ({environment: its key}, recovery key, faults) from .sops.yaml."""
+    config = load(path) if path.is_file() else None
+    if config is None:
+        return {}, None, [".sops.yaml: missing or not valid"]
+    if set(config) != {"creation_rules"} or not isinstance(config["creation_rules"], list):
+        return {}, None, [".sops.yaml: must hold creation_rules and nothing else"]
+
+    recipients, faults = {}, []
+    for rule in config["creation_rules"]:
+        if not isinstance(rule, dict) or set(rule) != {"path_regex", "age"}:
+            faults.append(".sops.yaml: every rule must hold path_regex and age, and nothing else")
+            continue
+        names = [e for e in ENVIRONMENTS if rule["path_regex"] == rf"^secrets/{e}\.sops\.yaml$"]
+        if not names or names[0] in recipients:
+            faults.append(".sops.yaml: a rule does not match exactly one environment's file, or repeats one")
+            continue
+        keys = rule["age"].split(",") if isinstance(rule["age"], str) else rule["age"] or []
+        keys = [str(key).strip() for key in keys]
+        if len(keys) != 2 or len(set(keys)) != 2 or not all(PUBLIC_KEY.fullmatch(key) for key in keys):
+            faults.append(f".sops.yaml: {names[0]} needs two different post-quantum public keys, its own and the recovery key")
+            continue
+        recipients[names[0]] = set(keys)
+
+    faults += [f".sops.yaml: no valid rule for {e}" for e in ENVIRONMENTS if e not in recipients]
+    if faults:
+        return {}, None, faults
+    common = set.intersection(*recipients.values())
+    if len(common) != 1 or len(set.union(*recipients.values())) != len(ENVIRONMENTS) + 1:
+        return {}, None, [".sops.yaml: needs five different keys, with only the recovery key in every rule"]
+    recovery = common.pop()
+    return {e: (keys - {recovery}).pop() for e, keys in recipients.items()}, recovery, []
+
+
+def check_file(path, name, environment, keys, recovery):
+    """Return the faults of one secrets file."""
+    data = load(path)
+    if data is None:
+        return [f"{name}: not valid YAML, or a name is repeated"]
+    sops = data.pop("sops", None)
+    if not isinstance(sops, dict):
+        return [f"{name}: not encrypted"]
+
+    faults = [f"{name}: readable value at {where}" for where in readable_values(data)]
+    if any(READABLE_COMMENT.search(line) for line in path.read_text(encoding="utf-8").splitlines()):
+        faults.append(f"{name}: readable comment")
+    if set(sops) - SOPS_FIELDS:
+        faults.append(f"{name}: unexpected encryption settings: {', '.join(sorted(map(str, set(sops) - SOPS_FIELDS)))}")
+    if not ENCRYPTED.fullmatch(str(sops.get("mac"))):
+        faults.append(f"{name}: its integrity code is missing")
+
+    entries = sops.get("age")
+    entries = entries if isinstance(entries, list) else []
+    if not all(isinstance(entry, dict) and set(entry) == {"recipient", "enc"} for entry in entries):
+        return faults + [f"{name}: its list of keys is not valid"]
+    present = {str(entry["recipient"]) for entry in entries}
+    if keys[environment] not in present:
+        faults.append(f"{name}: not encrypted for the {environment} key")
+    if recovery not in present:
+        faults.append(f"{name}: not encrypted for the recovery key")
+    for key in sorted(present - {keys[environment], recovery}):
+        owner = next((e for e, k in keys.items() if k == key), None)
+        faults.append(f"{name}: also opens with {f'the {owner} key' if owner else 'an unknown key'}")
+    return faults
+
+
+def check(root):
+    """Return every fault in the repository folder."""
+    folder = root / "secrets"
+    files = sorted(p for p in folder.rglob("*") if not p.is_dir()) if folder.is_dir() else []
+    if not files and not (root / ".sops.yaml").exists():
+        return []
+    keys, recovery, faults = read_rules(root / ".sops.yaml")
+    known = {f"{e}.sops.yaml": e for e in ENVIRONMENTS}
+    for path in files:
+        name = path.relative_to(root).as_posix()
+        environment = known.get(path.relative_to(folder).as_posix())
+        if environment is None:
+            faults.append(f"{name}: not the secrets file of a known environment")
+        elif path.is_symlink():
+            faults.append(f"{name}: must be a real file")
+        elif recovery is not None:
+            faults += check_file(path, name, environment, keys, recovery)
+        elif not isinstance((load(path) or {}).get("sops"), dict):
+            faults.append(f"{name}: not encrypted")
+    return faults
+
+
+def main(arguments):
+    root = Path(arguments[0]) if arguments else Path(__file__).resolve().parent.parent
+    if len(arguments) > 1 or not root.is_dir():
+        print(__doc__, file=sys.stderr)
+        return 2
+    faults = check(root)
+    for fault in faults:
+        print(fault)
+    print(f"secrets: {len(faults)} faults" if faults else "secrets: no faults")
+    return 1 if faults else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

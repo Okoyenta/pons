@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Install the pinned tools on 64-bit Intel Linux with Python 3.13: GitHub's runners, or the container in
+# README.md. The only place their versions are written. Every download is checked against its SHA-256,
+# because runs that use these tools hold production credentials (spec 001, research.md R10).
+#
+#   usage: scripts/install-tools.sh checks|run
+#   checks: what scripts/checks.sh needs
+#   run:    what reaching a server needs
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+mode="${1:-}"
+case "$mode" in checks | run) ;; *) echo "usage: $0 checks|run" >&2; exit 2 ;; esac
+
+bin="${TOOLS_BIN:-$HOME/.local/bin}"
+mkdir -p "$bin"
+if [[ -n "${GITHUB_PATH:-}" ]]; then echo "$bin" >> "$GITHUB_PATH"; fi
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+fetch() { # url, sha256, file
+  curl -sSfL --retry 3 "$1" -o "$work/$3"
+  echo "$2  $work/$3" | sha256sum --check --quiet
+}
+
+github=https://github.com
+
+fetch "$github/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64" \
+  e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b sops
+install -m 755 "$work/sops" "$bin/sops"
+
+fetch "$github/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz" \
+  63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd age.tar.gz
+tar -xzf "$work/age.tar.gz" -C "$work"
+install -m 755 "$work/age/age" "$work/age/age-keygen" "$bin/"
+
+if [[ "$mode" == checks ]]; then
+  fetch "$github/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" \
+    8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 actionlint.tar.gz
+  tar -xzf "$work/actionlint.tar.gz" -C "$work" actionlint
+  install -m 755 "$work/actionlint" "$bin/actionlint"
+  requirements="requirements-dev.txt"
+else
+  fetch "$github/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64" \
+    55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef cloudflared
+  install -m 755 "$work/cloudflared" "$bin/cloudflared"
+  requirements="requirements.txt"
+fi
+
+python3 -m pip install --quiet --disable-pip-version-check --root-user-action=ignore \
+  --require-hashes --requirement "$requirements"
+ansible-galaxy collection install --requirements-file requirements.yml > "$work/galaxy.log" ||
+  { cat "$work/galaxy.log"; exit 1; }

@@ -10,8 +10,7 @@ before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
 - `pons Infrastructure Repository Build Guide.md`: the design: repository layout, terra's handover,
-  memory budget and deploy flow. Where the two differ, the constitution wins. Known difference: the guide allows a non-backward-compatible migration with a restore plan;
-  the constitution (VII) does not.
+  memory budget and deploy flow. Where the two differ, the constitution wins.
 - `brainstorm/NN-brainstorm-*.md`: 12 briefs, one spec each. They hold decisions later than the guide
   and win over it. The guide's "Build order" lists them with what each waits on, terra changes included.
 
