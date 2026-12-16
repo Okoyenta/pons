@@ -37,22 +37,23 @@
             - { network: pons-test, port: 18081 }
 
         - name: "Control: the port answers on the server itself"
-          ansible.builtin.command:
-            cmd: curl --silent --output /dev/null --max-time 10 http://127.0.0.1:{{ item.port }}/
+          ansible.builtin.uri:
+            url: http://127.0.0.1:{{ item.port }}/
+            # The container has no page to show. Any answer will do.
+            status_code: 404
           register: test_local
-          until: test_local.rc == 0
+          until: test_local.status == 404
           retries: 5
           delay: 2
-          changed_when: false
           loop: *published
 
         - name: The port does not answer on the server's network address
-          ansible.builtin.command:
-            cmd: curl --silent --output /dev/null --max-time 5 http://{{ address }}:{{ item.port }}/
+          ansible.builtin.uri:
+            url: http://{{ address }}:{{ item.port }}/
+            timeout: 5
           register: test_remote
-          changed_when: false
-          # 7: connection refused. 28: no answer.
-          failed_when: test_remote.rc not in [7, 28]
+          # No answer of any kind.
+          failed_when: test_remote.status != -1
           loop: *published
 
         - name: "Control: the server itself can use its cloud identity"
@@ -87,13 +88,13 @@
           changed_when: true
 
         - name: "Control: the server reaches that port"
-          ansible.builtin.command:
-            cmd: curl --silent --output /dev/null --max-time 5 http://{{ address }}:18082/
+          ansible.builtin.uri:
+            url: http://{{ address }}:18082/
+            timeout: 5
           register: test_listener
-          until: test_listener.rc == 0
+          until: test_listener.status == 200
           retries: 5
           delay: 2
-          changed_when: false
 
         - name: The firewall drops what it does not know, here from a container
           ansible.builtin.command:

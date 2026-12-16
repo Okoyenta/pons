@@ -1,15 +1,8 @@
 # The package does not restart the service. Asking the running program, not this run's memory, also finishes the
 # work of an earlier run that stopped in between.
-- name: Find the running program
-  ansible.builtin.command:
-    cmd: systemctl show --property MainPID --value cloudflared
-  register: cloudflared_upgrade_pid
-  changed_when: false
-  check_mode: false
-
-- name: See whether its file was replaced
-  ansible.builtin.command:
-    cmd: readlink /proc/{{ cloudflared_upgrade_pid.stdout }}/exe
+- name: See whether the running program's file was replaced
+  ansible.builtin.shell:
+    cmd: readlink /proc/$(systemctl show --property MainPID --value cloudflared)/exe
   register: cloudflared_upgrade_running
   changed_when: false
   check_mode: false
