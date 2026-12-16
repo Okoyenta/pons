@@ -49,26 +49,29 @@
     - name: SSH accepts something other than keys, or root
       runbook: unreachable-after-change
       that: >-
-        server_state.ssh is search('(?m)^passwordauthentication no$')
-        and server_state.ssh is search('(?m)^kbdinteractiveauthentication no$')
-        and server_state.ssh is search('(?m)^permitrootlogin no$')
-        and server_state.ssh is search('(?m)^pubkeyauthentication yes$')
+        {{ server_state.ssh is search('(?m)^passwordauthentication no$')
+           and server_state.ssh is search('(?m)^kbdinteractiveauthentication no$')
+           and server_state.ssh is search('(?m)^permitrootlogin no$')
+           and server_state.ssh is search('(?m)^pubkeyauthentication yes$') }}
     - name: the firewall is not in force
       runbook: unreachable-after-change
-      that: server_state.firewall is search('hook input .*policy drop')
+      that: >-
+        {{ server_state.firewall is search('hook input .*policy drop') }}
     - name: the image's own incoming rules are back
       runbook: unreachable-after-change
-      that: server_state.image_rules is not search('(?m)^-A ')
+      that: >-
+        {{ server_state.image_rules is not search('(?m)^-A ') }}
     - name: the reboot window or the update sources are wrong
       runbook: update-or-reboot-failed
       that: >-
-        ('Unattended-Upgrade::Automatic-Reboot-Time "' ~ reboot_time ~ '"') in server_state.updates
-        and server_state.updates is search('(?m)^Unattended-Upgrade::Automatic-Reboot "true"')
-        and (server_state.updates | regex_findall('(?m)^Unattended-Upgrade::Allowed-Origins:: "(.*)"')
-             | reject('match', '\\$\\{distro_id\\}') | list | length) == 0
+        {{ ('Unattended-Upgrade::Automatic-Reboot-Time "' ~ reboot_time ~ '"') in server_state.updates
+           and server_state.updates is search('(?m)^Unattended-Upgrade::Automatic-Reboot "true"')
+           and (server_state.updates | regex_findall('(?m)^Unattended-Upgrade::Allowed-Origins:: "(.*)"')
+           | reject('match', '\\$\\{distro_id\\}') | list | length) == 0 }}
     - name: there is less than 2 GB of swap
       runbook: update-or-reboot-failed
-      that: server_state.swap is search('^/swapfile\\s+2\\d{9}')
+      that: >-
+        {{ server_state.swap is search('^/swapfile\\s+2\\d{9}') }}
   loop_control:
     label: "{{ item.name }}"
 
