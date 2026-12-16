@@ -214,3 +214,13 @@ While waiting for the owner's ids and keys:
 4. **PR 3**: results only.
 
 No task changes anything on a server. Tasks marked (owner) wait for the owner each time.
+
+## Phase 10: Convergence
+
+- [ ] T051 Stop a `prod` or `shared` run that waits for approval from holding up `staging` runs in `.github/workflows/connect.yml`, without weakening the approval (FR-013) or letting two runs overlap (FR-019). If GitHub cannot do all three, bring the owner the choice and record it in `research.md` R5. Update `docs/runbook.md` `run-stays-pending` to match, and name brief 7 (automatic staging deploys) as well as brief 5 in `research.md` V3 per Edge Cases "A run waiting for approval" (contradicts)
+- [ ] T052 (owner) Decide about the five encryption keys, which the agent made on 2026-12-16 at the owner's request: accept them, or replace them by following `quickstart.md` O2 personally while no secrets file exists. Record the decision in `docs/proofs/0001-repository-and-access.md`; after a replacement, update `.sops.yaml` and repeat proofs 9 and 10. Decide before T045 deletes the key files per FR-018 (contradicts)
+- [ ] T053 Write `tests/test_connect.py` for the failures in `playbooks/connect.yml`: token refused, tunnel down and login failed each give the message in `contracts/commands.md` and name the server, the run fails, and the other server is still reported. Fix what it finds per US2/AC5 and FR-011 (partial)
+- [ ] T054 Make `scripts/run-playbook.sh` exit 1 when the playbook fails, keeping 2 for wrong usage or a missing input, and correct `tests/test_run_playbook.py`, which expects Ansible's own code per plan: contracts/commands.md rule 1 (contradicts)
+- [ ] T055 Lint and format-check the Python in `scripts/` and `tests/` from `scripts/checks.sh`, with one tool pinned in `requirements-dev.in`, and fix what it finds per FR-001 (partial)
+- [ ] T056 Update "Current state" in `CLAUDE.md` to the finished state of brief 1, in the same pull request as T050 per FR-022 (partial)
+- [ ] T057 Add `scripts/targets.py` and `scripts/install-tools.sh` to the table in `contracts/commands.md`, or remove them if they are no longer needed per plan: Source Code (unrequested)

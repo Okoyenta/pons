@@ -8,8 +8,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 PRODUCTION = {"staging", "prod", "shared"}
 CHOSEN = (
-    "servers-${{ contains(fromJSON('[\"staging\", \"prod\", \"shared\"]'), inputs.target)"
-    " && 'prod' || inputs.target }}"
+    'servers-${{ contains(fromJSON(\'["staging", "prod", "shared"]\'), inputs.target) && \'prod\' || inputs.target }}'
 )
 
 

@@ -23,7 +23,7 @@ class KeysProof(unittest.TestCase):
         cls.private, cls.public = {}, {}
         for name in (*ENVIRONMENTS, "recovery"):
             text = subprocess.run(["age-keygen"], check=True, capture_output=True, text=True).stdout
-            cls.private[name] = re.search(r"^AGE-SECRET-KEY-\S+$", text, re.M).group()
+            cls.private[name] = re.search(r"^AGE-SECRET-KEY-\S+$", text, re.MULTILINE).group()
             cls.public[name] = re.search(r"public key: (\S+)", text).group(1)
 
     @classmethod
@@ -44,7 +44,9 @@ class KeysProof(unittest.TestCase):
             environment["SOPS_AGE_KEY"] = self.private[key]
         result = subprocess.run(
             [BASH, str(self.root / "scripts/keys-proof.sh"), owner],
-            capture_output=True, text=True, env=environment | settings,
+            capture_output=True,
+            text=True,
+            env=environment | settings,
         )
         for private in self.private.values():
             self.assertNotIn(private, result.stdout + result.stderr)

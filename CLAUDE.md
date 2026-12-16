@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**Nothing is installed on a server yet.** Brief 1 is being built (`specs/001-repository-and-access/tasks.md`):
-the checks, the read-only connection test and the credential proofs. Other paths, playbooks and workflows named
+**Nothing is installed on a server yet.** Brief 1 is built: the checks, the read-only connection test, the
+encryption keys and the credential proofs (`docs/proofs/0001-repository-and-access.md`). Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.

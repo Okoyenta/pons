@@ -45,8 +45,9 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
   server holding terra's tunnel token can join. The owner went from the spec to the plan without
   changing this assumption. Pinning would need an edit for every new or rebuilt server.
 - **Before SSH**, one HTTPS request per server with the token headers tells the steps apart. terra's
-  proof 0011 saw 403 for a refused token and 530 for a tunnel that is down. **Verify V2**: what a healthy
-  SSH route answers; anything except 403 and 530 counts as passed.
+  proof 0011 saw 403 for a refused token and 530 for a tunnel that is down. **V2, settled
+  2026-12-16 as far as needed**: healthy servers answered none of 302, 401, 403 and 530. The run does not print
+  the number, and nothing depends on it.
 
 ## R4. Reading the access token without leaking it
 
@@ -66,9 +67,18 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
   `queue: max` lets up to 100 wait, in order.
 - actionlint 1.7.12 does not know `queue` yet (its issues 654 and 657), so that one message is ignored
   in its configuration until a release adds it.
-- **Verify V3**: whether a job waiting for approval holds its place in the group. The documentation does
-  not say. If it does, an unapproved `prod` run blocks staging, and the runbook must say to approve or
-  cancel it promptly. Either way two runs cannot overlap.
+- **V3, settled 2026-12-16**: a job waiting for approval holds its place in the group. The documentation does
+  not say so; proof 8 showed it. The spec's edge case says it must not hold up staging, so this is **open: the
+  owner's choice**.
+
+| Option | Staging waits for | Cost |
+|---|---|---|
+| A. Keep it. Approve or cancel promptly; brief 7 settles it before staging deploys by itself | a forgotten approval, for as long as 30 days | the spec's edge case is changed to say so |
+| B. A separate approval job outside the queue, then the real job | a second approval, because GitHub asks again for every job that uses the environment (expected, not tested) | two approvals per run |
+| C. No GitHub queue; the job takes our own lock after the approval | nothing | our own lock code guards production, and a fault in it lets two runs overlap |
+
+  Giving the environment's secrets to a job without approval would also work, and is refused: FR-013 and the
+  constitution forbid it. **Recommended: A.** Today every run is started by hand, so nothing is held up unseen.
 
 ## R6. Checking that secrets files are encrypted
 
@@ -117,7 +127,7 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 
 - **Decision**: one job named `checks` on every push and pull request, calling `scripts/checks.sh`:
   pre-commit (whitespace, merge markers, private keys, yamllint, shellcheck, actionlint), ansible-lint, a
-  syntax check of every playbook, `check_secrets.py`, and the script tests.
+  syntax check of every playbook, ruff (lint and format of our Python), `check_secrets.py`, and the script tests.
 - **On the owner's Windows laptop**: Ansible does not run on Windows, so the same script runs in a
   Python 3.13 container through Docker Desktop.
 - `checks` becomes required on `main` after its first green run there, as terra does.
@@ -128,7 +138,7 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 |---|---|
 | Python | 3.13 (ansible-core 2.22 needs it) |
 | ansible-core | 2.22.1 |
-| ansible-lint / yamllint / pre-commit | 26.11.1 / 1.38.0 / 4.7.0 |
+| ansible-lint / yamllint / pre-commit / ruff | 26.11.1 / 1.38.0 / 4.7.0 / 0.17.7 |
 | Oracle SDK (`oci`) | 2.195.0 |
 | SOPS / age / cloudflared | 3.13.3 / 1.4.0 / 2026.12.0 |
 | actions/checkout / setup-python | 7.0.1 / 7.1.0, by commit |
@@ -144,8 +154,8 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 | # | Question | When |
 |---|---|---|
 | V1 | Does the inventory plugin work on ansible-core 2.22.1? | settled: yes, not on 2.23 |
-| V2 | What does a healthy SSH route answer over HTTPS? | same |
-| V3 | Does a job waiting for approval hold the queue? | settled 2026-12-16: yes. With a `prod` run unapproved, two `staging` runs and a `shared` run stayed pending (run 49847630452). Consequence: `docs/runbook.md`, `run-stays-pending`; brief 5 must allow for it |
+| V2 | What does a healthy SSH route answer over HTTPS? | settled: not 302, 401, 403 or 530, see R3 |
+| V3 | Does a job waiting for approval hold the queue? | settled 2026-12-16: yes. With a `prod` run unapproved, two `staging` runs and a `shared` run stayed pending (run 49847630452). Consequence: `docs/runbook.md`, `run-stays-pending`; briefs 5 (scheduled jobs) and 7 (automatic staging deploys) must allow for it; see R5 |
 | V4 | What does SOPS print when no key matches? | settled, see R7 |
 
 If V1 fails, stop and choose between an older ansible-core and the inventory script of R1.

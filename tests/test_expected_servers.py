@@ -21,13 +21,24 @@ class ExpectedServers(unittest.TestCase):
                 groups.setdefault(group, {"hosts": {}})["hosts"][name] = {"ansible_connection": "local"}
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "list.yml").write_text(json.dumps({"all": {"children": groups}}))
-            (Path(folder) / "play.yml").write_text(json.dumps([
-                {"import_playbook": str(ROOT / "playbooks/expected-servers.yml")},
-                {"hosts": "all", "gather_facts": False, "tasks": [{"ansible.builtin.debug": {"msg": "WENT ON"}}]},
-            ]))
+            (Path(folder) / "play.yml").write_text(
+                json.dumps(
+                    [
+                        {"import_playbook": str(ROOT / "playbooks/expected-servers.yml")},
+                        {
+                            "hosts": "all",
+                            "gather_facts": False,
+                            "tasks": [{"ansible.builtin.debug": {"msg": "WENT ON"}}],
+                        },
+                    ]
+                )
+            )
             result = subprocess.run(
                 ["ansible-playbook", "-i", f"{folder}/list.yml", "-e", f"target={target}", f"{folder}/play.yml"],
-                capture_output=True, text=True, cwd=ROOT, env=os.environ | {"ANSIBLE_NOCOLOR": "1"},
+                capture_output=True,
+                text=True,
+                cwd=ROOT,
+                env=os.environ | {"ANSIBLE_NOCOLOR": "1"},
             )
         return result.returncode, " ".join((result.stdout + result.stderr).split())
 

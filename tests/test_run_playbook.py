@@ -44,7 +44,9 @@ class RunPlaybook(unittest.TestCase):
             "PATH": f"{self.root}/bin:{os.environ['PATH']}",
             "HOME": str(self.root),
             "RUNNER_TEMP": str(self.root / "temp"),
-            **SETTINGS, **SECRETS, **extra,
+            **SETTINGS,
+            **SECRETS,
+            **extra,
         }
         for name in leave_out:
             del environment[name]
@@ -66,8 +68,10 @@ class RunPlaybook(unittest.TestCase):
         self.assertIn("token ready", output)
         self.assertIn("keys in the environment: 0", output)
 
-    def test_failure_is_passed_on_and_cleaned_up(self):
-        self.assertEqual(self.run_script("dev", "play.yml", ANSIBLE_RESULT="2")[0], 2)
+    def test_any_failed_playbook_is_exit_1(self):
+        # Ansible's own codes, such as 2 and 4, would look like wrong usage to a caller.
+        for result in ("1", "2", "4"):
+            self.assertEqual(self.run_script("dev", "play.yml", ANSIBLE_RESULT=result)[0], 1)
 
     def test_token_cannot_be_read(self):
         (self.root / "scripts/read_access_token.py").write_text("raise SystemExit(1)\n")

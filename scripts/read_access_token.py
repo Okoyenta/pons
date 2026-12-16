@@ -17,7 +17,7 @@ import sys
 
 import targets
 
-SECRET_NAME = "pons-access-ci"
+SECRET_NAME = "pons-access-ci"  # noqa: S105 - the name, not the secret
 SAFE = re.compile(r"[A-Za-z0-9._-]+")
 
 
@@ -57,7 +57,7 @@ def main(arguments, client=secrets_client, root=targets.ROOT):
     except TokenError as error:
         print(f"gateway: {error}", file=sys.stderr)
         return 1
-    except Exception as error:  # Any cloud error. Its text is dropped, its kind is enough.
+    except Exception as error:  # noqa: BLE001 - any cloud error; its text is dropped, its kind is enough
         status = getattr(error, "status", None) or type(error).__name__
         print(f"gateway: could not read {SECRET_NAME} for {arguments[0]} ({status})", file=sys.stderr)
         return 1

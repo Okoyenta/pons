@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import refusals  # noqa: E402
+import refusals
 
 
 class CloudError(Exception):
@@ -16,11 +16,13 @@ class CloudError(Exception):
 
 def answers(value):
     """Return a function that raises or returns the value kept for its first argument."""
+
     def ask(name, *_):
         found = value[name]
         if isinstance(found, Exception):
             raise found
         return found
+
     return ask
 
 

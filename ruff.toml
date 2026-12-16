@@ -1,0 +1,12 @@
+# Lint and formatting of the Python in scripts/ and tests/. The version is pinned in requirements-dev.in.
+target-version = "py313"
+line-length = 120
+extend-exclude = [".claude", ".specify"]
+
+[lint]
+# Beyond the defaults: import order, likely bugs, and security, because these scripts handle credentials.
+extend-select = ["I", "B", "S"]
+
+[lint.per-file-ignores]
+# Tests run the scripts, judge their exit codes themselves and make up credentials on purpose.
+"tests/*" = ["PLW1510", "S"]
