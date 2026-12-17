@@ -30,7 +30,9 @@
 
 - name: Stop if terra's files changed
   ansible.builtin.assert:
-    that: cloudflared_upgrade_files.before == cloudflared_upgrade_files.after
+    that:
+      - cloudflared_upgrade_files.before | length > 0
+      - cloudflared_upgrade_files.before == cloudflared_upgrade_files.after
     fail_msg: >-
       check: {{ inventory_hostname }}: the tunnel's settings, token or service changed during the upgrade.
       Runbook: tunnel-software-upgrade
