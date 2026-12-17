@@ -13,9 +13,8 @@ too: never print a secret, and treat `--check --diff` output as published.
 - Force pushes and deletion are blocked.
 - The `checks` status check must pass, administrators included (since 2026-12-16). Only GitHub Actions can
   report it. A branch does not have to be up to date with `main` first.
-- The `uat-tested` status must be green, administrators included (to be set by the owner right after spec 002's
-  first pull request is merged). The `uat-required` workflow sets it on every
-  pull request, and the `server` workflow after a pass on uat (`docs/runbook.md`, `uat-test`).
+- The `uat-tested` status must be green, administrators included (since 2026-12-16). The
+  `uat-required` workflow sets it after `checks` starts on a pull request, and the `server` workflow after a pass on uat (`docs/runbook.md`, `uat-test`).
 
 ## Actions and security
 

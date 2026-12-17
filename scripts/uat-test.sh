@@ -31,6 +31,12 @@ if ! python3 scripts/run_report.py "$work/second.log"; then
   exit 1
 fi
 
+step "Reboot, then every check"
+scripts/run-playbook.sh uat playbooks/server.yml --extra-vars reboot=true
+
+step "Containers and the firewall"
+scripts/run-playbook.sh uat playbooks/uat-after.yml
+
 # A pass counts only on a new server, and only if it was tested together with everything on main.
 reason=""
 if [[ "$(cat "$work/state")" != new ]]; then

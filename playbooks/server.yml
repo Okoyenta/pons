@@ -25,6 +25,44 @@
   gather_facts: true
   become: true
   tasks:
+    - name: Logins, updates, logs, time and swap
+      ansible.builtin.import_role:
+        name: base
+
+    # Before anything that listens.
+    - name: Firewall
+      ansible.builtin.import_role:
+        name: firewall
+
+    - name: Make those changes take effect
+      ansible.builtin.meta: flush_handlers
+
+    - name: Prove that they let us in
+      ansible.builtin.import_tasks: tasks/new-login.yml
+
+    - name: Container runtime
+      ansible.builtin.import_role:
+        name: docker
+
+    - name: Web proxy
+      ansible.builtin.import_role:
+        name: caddy
+      when: web_proxy
+
+    # It logs in again by itself.
+    - name: Tunnel software
+      ansible.builtin.import_role:
+        name: cloudflared_upgrade
+
+    - name: Make every other change take effect
+      ansible.builtin.meta: flush_handlers
+
+    - name: Reboot
+      ansible.builtin.reboot:
+        reboot_timeout: 300
+        msg: pons reboots this server, asked for in this run
+      when: reboot | default(false) | bool
+
     - name: Check the server
       ansible.builtin.import_tasks: tasks/server-checks.yml
       tags: checks

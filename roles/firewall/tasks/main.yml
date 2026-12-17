@@ -1,0 +1,85 @@
+- name: Install the firewall tool
+  ansible.builtin.apt:
+    name: nftables
+    lock_timeout: 900
+
+- name: Make the folder for the rules
+  ansible.builtin.file:
+    path: /etc/pons
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the rules
+  ansible.builtin.template:
+    src: firewall.nft.j2
+    dest: /etc/pons/firewall.nft
+    owner: root
+    group: root
+    mode: "0644"
+    # Tested in the kernel, not loaded. A file with a mistake never reaches the server.
+    validate: /usr/sbin/nft --check --file %s
+  register: firewall_rules
+
+# No stop action: Ubuntu's own nftables service deletes every table when it stops, Docker's and Oracle's included.
+- name: Write the service that loads them
+  ansible.builtin.copy:
+    content: |
+      # Written by pons.
+      [Unit]
+      Description=Host firewall (pons)
+      DefaultDependencies=no
+      Wants=network-pre.target
+      Before=network-pre.target shutdown.target
+      Conflicts=shutdown.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft --file /etc/pons/firewall.nft
+      ExecReload=/usr/sbin/nft --file /etc/pons/firewall.nft
+
+      [Install]
+      WantedBy=sysinit.target
+    dest: /etc/systemd/system/pons-firewall.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: firewall_service
+
+- name: Load the rules now and at every boot
+  ansible.builtin.systemd_service:
+    name: pons-firewall
+    daemon_reload: true
+    enabled: true
+    state: "{{ 'reloaded' if firewall_rules is changed else 'started' }}"
+  when: not (ansible_check_mode and firewall_service is changed)
+
+# The image's own rules, now that ours are in force. Only incoming and forwarding: its outgoing InstanceServices
+# rules keep ordinary users away from the server's disk.
+- name: Remove the image's incoming and forwarding rules from its boot file
+  ansible.builtin.lineinfile:
+    path: /etc/iptables/rules.v4
+    regexp: ^-A (INPUT|FORWARD)\s
+    state: absent
+
+- name: See which of them are loaded
+  ansible.builtin.command:
+    cmd: iptables --list-rules
+  register: firewall_image_rules
+  changed_when: false
+  check_mode: false
+
+- name: Remove the loaded incoming rules
+  ansible.builtin.command:
+    cmd: iptables --flush INPUT
+  when: firewall_image_rules.stdout is search('(?m)^-A INPUT ')
+  changed_when: true
+
+# One rule, not the whole chain: Docker keeps its own rules there.
+- name: Remove the loaded forwarding rule
+  ansible.builtin.command:
+    cmd: iptables --delete FORWARD --jump REJECT --reject-with icmp-host-prohibited
+  when: firewall_image_rules.stdout is search('(?m)^-A FORWARD -j REJECT --reject-with icmp-host-prohibited$')
+  changed_when: true

@@ -1,0 +1,115 @@
+# Last step of a uat test: what containers may and may not do (spec 002, SC-009, FR-022, FR-033). Every refusal has a
+# control that must work, so that a broken test never looks like a refusal.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Test containers and the firewall
+  hosts: all
+  gather_facts: true
+  any_errors_fatal: true
+  become: true
+  vars:
+    test_image: docker.io/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+    address: "{{ ansible_facts.default_ipv4.address }}"
+    identity: http://169.254.169.254/opc/v2/instance/
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that: target == 'uat'
+        fail_msg: "target: {{ target }} is not allowed. This playbook is for uat only"
+        quiet: true
+
+    - name: Test
+      block:
+        - name: Make a network like those Compose makes
+          ansible.builtin.command:
+            cmd: docker network create pons-test
+          changed_when: true
+
+        - name: Start a container that publishes a port without an address, on each kind of network
+          ansible.builtin.command:
+            cmd: >-
+              docker run --detach --name pons-test-{{ item.network }} --network {{ item.network }}
+              --publish {{ item.port }}:80 {{ test_image }} httpd -f -p 80
+          changed_when: true
+          loop: &published
+            - { network: bridge, port: 18080 }
+            - { network: pons-test, port: 18081 }
+
+        - name: "Control: the port answers on the server itself"
+          ansible.builtin.uri:
+            url: http://127.0.0.1:{{ item.port }}/
+            # The container has no page to show. Any answer will do.
+            status_code: 404
+          register: test_local
+          until: test_local.status == 404
+          retries: 5
+          delay: 2
+          loop: *published
+
+        - name: The port does not answer on the server's network address
+          ansible.builtin.uri:
+            url: http://{{ address }}:{{ item.port }}/
+            timeout: 5
+          register: test_remote
+          # No answer of any kind.
+          failed_when: test_remote.status != -1
+          loop: *published
+
+        - name: "Control: the server itself can use its cloud identity"
+          ansible.builtin.uri:
+            url: "{{ identity }}"
+            headers:
+              Authorization: Bearer Oracle
+            timeout: 10
+          no_log: true
+
+        - name: "Control: containers can look names up and reach the internet"
+          ansible.builtin.command:
+            cmd: docker exec pons-test-{{ item.network }} wget -q -T 15 -O /dev/null http://example.com/
+          changed_when: false
+          loop: *published
+
+        - name: Containers cannot use the server's cloud identity
+          ansible.builtin.command:
+            cmd: >-
+              docker exec pons-test-{{ item.network }} wget -q -T 5 -O /dev/null
+              --header "Authorization: Bearer Oracle" {{ identity }}
+          register: test_identity
+          changed_when: false
+          failed_when: test_identity.rc == 0 or 'timed out' not in test_identity.stderr
+          loop: *published
+
+        - name: Listen on the server's network address
+          ansible.builtin.command:
+            cmd: >-
+              systemd-run --collect --unit=pons-test --property=DynamicUser=yes --working-directory=/
+              python3 -m http.server --bind {{ address }} 18082
+          changed_when: true
+
+        - name: "Control: the server reaches that port"
+          ansible.builtin.uri:
+            url: http://{{ address }}:18082/
+            timeout: 5
+          register: test_listener
+          until: test_listener.status == 200
+          retries: 5
+          delay: 2
+
+        - name: The firewall drops what it does not know, here from a container
+          ansible.builtin.command:
+            cmd: docker exec pons-test-bridge wget -q -T 5 -O /dev/null http://{{ address }}:18082/
+          register: test_dropped
+          changed_when: false
+          failed_when: test_dropped.rc == 0 or 'timed out' not in test_dropped.stderr
+      always:
+        - name: Clean up
+          ansible.builtin.command:
+            cmd: "{{ item }}"
+          loop:
+            - systemctl stop pons-test
+            - docker rm --force pons-test-bridge pons-test-pons-test
+            - docker network rm pons-test
+            - docker image rm {{ test_image }}
+          changed_when: true
+          failed_when: false

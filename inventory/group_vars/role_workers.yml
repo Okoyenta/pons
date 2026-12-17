@@ -1,0 +1,3 @@
+# UTC. See role_app.yml.
+reboot_time: "04:30"
+web_proxy: false

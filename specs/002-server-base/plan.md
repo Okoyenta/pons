@@ -16,7 +16,7 @@ an issue when the servers and the repository differ.
 
 **Language/Version**: Ansible (ansible-core 2.22.1) on Python 3.13; Python and Bash for scripts
 
-**Primary Dependencies**: on the servers: nftables, unattended-upgrades and chrony from Ubuntu 24.04; Docker
+**Primary Dependencies**: on the servers: nftables, unattended-upgrades and systemd-timesyncd from Ubuntu 24.04; Docker
 29.10.2, containerd 2.4.3 and Compose 5.8.1; Caddy 2.11.9; cloudflared 2026.12.0. No new Ansible collection
 
 **Storage**: none. 2 GB of swap and up to 500 MB of logs per server

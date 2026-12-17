@@ -1,0 +1,27 @@
+- name: Make the folder for the log settings
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Limit the system's log
+  ansible.builtin.copy:
+    content: |
+      # Written by pons.
+      [Journal]
+      Storage=persistent
+      SystemMaxUse={{ base_journal_limit }}
+    dest: /etc/systemd/journald.conf.d/pons.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the journal
+
+# It keeps a second copy of every line in /var/log, with no limit on its size.
+- name: Remove the second copy of the logs
+  ansible.builtin.apt:
+    name: rsyslog
+    state: absent
+    lock_timeout: 900

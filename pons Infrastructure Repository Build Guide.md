@@ -350,11 +350,11 @@ Alerts go by email at first. The OCI alarms (server down, CPU, memory) and Cloud
 
 `server.yml` runs these roles:
 
-- **base:** users, SSH (key only, no root, no passwords), unattended security upgrades with a reboot window, journald limits, time sync, a 2 GB swap file.
-- **docker:** Docker Engine and the Compose plugin from Docker's arm64 apt repository; log rotation; the registry login.
-- **caddy:** on `app`, bound to `127.0.0.1:80`.
-- **firewall:** nftables. Allow loopback, established connections and VCN traffic on the ports in use; drop everything else. SSH arrives from `cloudflared` on localhost, so it can never be locked out from the outside.
-- **cloudflared_upgrade:** package upgrades only.
+- **base:** the list of login keys, SSH (key only, no root, no passwords), unattended security upgrades with a reboot window (04:00 UTC on `app`, 04:30 on `workers`), journald limits, time sync, a 2 GB swap file.
+- **docker:** Docker Engine and the Compose plugin from Docker's arm64 apt repository, exact versions; log rotation; ports without an address published on `127.0.0.1` only. The registry login comes with brief 7.
+- **caddy:** on `app`, bound to `127.0.0.1:80`, from Caddy's own apt repository. It runs on the server, not in a container, so that it joins neither staging's nor prod's network.
+- **firewall:** nftables, in a table of its own. Incoming: allow loopback, established connections, Oracle's link-local services and SSH from the VCN (terra's bastion); drop everything else. Containers: no connections from other machines unless a rule allows the port, and no access to the server's cloud identity, which could read the tunnel token.
+- **cloudflared_upgrade:** package upgrades only, from the GitHub release with its SHA-256, because Cloudflare's apt repository keeps only the newest version. Never a downgrade.
 
 A server-level change can lock everyone out, so it is tested first:
 
@@ -364,16 +364,17 @@ A server-level change can lock everyone out, so it is tested first:
 4. Destroy uat (or let terra's reaper do it after 3 hours). Link both runs in the PR.
 5. Merge, then run `server.yml` for prod: `app` first, then `workers`.
 
-`checks.yml` marks a PR that touches `roles/{base,docker,caddy,firewall,cloudflared_upgrade}`, `playbooks/server.yml` or `environments/shared/versions.yml` red until a uat run from that commit has passed, mirroring terra's `uat-required`.
+`main` requires the status `uat-tested`. `uat-required.yml` turns it red on a PR that touches a path in `scripts/server-level-paths.txt`, until `server.yml` has passed on a new uat from that commit. Brief 6 decides about `environments/shared/versions.yml`.
 
 ## CI/CD
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `checks.yml` | Every PR and push | `yamllint`, `ansible-lint`, syntax check of every playbook, `versions.yml` schema check (digest present; prod digests seen in staging), SOPS files encrypted, the uat-required check |
+| `checks.yml` | Every PR and push | `yamllint`, `ansible-lint`, syntax check of every playbook, `versions.yml` schema check (digest present; prod digests seen in staging), SOPS files encrypted |
+| `uat-required.yml` | Every PR | Sets `uat-tested`: red while a server-level change has not passed on uat |
 | GitHub auto-merge | A PR from fabrica's release bot | Merges once `checks` passes, only if the PR changes nothing but `environments/staging/versions.yml` |
 | `deploy.yml` | Push to `main` touching `environments/staging/**` (staging); manual from `main` (prod, shared) | Runs the deploy for that environment in GitHub environment `staging`, `prod` or `shared`. For prod and shared, the run waits for the owner's approval in GitHub |
-| `server.yml` | Manual; target `uat` (any branch) or `prod` (`main` only) | Server-level playbook |
+| `server.yml` | Manual; target `uat` (any branch) or `prod` (`main` only) | Server-level playbook. For prod it shows a preview first and then waits for the owner's approval |
 | `databases.yml`, `monitoring.yml`, `backups.yml` | Manual, and after a change to their roles | Idempotent; safe to re-run |
 | `dev.yml` | Manual | Runs the `dev` role. dev must be running (terra's `dev` workflow) |
 | `restore-drill.yml` | Monthly | In GitHub environment `prod`: restores last night's prod dumps into scratch databases on the prod side, checks the row counts, then drops them |

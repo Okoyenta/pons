@@ -1,0 +1,34 @@
+# The package does not restart the service. Asking the running program, not this run's memory, also finishes the
+# work of an earlier run that stopped in between.
+- name: See whether the running program's file was replaced
+  ansible.builtin.shell:
+    cmd: readlink /proc/$(systemctl show --property MainPID --value cloudflared)/exe
+  register: cloudflared_upgrade_running
+  changed_when: false
+  check_mode: false
+
+- name: Restart the tunnel
+  when: "'(deleted)' in cloudflared_upgrade_running.stdout"
+  block:
+    # This run's own connection goes through the tunnel. systemd does the restart a few seconds later, so it
+    # happens whatever becomes of the connection.
+    - name: Ask systemd to restart it shortly
+      ansible.builtin.command:
+        cmd: systemd-run --collect --on-active=5 systemctl restart cloudflared
+      changed_when: true
+
+    - name: Give it time to stop and reconnect
+      ansible.builtin.pause:
+        seconds: 20
+      when: not ansible_check_mode
+
+    - name: Log in through the new tunnel
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/tasks/new-login.yml"
+
+    - name: Check that the new version runs
+      ansible.builtin.shell:
+        cmd: readlink /proc/$(systemctl show --property MainPID --value cloudflared)/exe
+      register: cloudflared_upgrade_now
+      changed_when: false
+      failed_when: cloudflared_upgrade_now.stdout != '/usr/bin/cloudflared'
+      when: not ansible_check_mode

@@ -1,0 +1,34 @@
+- name: Use UTC
+  ansible.builtin.file:
+    src: /usr/share/zoneinfo/Etc/UTC
+    dest: /etc/localtime
+    state: link
+    owner: root
+    group: root
+
+- name: Make the folder for the time settings
+  ansible.builtin.file:
+    path: /etc/systemd/timesyncd.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The image's own time service, with Oracle's clock, which needs no internet.
+- name: Take the time from Oracle
+  ansible.builtin.copy:
+    content: |
+      # Written by pons.
+      [Time]
+      NTP=169.254.169.254
+    dest: /etc/systemd/timesyncd.conf.d/pons.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the time service
+
+- name: Keep the clock synchronised
+  ansible.builtin.systemd_service:
+    name: systemd-timesyncd
+    enabled: true
+    state: started

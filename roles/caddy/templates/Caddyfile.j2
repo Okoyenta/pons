@@ -1,0 +1,19 @@
+# Written by pons. Only the tunnel reaches this: every site listens on the server itself.
+{
+	# Cloudflare ends TLS.
+	auto_https off
+}
+
+{% for name in caddy_holding_names %}
+http://{{ name }}{{ ' {' if loop.last else ',' }}
+{% endfor %}
+	bind 127.0.0.1
+	root * /srv/holding
+	file_server
+}
+
+# Any other name that reaches this server has no service here yet.
+http:// {
+	bind 127.0.0.1
+	respond 404
+}

@@ -1,0 +1,2 @@
+base_swap_mb: 2048
+base_journal_limit: 500M

@@ -267,8 +267,13 @@ Complexity Tracking section.
 
 ### Active Exceptions
 
-None. The three earlier ones ended on 2026-12-16. Two ended when the repository became public: the owner is
+- **Principle IX, for what spec 002 installs** (since 2026-12-16): Docker, Caddy, the host firewall and the base of
+  `app` and `workers` run without metrics, logs in Loki or alert rules. Reason: monitoring runs on these servers, so
+  they have to exist first. Until then terra's alarms cover a server or tunnel that is down. **Ends** when brief 3
+  adds their metrics, logs and alerts.
+
+The three earlier ones ended on 2026-12-16. Two ended when the repository became public: the owner is
 the required reviewer on `prod` and `shared`, and `main` is protected. The third ended when `checks` became a
 required status check on `main` (`docs/github-settings.md`).
 
-**Version**: 1.1.3 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-16
+**Version**: 1.1.4 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-16

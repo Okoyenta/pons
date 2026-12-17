@@ -55,14 +55,14 @@ description: "Tasks for Server Base"
 ### Implementation for User Story 1
 
 - [x] T009 [US1] Create `scripts/server-level-paths.txt` with the prefixes in data-model.md "Server-level paths", and `scripts/server_level.py`, which reads changed file names and prints those that match
-- [x] T010 [US1] Write `.github/workflows/uat-required.yml` per research.md R2 and the transitions in data-model.md "Test status": `pull_request_target`, only `main`'s code checked out, changed files read from GitHub with every page and both names of a renamed file, token limited to statuses, contents and pull requests (read). An existing "passed on uat" on the same commit is kept
+- [x] T010 [US1] Write `.github/workflows/uat-required.yml` per research.md R2 and the transitions in data-model.md "Test status": `workflow_run` after `checks` (first `pull_request_target`, which GitHub blocks), only `main`'s code checked out, changed files read from GitHub with every page and both names of a renamed file, token limited to statuses, contents and pull requests (read). An existing "passed on uat" on the same commit is kept
 - [x] T011 [US1] Write `playbooks/uat-before.yml`: refuse any target but `uat`, and report whether the server is new, meaning `/etc/ssh/sshd_config.d/00-pons.conf` is absent
 - [x] T012 [US1] Write `.github/workflows/server.yml` per contracts/commands.md "Workflows": `test` in `uat` (new server or not, `main`'s server-level changes contained or not, preview, set up, second run through `scripts/run_report.py`), `record` without credentials setting `uat-tested`; `preview` in `staging` writing to the summary, then `apply` in `prod` with the `reboot` input. 60-minute limit for `test`
 - [x] T013 [US1] Check that `tests/test_workflow_queues.py` covers every job of `.github/workflows/server.yml`, and add a test there that no job holds both a server credential and the right to write to GitHub
 - [x] T014 [P] [US1] Add `uat-test` to `docs/runbook.md` (how to run it, why a pass may not count), and `uat-tested` to `docs/github-settings.md`
-- [ ] T015 [US1] (owner) Run `scripts/checks.sh`, then open PR 1 "Require a uat run for server-level changes (no server change)" with the files of T001 to T014 and `specs/002-server-base/`; the owner approves the merge
-- [ ] T016 [US1] (owner) Make `uat-tested` required on `main`, administrators included; read the setting back and record V5 in `specs/002-server-base/research.md`
-- [ ] T017 [US1] Run `connect` for `staging` (proof 1). Record V1 to V4 in `specs/002-server-base/research.md`. If V1 or V2 differs from R4 or R7, correct those before Phase 4; stop and ask if it changes a requirement
+- [x] T015 [US1] (owner) Run `scripts/checks.sh`, then open PR 1 "Require a uat run for server-level changes (no server change)" with the files of T001 to T014 and `specs/002-server-base/`; the owner approves the merge
+- [x] T016 [US1] (owner) Make `uat-tested` required on `main`, administrators included; read the setting back and record V5 in `specs/002-server-base/research.md`
+- [x] T017 [US1] Run `connect` for `staging` (proof 1). Record V1 to V4 in `specs/002-server-base/research.md`. If V1 or V2 differs from R4 or R7, correct those before Phase 4; stop and ask if it changes a requirement
 - [ ] T018 [US1] (owner) Run `server.yml` for `prod` with nothing in it (proof 2), approved by the owner; record in `docs/proofs/0002-server-base.md` that the preview came before the approval
 
 **Checkpoint**: PR 1 is live. Nothing at server level can be merged untested. Phases 4 to 6 are one pull request, PR 2
@@ -75,15 +75,15 @@ description: "Tasks for Server Base"
 
 **Independent Test**: two runs on a new uat server, the second with 0 changes, and every setting matches the repository
 
-- [ ] T019 [US2] Create `inventory/group_vars/role_app.yml`, `role_workers.yml` and `role_uat.yml` with data-model.md `Server settings.Reboot time, UTC` and data-model.md `Server settings.Web proxy on this server`, and add a test of the reboot time rule in `tests/test_server_settings.py`
-- [ ] T020 [P] [US2] Write `roles/base/tasks/updates.yml` and its settings file: daily security updates, reboot in the server's window, only Ubuntu's own sources (research.md R6)
-- [ ] T021 [P] [US2] Write `roles/base/tasks/logs.yml`: journal limit and removal of `rsyslog` (research.md R7), with data-model.md `Server settings.Swap, log limits` in `roles/base/defaults/main.yml`
-- [ ] T022 [P] [US2] Write `roles/base/tasks/time.yml`: UTC and the time service, as settled by V2
-- [ ] T023 [P] [US2] Write `roles/base/tasks/swap.yml`, using data-model.md `Server settings.Swap, log limits`, still there after a reboot
-- [ ] T024 [US2] Write `roles/base/tasks/main.yml` (logins first, then T020 to T023; switch off services that V2 found listening) and `roles/base/README.md`. Package steps wait for the package lock
-- [ ] T025 [P] [US2] Write `roles/docker/` with its README (research.md R8): Docker's signing key kept in `roles/docker/files/`, settings before the package, versions per data-model.md `Server settings.Software versions`, ports local by default, container log limits
-- [ ] T026 [US2] Add the roles to `playbooks/server.yml` in the order of plan.md "Order within a server", and the reboot when `reboot=true`, with 5 minutes to come back
-- [ ] T027 [US2] Extend `playbooks/tasks/server-checks.yml` with the rest of FR-025 and the settings of FR-014 to FR-018: container runtime answering, nothing listening beyond the server except SSH (and what V4 allows), update sources, reboot time, swap, clock. Use the `check:` message
+- [x] T019 [US2] Create `inventory/group_vars/role_app.yml`, `role_workers.yml` and `role_uat.yml` with data-model.md `Server settings.Reboot time, UTC` and data-model.md `Server settings.Web proxy on this server`, and add a test of the reboot time rule in `tests/test_server_settings.py`
+- [x] T020 [P] [US2] Write `roles/base/tasks/updates.yml` and its settings file: daily security updates, reboot in the server's window, only Ubuntu's own sources (research.md R6)
+- [x] T021 [P] [US2] Write `roles/base/tasks/logs.yml`: journal limit and removal of `rsyslog` (research.md R7), with data-model.md `Server settings.Swap, log limits` in `roles/base/defaults/main.yml`
+- [x] T022 [P] [US2] Write `roles/base/tasks/time.yml`: UTC and the time service, as settled by V2
+- [x] T023 [P] [US2] Write `roles/base/tasks/swap.yml`, using data-model.md `Server settings.Swap, log limits`, still there after a reboot
+- [x] T024 [US2] Write `roles/base/tasks/main.yml` (logins first, then T020 to T023; switch off services that V2 found listening) and `roles/base/README.md`. Package steps wait for the package lock
+- [x] T025 [P] [US2] Write `roles/docker/` with its README (research.md R8): Docker's signing key kept in `roles/docker/files/`, settings before the package, versions per data-model.md `Server settings.Software versions`, ports local by default, container log limits
+- [x] T026 [US2] Add the roles to `playbooks/server.yml` in the order of plan.md "Order within a server", and the reboot when `reboot=true`, with 5 minutes to come back
+- [x] T027 [US2] Extend `playbooks/tasks/server-checks.yml` with the rest of FR-025 and the settings of FR-014 to FR-018: container runtime answering, nothing listening beyond the server except SSH (and what V4 allows), update sources, reboot time, swap, clock. Use the `check:` message
 
 **Checkpoint**: `base` (without logins) and `docker` are written
 
@@ -97,19 +97,19 @@ description: "Tasks for Server Base"
 
 ### Tests for User Story 3
 
-- [ ] T028 [P] [US3] Write `tests/test_firewall_rules.py` on the rendered file: it fails without the loopback rule, the port 22 rule for the private network, Oracle's `169.254.0.0/16` or DHCP; nothing in it flushes other tables; containers cannot reach `169.254.0.0/16` except name lookups
-- [ ] T029 [P] [US3] Extend `tests/test_server_settings.py`: each key list has `owner` and its own CI key, and neither list holds the other set's CI key, per data-model.md `Server settings.Login keys`
+- [x] T028 [P] [US3] Write `tests/test_firewall_rules.py` on the rendered file: it fails without the loopback rule, the port 22 rule for the private network, Oracle's `169.254.0.0/16` or DHCP; nothing in it flushes other tables; containers cannot reach `169.254.0.0/16` except name lookups
+- [x] T029 [P] [US3] Extend `tests/test_server_settings.py`: each key list has `owner` and its own CI key, and neither list holds the other set's CI key, per data-model.md `Server settings.Login keys`
 
 ### Implementation for User Story 3
 
-- [ ] T030 [US3] Create `inventory/group_vars/env_prod.yml` and `env_uat.yml` with data-model.md `Server settings.Login keys` from terra's `stacks/prod/keys/` and `stacks/uat/keys/`, and data-model.md `Server settings.Private network range`
-- [ ] T031 [US3] Write `roles/base/tasks/logins.yml` (research.md R5): stop with the `keys:` message if the owner's key or the key this run uses is missing, then the SSH settings, tested before they load, the whole key list for `ubuntu`, and no key for root
-- [ ] T032 [US3] Write `roles/firewall/` with its README (research.md R4): the rules, the `pons-firewall` service without a stop action, a test of the file before loading, then removal of the image's incoming and forwarding rules only, keeping `InstanceServices`
-- [ ] T033 [US3] Write `roles/cloudflared_upgrade/` with its README (research.md R10): versions and fingerprints per data-model.md `Server settings.Software versions`, install only if older, restart that outlives the connection, new login, running version checked, service file and `/etc/cloudflared` compared before and after without reading the token
-- [ ] T034 [US3] Add a new login right after the firewall role and after the tunnel upgrade in `playbooks/server.yml`, and to `playbooks/tasks/server-checks.yml`: firewall in force, effective SSH settings, a real password login and a real root login both refused
-- [ ] T035 [US3] Add the upgrade rehearsal (previous version first) to `playbooks/uat-before.yml`
-- [ ] T036 [US3] Write `playbooks/uat-after.yml`, step 7 of contracts/commands.md "What the uat test does", with a small arm64 test container pinned by digest and removed afterwards. Each refusal has a control that works, so a broken test does not count as a refusal
-- [ ] T037 [US3] Add the rehearsal, the reboot and `uat-after.yml` to the `test` job in `.github/workflows/server.yml`
+- [x] T030 [US3] Create `inventory/group_vars/env_prod.yml` and `env_uat.yml` with data-model.md `Server settings.Login keys` from terra's `stacks/prod/keys/` and `stacks/uat/keys/`, and data-model.md `Server settings.Private network range`
+- [x] T031 [US3] Write `roles/base/tasks/logins.yml` (research.md R5): stop with the `keys:` message if the owner's key or the key this run uses is missing, then the SSH settings, tested before they load, the whole key list for `ubuntu`, and no key for root
+- [x] T032 [US3] Write `roles/firewall/` with its README (research.md R4): the rules, the `pons-firewall` service without a stop action, a test of the file before loading, then removal of the image's incoming and forwarding rules only, keeping `InstanceServices`
+- [x] T033 [US3] Write `roles/cloudflared_upgrade/` with its README (research.md R10): versions and fingerprints per data-model.md `Server settings.Software versions`, install only if older, restart that outlives the connection, new login, running version checked, service file and `/etc/cloudflared` compared before and after without reading the token
+- [x] T034 [US3] Add a new login right after the firewall role and after the tunnel upgrade in `playbooks/server.yml`, and to `playbooks/tasks/server-checks.yml`: firewall in force, effective SSH settings, a real password login and a real root login both refused
+- [x] T035 [US3] Add the upgrade rehearsal (previous version first) to `playbooks/uat-before.yml`
+- [x] T036 [US3] Write `playbooks/uat-after.yml`, step 7 of contracts/commands.md "What the uat test does", with a small arm64 test container pinned by digest and removed afterwards. Each refusal has a control that works, so a broken test does not count as a refusal
+- [x] T037 [US3] Add the rehearsal, the reboot and `uat-after.yml` to the `test` job in `.github/workflows/server.yml`
 
 **Checkpoint**: all five roles but `caddy` are written
 
@@ -121,8 +121,8 @@ description: "Tasks for Server Base"
 
 **Independent Test**: both names answer 200 from outside, `auth` answers 404, and the server's network address does not answer
 
-- [ ] T038 [US4] Write `roles/caddy/` with its README (research.md R9): Caddy's signing key in `roles/caddy/files/`, configuration before the package, version per data-model.md `Server settings.Software versions`, the holding page without tracking, form or personal data
-- [ ] T039 [US4] Add `caddy` to `playbooks/server.yml` where data-model.md `Server settings.Web proxy on this server` says yes, and to `playbooks/tasks/server-checks.yml`: both names 200, another name 404, no answer on the server's network address
+- [x] T038 [US4] Write `roles/caddy/` with its README (research.md R9): Caddy's signing key in `roles/caddy/files/`, configuration before the package, version per data-model.md `Server settings.Software versions`, the holding page without tracking, form or personal data
+- [x] T039 [US4] Add `caddy` to `playbooks/server.yml` where data-model.md `Server settings.Web proxy on this server` says yes, and to `playbooks/tasks/server-checks.yml`: both names 200, another name 404, no answer on the server's network address
 
 **Checkpoint**: everything in PR 2 is written
 
@@ -132,9 +132,9 @@ description: "Tasks for Server Base"
 
 **Purpose**: uat first, then production, one server at a time
 
-- [ ] T040 [P] Add to `docs/runbook.md`: unreachable after a change, failed update or reboot, site not answering, upgrading the tunnel software. Rewrite `login-key-replace` to use the key list, and name the matching runbook entry in every failure message
-- [ ] T041 [P] Record the monitoring exception in `.specify/memory/constitution.md` as version 1.1.4, ending with brief 3 (FR-031)
-- [ ] T042 [P] Correct `pons Infrastructure Repository Build Guide.md` where plan.md "Structure Decision" says it differs
+- [x] T040 [P] Add to `docs/runbook.md`: unreachable after a change, failed update or reboot, site not answering, upgrading the tunnel software. Rewrite `login-key-replace` to use the key list, and name the matching runbook entry in every failure message
+- [x] T041 [P] Record the monitoring exception in `.specify/memory/constitution.md` as version 1.1.4, ending with brief 3 (FR-031)
+- [x] T042 [P] Correct `pons Infrastructure Repository Build Guide.md` where plan.md "Structure Decision" says it differs
 - [ ] T043 [US1] (owner) Run `scripts/checks.sh` and open PR 2 "Set up app and workers: logins, firewall, updates, Docker, holding page"; record the refused merge (proof 3)
 - [ ] T044 [US3] (owner) The owner creates uat from a terra branch with their address in the bastion list; run `server.yml` for `uat` and fix what it finds (proof 4); the owner logs in through the bastion (proof 6); uat and the terra branch are removed. Record in `docs/proofs/0002-server-base.md`
 - [ ] T045 [US1] (owner) After the last commit, record that the gate is red again, run the full test on a new uat and record the pass (proof 5); the owner destroys uat and approves the merge

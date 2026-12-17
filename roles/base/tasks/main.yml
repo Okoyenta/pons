@@ -1,0 +1,17 @@
+- name: Logins
+  ansible.builtin.import_tasks: logins.yml
+
+- name: Security updates
+  ansible.builtin.import_tasks: updates.yml
+
+- name: Logs
+  ansible.builtin.import_tasks: logs.yml
+
+- name: Time
+  ansible.builtin.import_tasks: time.yml
+
+- name: Swap
+  ansible.builtin.import_tasks: swap.yml
+
+- name: Services we do not use
+  ansible.builtin.import_tasks: services.yml
