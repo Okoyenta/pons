@@ -135,9 +135,9 @@ description: "Tasks for Server Base"
 - [x] T040 [P] Add to `docs/runbook.md`: unreachable after a change, failed update or reboot, site not answering, upgrading the tunnel software. Rewrite `login-key-replace` to use the key list, and name the matching runbook entry in every failure message
 - [x] T041 [P] Record the monitoring exception in `.specify/memory/constitution.md` as version 1.1.4, ending with brief 3 (FR-031)
 - [x] T042 [P] Correct `pons Infrastructure Repository Build Guide.md` where plan.md "Structure Decision" says it differs
-- [ ] T043 [US1] (owner) Run `scripts/checks.sh` and open PR 2 "Set up app and workers: logins, firewall, updates, Docker, holding page"; record the refused merge (proof 3)
-- [ ] T044 [US3] (owner) The owner creates uat from a terra branch with their address in the bastion list; run `server.yml` for `uat` and fix what it finds (proof 4); the owner logs in through the bastion (proof 6); uat and the terra branch are removed. Record in `docs/proofs/0002-server-base.md`
-- [ ] T045 [US1] (owner) After the last commit, record that the gate is red again, run the full test on a new uat and record the pass (proof 5); the owner destroys uat and approves the merge
+- [x] T043 [US1] (owner) Run `scripts/checks.sh` and open PR 2 "Set up app and workers: logins, firewall, updates, Docker, holding page"; record the refused merge (proof 3)
+- [x] T044 [US3] (owner) The owner creates uat from a terra branch with their address in the bastion list; run `server.yml` for `uat` and fix what it finds (proof 4); the owner logs in through the bastion (proof 6); uat and the terra branch are removed. Record in `docs/proofs/0002-server-base.md`
+- [x] T045 [US1] (owner) After the last commit, record that the gate is red again, run the full test on a new uat and record the pass (proof 5); the owner destroys uat and approves the merge
 - [ ] T046 [US2] (owner) Run `server.yml` for `prod` with `reboot` from `main`, approved by the owner after reading the preview (proof 7); record both servers in `docs/proofs/0002-server-base.md`
 - [ ] T047 [US4] Try both site names ten times each and `auth` once from outside (proof 8)
 - [ ] T048 [US2] (owner) Run `server.yml` for `prod` again: 0 changes (proof 9)
