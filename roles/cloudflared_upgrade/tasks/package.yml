@@ -12,8 +12,12 @@
   ansible.builtin.apt:
     deb: /var/cache/apt/archives/cloudflared-{{ cloudflared_upgrade_to }}.deb
     allow_downgrade: "{{ cloudflared_upgrade_downgrade | default(false) }}"
-    lock_timeout: 900
   environment:
     # Otherwise Ubuntu may restart the tunnel in the middle of this step, which runs through it.
     NEEDRESTART_SUSPEND: "1"
+  # For a package file, `lock_timeout` does nothing: wait here while Ubuntu installs its own updates.
+  register: cloudflared_upgrade_package
+  until: cloudflared_upgrade_package is not failed or 'lock' not in cloudflared_upgrade_package.stderr | default('')
+  retries: 60
+  delay: 15
   when: not ansible_check_mode
