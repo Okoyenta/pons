@@ -223,3 +223,9 @@ Once T017 has settled the facts:
 4. **PR 3** and the closing proofs.
 
 Server changes happen only in T044 and T045 (uat) and T046 and T056 (production). T018 and T048 are production runs expected to change nothing. Each waits for the owner's approval for that run.
+
+## Phase 10: Convergence
+
+- [ ] T061 Prove the merge gate on its new trigger (`workflow_run` after `checks`): on PR 3, record that `uat-tested` turns red before the uat run, that GitHub refuses the merge, and that a new commit turns it red again; complete proof 3 in `docs/proofs/0002-server-base.md` per SC-001, FR-002 (partial)
+- [ ] T062 Ship the first-boot wait (`playbooks/uat-before.yml`) and the package-lock wait (`roles/cloudflared_upgrade/tasks/package.yml`) through PR 3 as server-level changes: retitle T054's pull request to say what changes on the servers, pass a new uat at its head commit, and after the merge run `server.yml` for `prod` (expected 0 changes) per FR-024, FR-003 (partial)
+- [ ] T063 (owner) In terra, apply the dev root for PR 106 (`dev-sl-bastion`, reviewed counts 0 to import, 1 to add, 1 to change, 0 to destroy) and record it in `docs/proofs/0002-server-base.md` per SC-006 (partial)
