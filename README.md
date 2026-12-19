@@ -41,11 +41,21 @@ One test file on its own: `python -m unittest tests/test_refusals.py`.
 
 ## Reaching the servers
 
-Two workflows, started by hand under Actions. Neither changes a server.
+Started by hand under Actions, and changing no server:
 
 - **`connect`** logs in to every server of a target and reports it. If it fails, the message names the step:
   see [the runbook](docs/runbook.md#connection-failed).
 - **`credentials-proof`** shows that each credential opens only what it should. Run it after replacing a key.
+
+Changing the servers:
+
+- **`server`** sets up `app` and `workers` from `playbooks/server.yml`. For `uat` it tests a branch on a
+  throwaway server: a pass is what `main` requires before a server-level change can merge (`uat-tested`). For
+  `prod` it shows a preview, waits for the owner's approval, then changes `app` and after it `workers`.
+  See [the runbook](docs/runbook.md#uat-test).
+
+Every day at 08:23 UTC, **`drift`** compares production with the repository and opens an issue labelled
+`drift` for the owner if they differ ([runbook](docs/runbook.md#servers-differ)).
 
 ## Versions
 

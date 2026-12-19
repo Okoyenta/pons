@@ -75,6 +75,25 @@ Security updates install between 06:00 and 07:00 UTC. A reboot they need comes a
 - **A run failed during the window**: run it again. It continues where it stopped.
 - **The check for swap or the window failed**: run `server` for `prod`, which puts the setting back.
 
+## servers-differ
+
+The daily `drift` run found that a production server differs from the repository, or could not finish the
+comparison. It opened an issue labelled `drift`, or commented on the one already open. It changed nothing.
+
+1. Open the run linked in the issue. Its summary lists each server and task, and the full preview below it.
+2. Find the cause:
+   - **A merged change still waiting for its production run.** The preview shows exactly that change. Start
+     `server` for `prod` as usual.
+   - **A change made by hand on a server.** Put it into a role by pull request, or let the next `server` run
+     for `prod` undo it. Never leave it.
+   - **"Could not finish".** Read the failed step: the `login:` and `check:` messages name their own runbook
+     entry. If GitHub cancelled the run, run `drift` again by hand.
+3. When a `drift` run by hand from `main` is clean, close the issue with a line on what it was.
+
+An installed Ubuntu security update is not a difference: packages without a set version are only checked as
+present. GitHub switches the schedule off after 60 days without a commit and says so by email. Run `drift` by
+hand once to switch it on again.
+
 ## site-not-answering
 
 `appliedintelligent.com` or `staging.appliedintelligent.com` does not show the holding page.

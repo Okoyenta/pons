@@ -154,14 +154,14 @@ description: "Tasks for Server Base"
 
 ### Tests for User Story 5
 
-- [ ] T049 [P] [US5] Write `tests/test_drift_report.py` with a stand-in for GitHub's command: no open issue creates one with label and assignee, an open one gets a comment, a failed or cancelled comparison is reported, and only server and task names appear
+- [x] T049 [P] [US5] Write `tests/test_drift_report.py` with a stand-in for GitHub's command: no open issue creates one with label and assignee, an open one gets a comment, a failed or cancelled comparison is reported, and only server and task names appear
 
 ### Implementation for User Story 5
 
-- [ ] T050 [US5] Write `scripts/drift_report.py` with the fields in data-model.md "Difference report"
-- [ ] T051 [US5] Write `.github/workflows/drift.yml` per research.md R11 and contracts/commands.md: `compare` in `staging`, always a preview, then `report` without server credentials, whenever the comparison did not end clean
-- [ ] T052 [P] [US5] Add `servers-differ` to `docs/runbook.md`: what to do, a merged change still waiting for its production run, and schedules that GitHub switches off after 60 quiet days
-- [ ] T053 [P] Update `README.md` and the "Current state", "Commands" and "Traps" sections of `CLAUDE.md` to the finished state
+- [x] T050 [US5] Write `scripts/drift_report.py` with the fields in data-model.md "Difference report"
+- [x] T051 [US5] Write `.github/workflows/drift.yml` per research.md R11 and contracts/commands.md: `compare` in `staging`, always a preview, then `report` without server credentials, whenever the comparison did not end clean
+- [x] T052 [P] [US5] Add `servers-differ` to `docs/runbook.md`: what to do, a merged change still waiting for its production run, and schedules that GitHub switches off after 60 quiet days
+- [x] T053 [P] Update `README.md` and the "Current state", "Commands" and "Traps" sections of `CLAUDE.md` to the finished state
 - [ ] T054 [US5] (owner) Run `scripts/checks.sh`, create the `drift` label, and open PR 3 "Report differences between the servers and the repository daily (no server change)"; the owner approves the merge
 - [ ] T055 [US5] Run `drift.yml` by hand from `main`: clean, no issue (proof 10)
 - [ ] T056 [US5] (owner) Proof 11: the owner makes the difference on `workers`, the next scheduled run reports it by email, a second run adds a comment, the owner undoes it. Record in `docs/proofs/0002-server-base.md`
