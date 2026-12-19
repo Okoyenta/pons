@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-Briefs 1 and 2 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
+Brief 1 is built, and brief 2 except its daily drift check. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
 key-only logins, the `pons-firewall` service, daily security updates with reboots at 04:00 and 04:30 UTC, Docker,
 and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). No application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
