@@ -14,6 +14,19 @@
         fail_msg: "target: {{ target }} is not allowed. This playbook is for uat only"
         quiet: true
 
+    # The tunnel software arrives during the first boot, a minute or two after terra is done.
+    - name: Wait until the server answers
+      ansible.builtin.wait_for_connection:
+        timeout: 600
+
+    - name: Wait until its first boot is finished
+      ansible.builtin.command:
+        cmd: cloud-init status --wait
+      register: uat_before_boot
+      changed_when: false
+      # 2: finished, with a warning.
+      failed_when: uat_before_boot.rc not in [0, 2]
+
     - name: Look for an earlier run
       ansible.builtin.stat:
         path: /etc/ssh/sshd_config.d/00-pons.conf

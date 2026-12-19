@@ -4,8 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**Nothing is installed on a server yet.** Brief 1 is built: the checks, the read-only connection test, the
-encryption keys and the credential proofs (`docs/proofs/0001-repository-and-access.md`). Other paths, playbooks and workflows named
+Briefs 1 and 2 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
+key-only logins, the `pons-firewall` service, daily security updates with reboots at 04:00 and 04:30 UTC, Docker,
+and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). `drift` compares them with the repository daily. No application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
@@ -78,6 +79,9 @@ credentials stay in the OCI Vault.
 - Health pages are `/health` with `"status":"ok"`, as terra's monitor expects. fabrica's guide still
   says `/healthz`.
 - uat has no registry login, so app deploys cannot be tested there.
+- `uat-required.yml` follows `checks` through `workflow_run`: GitHub blocks `pull_request_target` in public
+  repositories. A new uat needs a minute after terra is done; `playbooks/uat-before.yml` waits for it.
+- A key or setting added on a server by hand is removed by the next `server` run, and `drift` reports it first.
 
 ## Commands
 
@@ -86,6 +90,8 @@ credentials stay in the OCI Vault.
 - One test file: `python -m unittest tests/test_refusals.py`. Tests that need Ansible or Linux file modes skip
   themselves on Windows.
 - Connection test: the `connect` workflow, by hand, per target. Credential proofs: `credentials-proof`.
+- Server setup: the `server` workflow. `uat` from a branch (create uat with terra's `uat` workflow first),
+  `prod` from `main` with the owner's approval after the preview. Daily comparison: `drift`.
 
 Every playbook that reaches a server imports `playbooks/expected-servers.yml` first, and every workflow runs it
 through `scripts/run-playbook.sh` in the server's queue (`tests/test_workflow_queues.py` enforces the queue).

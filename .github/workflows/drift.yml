@@ -1,0 +1,83 @@
+# Compare the production servers with the repository every day, and report any difference to the owner as an
+# issue labelled `drift` (spec 002, FR-026 to FR-028). Changes nothing on the servers. Runbook: servers-differ.
+#
+# 08:23 UTC: after the backups (02:00), the reboot window (04:00, 04:30), MySQL's Sunday maintenance (05:00) and
+# Ubuntu's own updates (06:00 to 07:00). GitHub switches a schedule off after 60 days without a commit.
+name: drift
+
+on:
+  schedule:
+    - cron: "23 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # In `staging`, which holds production's credentials, needs no approval and accepts `main` only.
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      code: ${{ steps.compare.outputs.code }}
+      report: ${{ steps.compare.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Compare
+        id: compare
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        # The job itself succeeds; the code says what was found, and `report` decides.
+        run: |
+          code=0
+          REPORT_FILE="$RUNNER_TEMP/report.md" scripts/compare.sh staging || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "report<<END_OF_REPORT"
+            head -c 50000 "$RUNNER_TEMP/report.md" 2>/dev/null || true
+            echo
+            echo "END_OF_REPORT"
+          } >> "$GITHUB_OUTPUT"
+
+  # Apart from `compare`, so that no job holds both the servers' credentials and the right to write issues.
+  # It runs whatever became of `compare`: a comparison that failed or was cancelled is reported too.
+  report:
+    needs: compare
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open or update the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPARE_RESULT: ${{ needs.compare.result }}
+          COMPARE_CODE: ${{ needs.compare.outputs.code }}
+          REPORT: ${{ needs.compare.outputs.report }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+        run: python3 scripts/drift_report.py

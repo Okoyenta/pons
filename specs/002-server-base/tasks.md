@@ -63,7 +63,7 @@ description: "Tasks for Server Base"
 - [x] T015 [US1] (owner) Run `scripts/checks.sh`, then open PR 1 "Require a uat run for server-level changes (no server change)" with the files of T001 to T014 and `specs/002-server-base/`; the owner approves the merge
 - [x] T016 [US1] (owner) Make `uat-tested` required on `main`, administrators included; read the setting back and record V5 in `specs/002-server-base/research.md`
 - [x] T017 [US1] Run `connect` for `staging` (proof 1). Record V1 to V4 in `specs/002-server-base/research.md`. If V1 or V2 differs from R4 or R7, correct those before Phase 4; stop and ask if it changes a requirement
-- [ ] T018 [US1] (owner) Run `server.yml` for `prod` with nothing in it (proof 2), approved by the owner; record in `docs/proofs/0002-server-base.md` that the preview came before the approval
+- [x] T018 [US1] (owner) Run `server.yml` for `prod` with nothing in it (proof 2), approved by the owner; record in `docs/proofs/0002-server-base.md` that the preview came before the approval
 
 **Checkpoint**: PR 1 is live. Nothing at server level can be merged untested. Phases 4 to 6 are one pull request, PR 2
 
@@ -135,12 +135,12 @@ description: "Tasks for Server Base"
 - [x] T040 [P] Add to `docs/runbook.md`: unreachable after a change, failed update or reboot, site not answering, upgrading the tunnel software. Rewrite `login-key-replace` to use the key list, and name the matching runbook entry in every failure message
 - [x] T041 [P] Record the monitoring exception in `.specify/memory/constitution.md` as version 1.1.4, ending with brief 3 (FR-031)
 - [x] T042 [P] Correct `pons Infrastructure Repository Build Guide.md` where plan.md "Structure Decision" says it differs
-- [ ] T043 [US1] (owner) Run `scripts/checks.sh` and open PR 2 "Set up app and workers: logins, firewall, updates, Docker, holding page"; record the refused merge (proof 3)
-- [ ] T044 [US3] (owner) The owner creates uat from a terra branch with their address in the bastion list; run `server.yml` for `uat` and fix what it finds (proof 4); the owner logs in through the bastion (proof 6); uat and the terra branch are removed. Record in `docs/proofs/0002-server-base.md`
-- [ ] T045 [US1] (owner) After the last commit, record that the gate is red again, run the full test on a new uat and record the pass (proof 5); the owner destroys uat and approves the merge
-- [ ] T046 [US2] (owner) Run `server.yml` for `prod` with `reboot` from `main`, approved by the owner after reading the preview (proof 7); record both servers in `docs/proofs/0002-server-base.md`
-- [ ] T047 [US4] Try both site names ten times each and `auth` once from outside (proof 8)
-- [ ] T048 [US2] (owner) Run `server.yml` for `prod` again: 0 changes (proof 9)
+- [x] T043 [US1] (owner) Run `scripts/checks.sh` and open PR 2 "Set up app and workers: logins, firewall, updates, Docker, holding page"; record the refused merge (proof 3)
+- [x] T044 [US3] (owner) The owner creates uat from a terra branch with their address in the bastion list; run `server.yml` for `uat` and fix what it finds (proof 4); the owner logs in through the bastion (proof 6); uat and the terra branch are removed. Record in `docs/proofs/0002-server-base.md`
+- [x] T045 [US1] (owner) After the last commit, record that the gate is red again, run the full test on a new uat and record the pass (proof 5); the owner destroys uat and approves the merge
+- [x] T046 [US2] (owner) Run `server.yml` for `prod` with `reboot` from `main`, approved by the owner after reading the preview (proof 7); record both servers in `docs/proofs/0002-server-base.md`
+- [x] T047 [US4] Try both site names ten times each and `auth` once from outside (proof 8)
+- [x] T048 [US2] (owner) Run `server.yml` for `prod` again: 0 changes (proof 9)
 
 **Checkpoint**: both production servers are set up and proven
 
@@ -154,14 +154,14 @@ description: "Tasks for Server Base"
 
 ### Tests for User Story 5
 
-- [ ] T049 [P] [US5] Write `tests/test_drift_report.py` with a stand-in for GitHub's command: no open issue creates one with label and assignee, an open one gets a comment, a failed or cancelled comparison is reported, and only server and task names appear
+- [x] T049 [P] [US5] Write `tests/test_drift_report.py` with a stand-in for GitHub's command: no open issue creates one with label and assignee, an open one gets a comment, a failed or cancelled comparison is reported, and only server and task names appear
 
 ### Implementation for User Story 5
 
-- [ ] T050 [US5] Write `scripts/drift_report.py` with the fields in data-model.md "Difference report"
-- [ ] T051 [US5] Write `.github/workflows/drift.yml` per research.md R11 and contracts/commands.md: `compare` in `staging`, always a preview, then `report` without server credentials, whenever the comparison did not end clean
-- [ ] T052 [P] [US5] Add `servers-differ` to `docs/runbook.md`: what to do, a merged change still waiting for its production run, and schedules that GitHub switches off after 60 quiet days
-- [ ] T053 [P] Update `README.md` and the "Current state", "Commands" and "Traps" sections of `CLAUDE.md` to the finished state
+- [x] T050 [US5] Write `scripts/drift_report.py` with the fields in data-model.md "Difference report"
+- [x] T051 [US5] Write `.github/workflows/drift.yml` per research.md R11 and contracts/commands.md: `compare` in `staging`, always a preview, then `report` without server credentials, whenever the comparison did not end clean
+- [x] T052 [P] [US5] Add `servers-differ` to `docs/runbook.md`: what to do, a merged change still waiting for its production run, and schedules that GitHub switches off after 60 quiet days
+- [x] T053 [P] Update `README.md` and the "Current state", "Commands" and "Traps" sections of `CLAUDE.md` to the finished state
 - [ ] T054 [US5] (owner) Run `scripts/checks.sh`, create the `drift` label, and open PR 3 "Report differences between the servers and the repository daily (no server change)"; the owner approves the merge
 - [ ] T055 [US5] Run `drift.yml` by hand from `main`: clean, no issue (proof 10)
 - [ ] T056 [US5] (owner) Proof 11: the owner makes the difference on `workers`, the next scheduled run reports it by email, a second run adds a comment, the owner undoes it. Record in `docs/proofs/0002-server-base.md`
@@ -223,3 +223,9 @@ Once T017 has settled the facts:
 4. **PR 3** and the closing proofs.
 
 Server changes happen only in T044 and T045 (uat) and T046 and T056 (production). T018 and T048 are production runs expected to change nothing. Each waits for the owner's approval for that run.
+
+## Phase 10: Convergence
+
+- [ ] T061 Prove the merge gate on its new trigger (`workflow_run` after `checks`): on PR 3, record that `uat-tested` turns red before the uat run, that GitHub refuses the merge, and that a new commit turns it red again; complete proof 3 in `docs/proofs/0002-server-base.md` per SC-001, FR-002 (partial)
+- [ ] T062 Ship the first-boot wait (`playbooks/uat-before.yml`) and the package-lock wait (`roles/cloudflared_upgrade/tasks/package.yml`) through PR 3 as server-level changes: retitle T054's pull request to say what changes on the servers, pass a new uat at its head commit, and after the merge run `server.yml` for `prod` (expected 0 changes) per FR-024, FR-003 (partial)
+- [ ] T063 (owner) In terra, apply the dev root for PR 106 (`dev-sl-bastion`, reviewed counts 0 to import, 1 to add, 1 to change, 0 to destroy) and record it in `docs/proofs/0002-server-base.md` per SC-006 (partial)
