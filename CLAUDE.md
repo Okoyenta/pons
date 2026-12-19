@@ -4,8 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-**Nothing is installed on a server yet.** Brief 1 is built: the checks, the read-only connection test, the
-encryption keys and the credential proofs (`docs/proofs/0001-repository-and-access.md`). Other paths, playbooks and workflows named
+Briefs 1 and 2 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
+key-only logins, the `pons-firewall` service, daily security updates with reboots at 04:00 and 04:30 UTC, Docker,
+and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). No application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
