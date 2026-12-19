@@ -63,7 +63,7 @@ description: "Tasks for Server Base"
 - [x] T015 [US1] (owner) Run `scripts/checks.sh`, then open PR 1 "Require a uat run for server-level changes (no server change)" with the files of T001 to T014 and `specs/002-server-base/`; the owner approves the merge
 - [x] T016 [US1] (owner) Make `uat-tested` required on `main`, administrators included; read the setting back and record V5 in `specs/002-server-base/research.md`
 - [x] T017 [US1] Run `connect` for `staging` (proof 1). Record V1 to V4 in `specs/002-server-base/research.md`. If V1 or V2 differs from R4 or R7, correct those before Phase 4; stop and ask if it changes a requirement
-- [ ] T018 [US1] (owner) Run `server.yml` for `prod` with nothing in it (proof 2), approved by the owner; record in `docs/proofs/0002-server-base.md` that the preview came before the approval
+- [x] T018 [US1] (owner) Run `server.yml` for `prod` with nothing in it (proof 2), approved by the owner; record in `docs/proofs/0002-server-base.md` that the preview came before the approval
 
 **Checkpoint**: PR 1 is live. Nothing at server level can be merged untested. Phases 4 to 6 are one pull request, PR 2
 
