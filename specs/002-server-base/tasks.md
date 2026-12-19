@@ -174,7 +174,7 @@ description: "Tasks for Server Base"
 
 - [ ] T057 A day after T046, run `connect` for `staging`, record V6, and correct the memory budget in `pons Infrastructure Repository Build Guide.md` if it does not fit (proof 12)
 - [ ] T058 Search every log, summary and issue of this work for secrets (proof 13); record the runs searched in `docs/proofs/0002-server-base.md`
-- [ ] T059 [P] (owner) In terra, open the pull requests of proof 14: `site_monitors_enabled` for both names in `stacks/prod`, and row 20 of `docs/proofs/0011-split-pons-credentials.md`; the owner applies the first
+- [x] T059 [P] (owner) In terra, open the pull requests of proof 14: `site_monitors_enabled` for both names in `stacks/prod`, and row 20 of `docs/proofs/0011-split-pons-credentials.md`; the owner applies the first
 - [ ] T060 (owner) Tick the finished tasks here and brief 2 in the build guide's "Build order", and open the closing pull request "Record the proofs of the server base (no server change)"
 
 ---
@@ -228,4 +228,4 @@ Server changes happen only in T044 and T045 (uat) and T046 and T056 (production)
 
 - [x] T061 Prove the merge gate on its new trigger (`workflow_run` after `checks`): on PR 3, record that `uat-tested` turns red before the uat run, that GitHub refuses the merge, and that a new commit turns it red again; complete proof 3 in `docs/proofs/0002-server-base.md` per SC-001, FR-002 (partial)
 - [x] T062 Ship the first-boot wait (`playbooks/uat-before.yml`) and the package-lock wait (`roles/cloudflared_upgrade/tasks/package.yml`) through PR 3 as server-level changes: retitle T054's pull request to say what changes on the servers, pass a new uat at its head commit, and after the merge run `server.yml` for `prod` (expected 0 changes) per FR-024, FR-003 (partial)
-- [ ] T063 (owner) In terra, apply the dev root for PR 106 (`dev-sl-bastion`, reviewed counts 0 to import, 1 to add, 1 to change, 0 to destroy) and record it in `docs/proofs/0002-server-base.md` per SC-006 (partial)
+- [x] T063 (owner) In terra, apply the dev root for PR 106 (`dev-sl-bastion`, reviewed counts 0 to import, 1 to add, 1 to change, 0 to destroy) and record it in `docs/proofs/0002-server-base.md` per SC-006 (partial)

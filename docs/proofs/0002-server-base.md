@@ -17,6 +17,7 @@ Never paste a secret, token or private key here.
 | 10 | `drift` by hand from `main` | green, no issue | 2026-12-19, [run 50539851298](https://github.com/Okoyenta/pons/actions/runs/50539851298): `compare` found no change on `prod-app` (64 tasks) and `prod-workers` (54), `report` said "No difference" and opened no issue |
 | 10a | `server` for `prod` on the code of pull request 10 (convergence T062) | 0 changes | 2026-12-19, [run 50540928887](https://github.com/Okoyenta/pons/actions/runs/50540928887): preview and run both 0 changes (`prod-app` 66 tasks, `prod-workers` 56), approved by the agent on the owner's instruction. The new waits ran on a new uat in [run 50536554913](https://github.com/Okoyenta/pons/actions/runs/50536554913), started right after terra created it |
 
+| 14 | terra switches on the outside monitors of both site names | 2 monitors changed in place, both up | 2026-12-19: terra [pull request 107](https://github.com/Okoyenta/terra/pull/107) (also row 20 of terra's proof 0011), plan 0 to add, 2 to change, 0 to destroy; applied in [run 50545780487](https://github.com/Okoyenta/terra/actions/runs/50545780487) with the same counts, approved by the agent on the owner's instruction. `auth` stays paused until Keycloak runs |
 `uat-tested` has been required on `main`, administrators included, since 2026-12-16, set by the agent with the
 owner's approval. The setting was read back.
 
@@ -26,4 +27,4 @@ owner's approval. The setting was read back.
   for that ([50000324903](https://github.com/Okoyenta/pons/actions/runs/50000324903), [50000959795](https://github.com/Okoyenta/pons/actions/runs/50000959795)). The test now waits for both.
 - terra pull request 106 added `prod-sl-bastion`, which lets the bastion reach the servers (row 6). It was applied to
   production on 2026-12-19, approved by the agent on the owner's instruction. `connect` reached both servers
-  afterwards ([run 50511853389](https://github.com/Okoyenta/pons/actions/runs/50511853389)).
+  afterwards ([run 50511853389](https://github.com/Okoyenta/pons/actions/runs/50511853389)). The dev root followed the same day (`dev-sl-bastion`, 1 added, 1 changed, [run 50543979378](https://github.com/Okoyenta/terra/actions/runs/50543979378)), also approved by the agent on the owner's instruction.
