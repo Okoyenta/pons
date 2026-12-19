@@ -140,7 +140,7 @@ description: "Tasks for Server Base"
 - [x] T045 [US1] (owner) After the last commit, record that the gate is red again, run the full test on a new uat and record the pass (proof 5); the owner destroys uat and approves the merge
 - [x] T046 [US2] (owner) Run `server.yml` for `prod` with `reboot` from `main`, approved by the owner after reading the preview (proof 7); record both servers in `docs/proofs/0002-server-base.md`
 - [x] T047 [US4] Try both site names ten times each and `auth` once from outside (proof 8)
-- [ ] T048 [US2] (owner) Run `server.yml` for `prod` again: 0 changes (proof 9)
+- [x] T048 [US2] (owner) Run `server.yml` for `prod` again: 0 changes (proof 9)
 
 **Checkpoint**: both production servers are set up and proven
 
