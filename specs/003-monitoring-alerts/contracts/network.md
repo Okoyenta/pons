@@ -36,7 +36,7 @@ host's network, so its traffic is not forwarded and passes.
 | Variable | prod `app` | prod `workers` | uat |
 |---|---|---|---|
 | `monitoring_receiver_ports` | `all.yml` | same | same |
-| `monitoring_senders` | `[]` | `[app's address]`, from facts | `[private_network]` |
+| `monitoring_senders` | `[]` (`all.yml`) | `[app's address]`, from facts | `[private_network]` |
 
 A test renders the template for all three and checks the rules above. The firewall role refuses to write rules on
 `workers` with no sender, or with a sender that is not an address.

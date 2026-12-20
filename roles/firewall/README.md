@@ -18,4 +18,4 @@ which carries terra's emergency access. `tests/test_firewall_rules.py` fails wit
 |---|---|
 | `private_network` | `inventory/group_vars/env_*.yml`, a copy of terra's output `vcn_cidr` |
 | `monitoring_receiver_ports` | `inventory/group_vars/all.yml` (spec 003) |
-| `monitoring_senders` | `role_workers.yml`: app's address, from the facts read at the start of the run; `role_uat.yml`: uat's network. Empty elsewhere |
+| `monitoring_senders` | `role_workers.yml`: app's address, from the facts read at the start of the run; `role_uat.yml`: uat's network. `all.yml`: empty elsewhere |

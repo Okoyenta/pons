@@ -1,3 +1,0 @@
-# Addresses whose monitoring data this server's collector receives (spec 003, contracts/network.md). None by default:
-# set for workers in inventory/group_vars/role_workers.yml, and for uat so that a test covers the rule.
-monitoring_senders: []

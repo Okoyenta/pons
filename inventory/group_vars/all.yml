@@ -41,3 +41,5 @@ ansible_ssh_common_args: >-
 monitoring_receiver_ports:
   metrics: 12346
   logs: 12347
+# Addresses whose monitoring data a server's collector receives. None by default; set for workers and uat.
+monitoring_senders: []
