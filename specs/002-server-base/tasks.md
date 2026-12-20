@@ -162,9 +162,9 @@ description: "Tasks for Server Base"
 - [x] T051 [US5] Write `.github/workflows/drift.yml` per research.md R11 and contracts/commands.md: `compare` in `staging`, always a preview, then `report` without server credentials, whenever the comparison did not end clean
 - [x] T052 [P] [US5] Add `servers-differ` to `docs/runbook.md`: what to do, a merged change still waiting for its production run, and schedules that GitHub switches off after 60 quiet days
 - [x] T053 [P] Update `README.md` and the "Current state", "Commands" and "Traps" sections of `CLAUDE.md` to the finished state
-- [ ] T054 [US5] (owner) Run `scripts/checks.sh`, create the `drift` label, and open PR 3 "Report differences between the servers and the repository daily (no server change)"; the owner approves the merge
-- [ ] T055 [US5] Run `drift.yml` by hand from `main`: clean, no issue (proof 10)
-- [ ] T056 [US5] (owner) Proof 11: the owner makes the difference on `workers`, the next scheduled run reports it by email, a second run adds a comment, the owner undoes it. Record in `docs/proofs/0002-server-base.md`
+- [x] T054 [US5] (owner) Run `scripts/checks.sh`, create the `drift` label, and open PR 3 "Report differences between the servers and the repository daily (no server change)"; the owner approves the merge
+- [x] T055 [US5] Run `drift.yml` by hand from `main`: clean, no issue (proof 10)
+- [x] T056 [US5] (owner) Proof 11: the owner makes the difference on `workers`, the next scheduled run reports it by email, a second run adds a comment, the owner undoes it. Record in `docs/proofs/0002-server-base.md`
 
 **Checkpoint**: all five stories are proved
 
@@ -173,9 +173,9 @@ description: "Tasks for Server Base"
 ## Phase 9: Polish
 
 - [ ] T057 A day after T046, run `connect` for `staging`, record V6, and correct the memory budget in `pons Infrastructure Repository Build Guide.md` if it does not fit (proof 12)
-- [ ] T058 Search every log, summary and issue of this work for secrets (proof 13); record the runs searched in `docs/proofs/0002-server-base.md`
-- [ ] T059 [P] (owner) In terra, open the pull requests of proof 14: `site_monitors_enabled` for both names in `stacks/prod`, and row 20 of `docs/proofs/0011-split-pons-credentials.md`; the owner applies the first
-- [ ] T060 (owner) Tick the finished tasks here and brief 2 in the build guide's "Build order", and open the closing pull request "Record the proofs of the server base (no server change)"
+- [x] T058 Search every log, summary and issue of this work for secrets (proof 13); record the runs searched in `docs/proofs/0002-server-base.md`
+- [x] T059 [P] (owner) In terra, open the pull requests of proof 14: `site_monitors_enabled` for both names in `stacks/prod`, and row 20 of `docs/proofs/0011-split-pons-credentials.md`; the owner applies the first
+- [x] T060 (owner) Tick the finished tasks here and brief 2 in the build guide's "Build order", and open the closing pull request "Record the proofs of the server base (no server change)"
 
 ---
 
@@ -226,6 +226,6 @@ Server changes happen only in T044 and T045 (uat) and T046 and T056 (production)
 
 ## Phase 10: Convergence
 
-- [ ] T061 Prove the merge gate on its new trigger (`workflow_run` after `checks`): on PR 3, record that `uat-tested` turns red before the uat run, that GitHub refuses the merge, and that a new commit turns it red again; complete proof 3 in `docs/proofs/0002-server-base.md` per SC-001, FR-002 (partial)
-- [ ] T062 Ship the first-boot wait (`playbooks/uat-before.yml`) and the package-lock wait (`roles/cloudflared_upgrade/tasks/package.yml`) through PR 3 as server-level changes: retitle T054's pull request to say what changes on the servers, pass a new uat at its head commit, and after the merge run `server.yml` for `prod` (expected 0 changes) per FR-024, FR-003 (partial)
-- [ ] T063 (owner) In terra, apply the dev root for PR 106 (`dev-sl-bastion`, reviewed counts 0 to import, 1 to add, 1 to change, 0 to destroy) and record it in `docs/proofs/0002-server-base.md` per SC-006 (partial)
+- [x] T061 Prove the merge gate on its new trigger (`workflow_run` after `checks`): on PR 3, record that `uat-tested` turns red before the uat run, that GitHub refuses the merge, and that a new commit turns it red again; complete proof 3 in `docs/proofs/0002-server-base.md` per SC-001, FR-002 (partial)
+- [x] T062 Ship the first-boot wait (`playbooks/uat-before.yml`) and the package-lock wait (`roles/cloudflared_upgrade/tasks/package.yml`) through PR 3 as server-level changes: retitle T054's pull request to say what changes on the servers, pass a new uat at its head commit, and after the merge run `server.yml` for `prod` (expected 0 changes) per FR-024, FR-003 (partial)
+- [x] T063 (owner) In terra, apply the dev root for PR 106 (`dev-sl-bastion`, reviewed counts 0 to import, 1 to add, 1 to change, 0 to destroy) and record it in `docs/proofs/0002-server-base.md` per SC-006 (partial)
