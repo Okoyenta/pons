@@ -406,7 +406,7 @@ The work is split into 12 briefs in `brainstorm/`, one spec each (14 Dec 2026). 
 | Done | Brief | Waiting on |
 | --- | --- | --- |
 | [x] | 1. Repository, checks and reaching the servers | nothing |
-| [ ] | 2. Server base, on uat then prod | 1 |
+| [x] | 2. Server base, on uat then prod | 1 |
 | [ ] | 3. Monitoring and alerts | 2 |
 | [ ] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
 | [ ] | 5. Backups and restore drill | 3, 4 |
