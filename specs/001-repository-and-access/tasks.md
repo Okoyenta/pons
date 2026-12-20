@@ -158,7 +158,7 @@ description: "Tasks for Repository and Access"
 - [x] T042 [US2] (owner) Finish proof 4: run `prod` and `shared`, each approved by the owner; record in `docs/proofs/0001-repository-and-access.md`
 - [x] T043 [US2] (owner) Proof 5: the owner starts dev, the test reaches it, the owner stops dev, the test says how to start it; record both runs in `docs/proofs/0001-repository-and-access.md`
 - [x] T044 [US3] From a scratch branch, run proofs 6, 7 and 11; record them in `docs/proofs/0001-repository-and-access.md`
-- [ ] T045 [US4] (owner) Run proof 9, approving `prod` and `shared`; the owner runs proof 10 on the laptop, stores the recovery key in two offline places, then deletes the key files
+- [x] T045 [US4] (owner) Run proof 9, approving `prod` and `shared`; the owner runs proof 10 on the laptop, stores the recovery key in two offline places, then deletes the key files
 - [x] T046 [US5] (owner) Run proof 8, with one `prod` run left waiting for approval; record V3, and add its consequence to `docs/runbook.md`
 
 **Checkpoint**: all five stories are proved
