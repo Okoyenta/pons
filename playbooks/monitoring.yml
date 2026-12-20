@@ -20,7 +20,7 @@
     - name: Refuse an unknown drill
       ansible.builtin.assert:
         that: drill | default('none') in monitoring_drills
-        fail_msg: "drill: {{ drill }} is not one of {{ monitoring_drills | join(', ') }}"
+        fail_msg: "drill: {{ drill | default('none') }} is not one of {{ monitoring_drills | join(', ') }}"
         quiet: true
       vars:
         # The same list as the workflow's choices (research.md R16).
