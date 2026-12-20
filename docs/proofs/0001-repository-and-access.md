@@ -34,8 +34,14 @@ half was displayed. On 2026-12-16 the owner was offered replacement keys and dec
 The `prod` and `shared` approvals of 2026-12-16 were submitted by the agent through the owner's account, on the
 owner's instruction for those three runs (49847630452, 49847766325 and 49845271251).
 
+## Recovery key
+
+2026-12-20: the owner made two offline copies of the recovery key and checked both; one is on a disk kept away
+from the laptop, copied there by the agent and compared by checksum. The agent then deleted `C:\Users\user\pons-keys`,
+with all five key files, on the owner's approval, without the Recycle Bin. The four environment keys remain only in
+their GitHub environments (`SOPS_AGE_KEY`); the recovery key only offline.
+
 ## Still open
 
-- The owner's two offline copies of the recovery key, and then deleting the key files from the laptop.
 - Running the checks on the owner's Windows laptop through Docker, as `README.md` describes: Docker Desktop did
   not start on 2026-12-16. GitHub runs the same script on every push.
