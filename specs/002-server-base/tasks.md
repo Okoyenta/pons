@@ -164,7 +164,7 @@ description: "Tasks for Server Base"
 - [x] T053 [P] Update `README.md` and the "Current state", "Commands" and "Traps" sections of `CLAUDE.md` to the finished state
 - [x] T054 [US5] (owner) Run `scripts/checks.sh`, create the `drift` label, and open PR 3 "Report differences between the servers and the repository daily (no server change)"; the owner approves the merge
 - [x] T055 [US5] Run `drift.yml` by hand from `main`: clean, no issue (proof 10)
-- [ ] T056 [US5] (owner) Proof 11: the owner makes the difference on `workers`, the next scheduled run reports it by email, a second run adds a comment, the owner undoes it. Record in `docs/proofs/0002-server-base.md`
+- [x] T056 [US5] (owner) Proof 11: the owner makes the difference on `workers`, the next scheduled run reports it by email, a second run adds a comment, the owner undoes it. Record in `docs/proofs/0002-server-base.md`
 
 **Checkpoint**: all five stories are proved
 
