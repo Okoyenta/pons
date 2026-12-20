@@ -1,3 +1,7 @@
 # UTC. See role_app.yml.
 reboot_time: "04:30"
 web_proxy: false
+# app's private address, from the facts server.yml and monitoring.yml read at their start: it changes when terra
+# replaces a server, so it is not copied here.
+monitoring_senders: >-
+  {{ groups['role_app'] | map('extract', hostvars, ['ansible_facts', 'default_ipv4', 'address']) | list }}

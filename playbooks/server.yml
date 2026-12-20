@@ -16,6 +16,15 @@
         fail_msg: "target: {{ target }} is not allowed. Use uat or prod; staging only for a preview"
         quiet: true
 
+# workers' firewall admits app's address (spec 003). It changes when terra replaces a server, so it is read here.
+- name: Learn every server's address
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the network facts
+      ansible.builtin.setup:
+        gather_subset: [network]
+
 - name: Set up every server
   hosts: all
   # The next server starts only after this one is set up, checked and, if asked, rebooted.

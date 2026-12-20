@@ -1,56 +1,110 @@
-"""The firewall file: a missing rule here locks everyone out, so it must not get as far as a server."""
+"""The firewall file: a missing rule here locks everyone out, so it must not get as far as a server.
+
+Rendered as Ansible renders it, for each kind of server: app, workers (which receives monitoring data) and uat.
+"""
 
 import re
 import unittest
 from pathlib import Path
 
+import jinja2
+
 ROOT = Path(__file__).resolve().parent.parent
+PORTS = {"metrics": 12346, "logs": 12347}
+SERVERS = {
+    "app": {"private_network": "10.10.0.0/16", "monitoring_senders": []},
+    "workers": {"private_network": "10.10.0.0/16", "monitoring_senders": ["10.10.1.137"]},
+    "uat": {"private_network": "10.20.0.0/16", "monitoring_senders": ["10.20.0.0/16"]},
+}
+
+
+def render(server):
+    environment = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(ROOT / "roles/firewall/templates"),
+        trim_blocks=True,
+        undefined=jinja2.StrictUndefined,
+        keep_trailing_newline=True,
+    )
+    variables = SERVERS[server] | {
+        "monitoring_receiver_ports": PORTS,
+        "ansible_facts": {"default_ipv4": {"interface": "enp0s6"}},
+    }
+    return environment.get_template("firewall.nft.j2").render(variables)
+
+
+def chain(rules, name):
+    body = rules.split(f"chain {name} {{", 1)[1].split("\n\t}", 1)[0]
+    return [line.strip() for line in re.sub(r"#.*", "", body).splitlines() if line.strip()]
 
 
 class FirewallRules(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        text = (ROOT / "roles/firewall/templates/firewall.nft.j2").read_text(encoding="utf-8")
-        cls.rules = re.sub(r"#.*", "", text)
-        cls.incoming = cls.chain("incoming")
-        cls.forwarded = cls.chain("forwarded")
-
-    @classmethod
-    def chain(cls, name):
-        body = cls.rules.split(f"chain {name} {{", 1)[1].split("\n\t}", 1)[0]
-        return [line.strip() for line in body.splitlines() if line.strip()]
+        cls.rules = {server: render(server) for server in SERVERS}
+        cls.incoming = {server: chain(rules, "incoming") for server, rules in cls.rules.items()}
+        cls.forwarded = {server: chain(rules, "forwarded") for server, rules in cls.rules.items()}
 
     def test_everything_else_is_dropped(self):
-        self.assertEqual(self.incoming[0], "type filter hook input priority filter; policy drop;")
+        for server, incoming in self.incoming.items():
+            with self.subTest(server=server):
+                self.assertEqual(incoming[0], "type filter hook input priority filter; policy drop;")
 
     def test_administrative_access_always_gets_in(self):
-        for rule in (
-            'iif "lo" accept',
-            "ip saddr {{ private_network }} tcp dport 22 accept",
-            "ip saddr 169.254.0.0/16 accept",
-            "ct state established,related accept",
-            "udp sport 67 udp dport 68 accept",
-        ):
-            self.assertIn(rule, self.incoming)
-        # Nothing may drop traffic before these are reached.
-        self.assertFalse([line for line in self.incoming[1:] if not line.endswith("accept")])
+        for server, incoming in self.incoming.items():
+            with self.subTest(server=server):
+                for rule in (
+                    'iif "lo" accept',
+                    f"ip saddr {SERVERS[server]['private_network']} tcp dport 22 accept",
+                    "ip saddr 169.254.0.0/16 accept",
+                    "ct state established,related accept",
+                    "udp sport 67 udp dport 68 accept",
+                ):
+                    self.assertIn(rule, incoming)
+                # Nothing may drop traffic before these are reached.
+                self.assertFalse([line for line in incoming[1:] if not line.endswith("accept")])
 
-    def test_only_login_is_open_to_other_machines(self):
-        self.assertEqual(re.findall(r"tcp dport .*", "\n".join(self.incoming)), ["tcp dport 22 accept"])
+    def test_only_login_and_monitoring_data_are_open_to_other_machines(self):
+        receiver = "tcp dport { 12346, 12347 } accept"
+        expected = {
+            "app": ["tcp dport 22 accept"],
+            "workers": ["tcp dport 22 accept", receiver],
+            "uat": ["tcp dport 22 accept", receiver],
+        }
+        for server, incoming in self.incoming.items():
+            with self.subTest(server=server):
+                self.assertEqual(re.findall(r"tcp dport .*", "\n".join(incoming)), expected[server])
+
+    def test_monitoring_data_only_from_the_senders(self):
+        self.assertIn("ip saddr 10.10.1.137 tcp dport { 12346, 12347 } accept", self.incoming["workers"])
+        self.assertIn("ip saddr 10.20.0.0/16 tcp dport { 12346, 12347 } accept", self.incoming["uat"])
+        self.assertFalse([line for line in self.incoming["app"] if "12346" in line])
+
+    def test_the_senders_are_checked_before_the_rules_are_written(self):
+        tasks = (ROOT / "roles/firewall/tasks/main.yml").read_text(encoding="utf-8")
+        self.assertLess(
+            tasks.index("Check the addresses that may send monitoring data"), tasks.index("Write the rules")
+        )
+        self.assertIn("monitoring_senders | length > 0 or 'role_workers' not in group_names", tasks)
 
     def test_other_tables_are_left_alone(self):
-        self.assertNotIn("flush", self.rules)
-        self.assertEqual(re.findall(r"delete .*", self.rules), ["delete table inet pons"])
+        for text in self.rules.values():
+            rules = re.sub(r"#.*", "", text)
+            self.assertNotIn("flush", rules)
+            self.assertEqual(re.findall(r"delete .*", rules), ["delete table inet pons"])
         service = (ROOT / "roles/firewall/tasks/main.yml").read_text(encoding="utf-8")
         self.assertNotIn("ExecStop", service)
 
     def test_containers(self):
         order = [
-            'iifname "{{ ansible_facts.default_ipv4.interface }}" drop',
+            "ct state established,related accept",
+            "tcp dport { 12346, 12347 } drop",
+            'iifname "enp0s6" drop',
             "ip daddr 169.254.169.254 meta l4proto { tcp, udp } th dport 53 accept",
             "ip daddr 169.254.0.0/16 drop",
         ]
-        self.assertEqual(self.forwarded[-3:], order)
+        for server, forwarded in self.forwarded.items():
+            with self.subTest(server=server):
+                self.assertEqual(forwarded[-5:], order)
 
 
 if __name__ == "__main__":
