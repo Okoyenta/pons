@@ -73,6 +73,44 @@
         "sort": 1
       },
       {
+        "name": "service",
+        "label": "service",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": "label_values(service)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      },
+      {
+        "name": "unit",
+        "label": "unit (journal)",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "query": "label_values(unit)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      },
+      {
         "name": "search",
         "label": "Contains (regular expression)",
         "type": "textbox",
@@ -100,7 +138,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (server, service, unit) (count_over_time({server=~\"$server\", source=~\"$source\"} |~ \"$search\" [5m]))",
+          "expr": "sum by (server, service, unit) (count_over_time({server=~\"$server\", source=~\"$source\", service=~\"$service\", unit=~\"$unit\"} |~ \"$search\" [5m]))",
           "legendFormat": "{{server}} {{service}}{{unit}}",
           "refId": "A",
           "datasource": {
@@ -126,7 +164,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (env) (count_over_time({server=~\"$server\", source=\"container\", env=~\"$env\"} |~ \"$search\" [5m]))",
+          "expr": "sum by (env) (count_over_time({server=~\"$server\", source=\"container\", env=~\"$env\", service=~\"$service\"} |~ \"$search\" [5m]))",
           "legendFormat": "{{env}}",
           "refId": "A",
           "datasource": {
@@ -152,7 +190,7 @@
       },
       "targets": [
         {
-          "expr": "{server=~\"$server\", source=~\"$source\"} |~ \"$search\"",
+          "expr": "{server=~\"$server\", source=~\"$source\", service=~\"$service\", unit=~\"$unit\"} |~ \"$search\"",
           "refId": "A",
           "datasource": {
             "type": "loki",

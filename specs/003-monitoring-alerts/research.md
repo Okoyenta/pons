@@ -298,7 +298,7 @@ must run on a laptop too.
 
 | # | Question | Where |
 |---|---|---|
-| V1 | Alloy and Grafana images carry a tool for a health check | PR 2, image inspection |
+| V1 | Alloy and Grafana images carry a tool for a health check | PR 2, image inspection. **Settled 2026-12-20** from the arm64 images' build history on Docker Hub: Grafana 13.4.0 (Alpine) installs `curl`, so it has a Compose health check; Alloy v1.23.0 (Ubuntu with `ca-certificates`, `libsystemd0`, `tzdata` only) and Loki 3.7.11 (distroless) have no tool, so the deploy polls their ready pages |
 | V2 | Alloy's systemd collector reads unit state through the mounted bus as expected | first prod run |
 | V3 | Alertmanager never logs the heartbeat address (R8's local test, then the live log) | PR 2 checks; SC-005 |
 | V4 | Measured memory of Alloy on `app` within the system share | SC-010 |

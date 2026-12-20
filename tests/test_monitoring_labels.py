@@ -77,5 +77,30 @@ class Labels(unittest.TestCase):
         self.assertIn('unit_include    = "(docker\\\\.service|', self.configs["app"])
 
 
+class ExpectedUnits(unittest.TestCase):
+    """FR-001: every service spec 002 installs must run on both production servers, so ServiceDown covers it."""
+
+    SPEC_002 = frozenset({"docker.service", "containerd.service", "pons-firewall.service", "cloudflared.service"})
+    UPDATES = frozenset({"apt-daily.timer", "apt-daily-upgrade.timer"})
+
+    def units(self, role):
+        path = ROOT / f"inventory/group_vars/role_{role}.yml"
+        return set(yaml.safe_load(path.read_text(encoding="utf-8"))["monitoring_expected_units"])
+
+    def test_both_servers(self):
+        for role in ("app", "workers"):
+            with self.subTest(role=role):
+                self.assertLessEqual(self.SPEC_002 | self.UPDATES, self.units(role))
+
+    def test_the_web_proxy_runs_on_app(self):
+        self.assertIn("caddy.service", self.units("app"))
+        self.assertNotIn("caddy.service", self.units("workers"))
+
+    def test_the_update_timers_are_the_ones_the_base_role_keeps(self):
+        updates = (ROOT / "roles/base/tasks/updates.yml").read_text(encoding="utf-8")
+        for timer in self.UPDATES:
+            self.assertIn(timer, updates)
+
+
 if __name__ == "__main__":
     unittest.main()

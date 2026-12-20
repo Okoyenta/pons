@@ -12,4 +12,7 @@ monitoring_expected_units:
   - containerd.service
   - pons-firewall.service
   - cloudflared.service
+  # Automatic updates: the timers the base role keeps running (spec 002).
+  - apt-daily.timer
+  - apt-daily-upgrade.timer
   - pons-monitoring-size.timer

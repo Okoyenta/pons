@@ -4,7 +4,8 @@ name: monitoring
 
 services:
   # Host and container metrics, the journal and container logs. Host network and process view: it reads the server.
-  # The Docker socket gives it control of the host; accepted in research.md R3.
+  # The Docker socket gives it control of the host; accepted in research.md R3. Its image has no tool for a health
+  # check (research.md V1): the deploy polls its ready page instead.
   alloy:
     image: {{ monitoring_images.alloy }}
     command:
@@ -99,7 +100,7 @@ services:
       - loki:/loki
 
   # Behind terra's Access route to 127.0.0.1:3000, then its own login. Its database is in memory: every start builds
-  # it again from the repository (research.md R12). The deploy polls its health page.
+  # it again from the repository (research.md R12). Its image carries curl (research.md V1).
   grafana:
     image: {{ monitoring_images.grafana }}
     restart: unless-stopped
@@ -115,6 +116,12 @@ services:
       - ./grafana/grafana.ini:/etc/grafana/grafana.ini:ro
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/etc/grafana/dashboards:ro
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:3000/api/health]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
 {% endif %}
 
 volumes:

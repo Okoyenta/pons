@@ -85,6 +85,17 @@ class Compose(unittest.TestCase):
         self.assertTrue(grafana["tmpfs"][0].startswith("/var/lib/grafana:size=64m,"))
         self.assertFalse([volume for volume in grafana["volumes"] if not volume.endswith(":ro")])
 
+    def test_health_checks(self):
+        # research.md R17 and V1: a health check in each image that carries a tool; the deploy polls the others.
+        services = compose(True)["services"]
+        with_tool = {"prometheus", "alertmanager", "grafana"}
+        for name, service in services.items():
+            with self.subTest(service=name):
+                self.assertEqual("healthcheck" in service, name in with_tool)
+        tasks = (ROOT / "roles/monitoring/tasks/main.yml").read_text(encoding="utf-8")
+        for page in ("12345/-/ready", "3100/ready"):
+            self.assertIn(page, tasks)
+
     def test_retention(self):
         command = self.servers["workers"]["services"]["prometheus"]["command"]
         self.assertIn("--storage.tsdb.retention.time=15d", command)
