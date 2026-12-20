@@ -249,3 +249,10 @@ builds on these
    whole.
 2. **Ship**: PR 1, then PR 2, then the drills one at a time, each approved by the owner by name.
 3. **Close**: PR 3 after the 7- and 16-day observations, with the proofs and the exception ended.
+
+## Phase 11: Convergence
+
+- [X] T079 Add the automatic-update units (`apt-daily.timer`, `apt-daily-upgrade.timer`, `unattended-upgrades.service`) to `monitoring_expected_units` in `inventory/group_vars/role_app.yml` and `role_workers.yml`, and extend `tests/test_monitoring_labels.py` or a new test so that every service spec 002 installs is expected on both servers per FR-001 (partial). As built: the two timers only; `unattended-upgrades.service` is left out because the base role does not keep it running
+- [X] T080 Add a `service` variable (and `unit` for journal lines) to `roles/monitoring/files/dashboards/logs.json`, and a row with the monitoring's own health (parts answering, mail failures, heartbeat sends) to `overview.json`; extend `tests/test_dashboards.py` to require `service` on `logs` per FR-015 (partial)
+- [X] T081 Inspect the pinned Grafana and Alloy images for a health tool (research.md V1, R17) without Docker, by reading their image config and layers from the registry; add Compose `healthcheck`s for those that carry one in `roles/monitoring/templates/compose.yml.j2`, extend `tests/test_monitoring_compose.py`, and record V1 in research.md per Constitution III and plan: health checks (partial)
+- [X] T082 Add a runbook entry `monitoring-maintenance` to `docs/runbook.md` for planned work longer than 5 minutes (accept the alert, or ask terra's owner to pause the heartbeat), linked from `monitoring-silent` step 4, per FR-028 (partial)

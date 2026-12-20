@@ -55,6 +55,22 @@ class Dashboards(unittest.TestCase):
                 with self.subTest(file=path.name):
                     self.assertIn("env", names)
 
+    def test_logs_searchable_by_server_environment_and_service(self):
+        board = json.loads((FILES / "dashboards/logs.json").read_text(encoding="utf-8"))
+        names = {variable["name"] for variable in board["templating"]["list"]}
+        self.assertLessEqual({"server", "env", "service"}, names)
+        lines = next(panel for panel in board["panels"] if panel["type"] == "logs")
+        self.assertIn('service=~"$service"', lines["targets"][0]["expr"])
+
+    def test_overview_shows_the_monitorings_own_health(self):
+        board = json.loads((FILES / "dashboards/overview.json").read_text(encoding="utf-8"))
+        queries = " ".join(target["expr"] for panel in board["panels"] for target in panel["targets"])
+        for needed in (
+            'job=~"prometheus|alertmanager|loki|grafana|alloy|host"',
+            "alertmanager_notifications_failed_total",
+        ):
+            self.assertIn(needed, queries)
+
     def test_not_saved_from_the_web_interface(self):
         provider = yaml.safe_load((FILES / "provisioning/dashboards/dashboards.yml").read_text(encoding="utf-8"))
         for entry in provider["providers"]:

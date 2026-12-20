@@ -291,7 +291,19 @@ Better Stack mailed that `prod alertmanager` sent nothing for 5 minutes (terra's
 2. If Grafana opens and `MailFailing` fires there, mail is the problem: see `mail-failing`. The heartbeat resumes by
    itself once mail works.
 3. If a drill is running (`sender-stopped`, `mail-broken`), this is the expected result: run `drill: none`.
-4. Planned work longer than 5 minutes: accept the alert, or ask terra's owner to pause the heartbeat for the window.
+4. Planned work longer than 5 minutes: see `monitoring-maintenance`.
+
+## monitoring-maintenance
+
+Planned work that stops `workers`, Alertmanager or mail for more than 5 minutes: a reboot outside the 04:00 to 05:00
+UTC window, a `server` run with a reboot, a `rebuild` drill, or terra replacing a server.
+
+1. Before: decide whether Better Stack's mail is acceptable. For a short window it is; note the start time.
+2. For a longer window, ask terra's owner to pause the heartbeat (terra's runbook) and to switch it back on after.
+3. Expect `ServerNotReporting` and `MonitoringPartDown` mails for the server being worked on; one mail per server,
+   grouped, and a resolved mail when it returns.
+4. After: in Grafana's `monitoring` dashboard every part answers and heartbeat signals arrive each minute. If the
+   heartbeat was paused, confirm terra switched it back on.
 
 ## monitoring-credential-rotated
 
