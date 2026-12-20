@@ -1,3 +1,5 @@
 # uat gets everything app and workers get, so that one test covers both.
 reboot_time: "04:00"
 web_proxy: true
+# uat has no app: its own network stands in, so that the test covers the firewall's monitoring rule.
+monitoring_senders: ["{{ private_network }}"]

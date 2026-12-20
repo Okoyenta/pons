@@ -35,3 +35,11 @@ ansible_ssh_common_args: >-
   -o UserKnownHostsFile=/dev/null
   -o LogLevel=ERROR
   -o ProxyCommand="cloudflared access ssh --hostname %h"
+
+# Where workers' collector receives monitoring data from app (spec 003, contracts/network.md). The firewall admits
+# app's address to these ports on workers, and keeps containers on every server from sending to them.
+monitoring_receiver_ports:
+  metrics: 12346
+  logs: 12347
+# Addresses whose monitoring data a server's collector receives. None by default; set for workers and uat.
+monitoring_senders: []

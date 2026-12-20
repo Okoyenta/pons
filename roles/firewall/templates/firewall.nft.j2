@@ -18,6 +18,10 @@ table inet pons {
 		meta l4proto { icmp, ipv6-icmp } accept
 		# terra's emergency access (its runbook bastion-break-glass), which does not use the tunnel.
 		ip saddr {{ private_network }} tcp dport 22 accept
+{% for sender in monitoring_senders %}
+		# Monitoring data from app (spec 003, contracts/network.md). The collector receives it on the host itself.
+		ip saddr {{ sender }} tcp dport { {{ monitoring_receiver_ports.metrics }}, {{ monitoring_receiver_ports.logs }} } accept
+{% endfor %}
 	}
 
 	# Docker's published ports never pass the chain above.
@@ -25,6 +29,8 @@ table inet pons {
 		type filter hook forward priority filter - 10; policy accept;
 
 		ct state established,related accept
+		# Containers may not send monitoring data, staging's included (spec 003). The collector runs in the host's network.
+		tcp dport { {{ monitoring_receiver_ports.metrics }}, {{ monitoring_receiver_ports.logs }} } drop
 		# From another machine to a container. A port that another server needs is allowed above this line.
 		iifname "{{ ansible_facts.default_ipv4.interface }}" drop
 		# Containers may look names up, but not borrow the server's cloud identity: it opens the tunnel token.

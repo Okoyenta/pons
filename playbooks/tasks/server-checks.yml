@@ -78,7 +78,8 @@
     label: "{{ item.name }}"
 
 # One line per listening program. Allowed beyond the server itself: SSH; the program that renews the network
-# address; and cloudflared's own outgoing connection, where the firewall drops anything it did not ask for.
+# address; cloudflared's own outgoing connection, where the firewall drops anything it did not ask for; and on a
+# server that receives monitoring data, the collector's two ports on its private address (spec 003).
 - name: Nothing listens beyond the server itself
   ansible.builtin.assert:
     that: server_checks_open | length == 0
@@ -94,7 +95,11 @@
          | reject('search', '^tcp \S+ \d+ \d+ (0\.0\.0\.0|\[::\]|\*):22 ')
          | reject('search', '^udp .*:(68|546) .*"systemd-network"')
          | reject('search', '^udp .*"cloudflared"')
+         | reject('search', server_checks_receiver if monitoring_senders else '^$')
          | list }}
+    server_checks_receiver: >-
+      ^tcp \S+ \d+ \d+ {{ ansible_facts.default_ipv4.address | regex_escape }}:({{
+      monitoring_receiver_ports.values() | join('|') }}) .*"alloy"
 
 # Really tried, from outside the server. "Permission denied (publickey)" means no other way in is offered.
 - name: Try to log in without a key, and as root

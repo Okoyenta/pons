@@ -51,5 +51,25 @@ class RebootTimes(unittest.TestCase):
         self.assertGreaterEqual(abs(app - workers), 30)
 
 
+class MonitoringSenders(unittest.TestCase):
+    """Only app may send monitoring data to workers (spec 003, contracts/network.md)."""
+
+    def test_workers_admits_app_only(self):
+        senders = settings("role_workers")["monitoring_senders"]
+        self.assertIn("groups['role_app']", senders)
+        self.assertIn("'default_ipv4', 'address'", senders)
+
+    def test_app_receives_nothing(self):
+        self.assertNotIn("monitoring_senders", settings("role_app"))
+
+    def test_uat_covers_the_rule_with_its_own_network(self):
+        self.assertEqual(settings("role_uat")["monitoring_senders"], ["{{ private_network }}"])
+
+    def test_the_ports_are_set_once(self):
+        ports = settings("all")["monitoring_receiver_ports"]
+        self.assertEqual(set(ports), {"metrics", "logs"})
+        self.assertEqual(len(set(ports.values())), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

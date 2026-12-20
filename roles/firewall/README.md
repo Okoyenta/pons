@@ -11,7 +11,11 @@ which carries terra's emergency access. `tests/test_firewall_rules.py` fails wit
 - The image's own incoming and forwarding rules are removed. Its `InstanceServices` rules stay: they keep ordinary
   users away from the server's disk.
 - A container cannot reach a service on the server itself.
+- Monitoring (spec 003): on `workers`, app's address may reach the collector's two receiver ports; on every server,
+  containers may not send to those ports, so staging cannot reach production's monitoring.
 
 | Variable | From |
 |---|---|
 | `private_network` | `inventory/group_vars/env_*.yml`, a copy of terra's output `vcn_cidr` |
+| `monitoring_receiver_ports` | `inventory/group_vars/all.yml` (spec 003) |
+| `monitoring_senders` | `role_workers.yml`: app's address, from the facts read at the start of the run; `role_uat.yml`: uat's network. `all.yml`: empty elsewhere |
