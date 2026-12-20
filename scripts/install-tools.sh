@@ -39,6 +39,18 @@ if [[ "$mode" == checks ]]; then
     8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 actionlint.tar.gz
   tar -xzf "$work/actionlint.tar.gz" -C "$work" actionlint
   install -m 755 "$work/actionlint" "$bin/actionlint"
+
+  # Spec 003: alert rules and the Alertmanager settings. The same versions as the images in
+  # roles/monitoring/defaults/main.yml.
+  fetch "$github/prometheus/prometheus/releases/download/v3.17.0/prometheus-3.17.0.linux-amd64.tar.gz" \
+    9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427 prometheus.tar.gz
+  tar -xzf "$work/prometheus.tar.gz" -C "$work" --strip-components 1 prometheus-3.17.0.linux-amd64/promtool
+  install -m 755 "$work/promtool" "$bin/promtool"
+  fetch "$github/prometheus/alertmanager/releases/download/v0.35.1/alertmanager-0.35.1.linux-amd64.tar.gz" \
+    626bb9ae4486e14044705a6d6a0394f2ad8e3bf40df918f18f15b3d3775aa069 alertmanager.tar.gz
+  tar -xzf "$work/alertmanager.tar.gz" -C "$work" --strip-components 1 \
+    alertmanager-0.35.1.linux-amd64/amtool alertmanager-0.35.1.linux-amd64/alertmanager
+  install -m 755 "$work/amtool" "$work/alertmanager" "$bin/"
   requirements="requirements-dev.txt"
 else
   fetch "$github/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64" \

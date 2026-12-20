@@ -5,3 +5,11 @@ web_proxy: false
 # replaces a server, so it is not copied here.
 monitoring_senders: >-
   {{ groups['role_app'] | map('extract', hostvars, ['ansible_facts', 'default_ipv4', 'address']) | list }}
+# Monitoring (spec 003): the whole stack runs here. What must run on this server.
+monitoring_stack: true
+monitoring_expected_units:
+  - docker.service
+  - containerd.service
+  - pons-firewall.service
+  - cloudflared.service
+  - pons-monitoring-size.timer

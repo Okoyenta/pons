@@ -1,0 +1,55 @@
+# Written by pons (spec 003, research.md R10). One process, files on its own volume, 7 days of logs. The ingestion
+# limits are what keep 7 days within the 10 GB share; what is over them is dropped and counted (LogsDropped).
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9095
+  log_level: warn
+
+common:
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    - from: "2026-12-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+limits_config:
+  retention_period: {{ monitoring_logs_retention }}
+  ingestion_rate_mb: {{ monitoring_logs_rate_mb }}
+  ingestion_burst_size_mb: 4
+  per_stream_rate_limit: 32KB
+  per_stream_rate_limit_burst: 1MB
+  max_line_size: 64KB
+  reject_old_samples: true
+  reject_old_samples_max_age: {{ monitoring_logs_retention }}
+  max_query_lookback: {{ monitoring_logs_retention }}
+
+query_range:
+  results_cache:
+    cache:
+      embedded_cache:
+        enabled: true
+        max_size_mb: 32
+
+analytics:
+  reporting_enabled: false

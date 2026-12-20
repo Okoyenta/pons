@@ -63,7 +63,7 @@ Inhibited while `ServerNotReporting` fires for the same `server`. `Watchdog` is 
 
 ## Test alert
 
-`DailyTestAlert`: fires for 10 minutes from `monitoring_test_alert_hour` (UTC, default 6); mailed once, never
+`DailyTestAlert`: fires for 10 minutes from 06:00 UTC (the hour is written in the rule, so `promtool` tests it); mailed once, never
 resolved by mail. On demand: the workflow's `test_mail` input posts a `TestAlert` to Alertmanager after the run.
 
 ## Heartbeat signal
@@ -98,5 +98,5 @@ Made by the owner; encrypted to prod's key and the recovery key (`.sops.yaml`). 
 
 | Secret | Fields | Becomes on `workers` |
 |---|---|---|
-| `pons-alert-mail-smtp` | `host`, `port`, `username`, `password`, `from` | smarthost and `from` in Alertmanager's config; user and password in two files, mode 0400 |
-| `pons-betterstack-heartbeat` | `url` | one file, mode 0400, Alertmanager's `url_file` |
+| `pons-alert-mail-smtp` | `host`, `port`, `username`, `password`, `from` | all in `secrets/alertmanager.yml`, mode 0400, Alertmanager's user |
+| `pons-betterstack-heartbeat` | `url` | the webhook's `url` in the same file |

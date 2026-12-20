@@ -1,0 +1,49 @@
+# Every 15 minutes, the size of Prometheus's and Loki's data, for MonitoringDataLarge (data-model.md, Directory size).
+- name: The measuring script
+  ansible.builtin.copy:
+    src: pons-monitoring-size
+    dest: /usr/local/sbin/pons-monitoring-size
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Its service and timer
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "/etc/systemd/system/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - name: pons-monitoring-size.service
+      content: |
+        # Written by pons (spec 003).
+        [Unit]
+        Description=Measure the monitoring's data (pons)
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/pons-monitoring-size
+    - name: pons-monitoring-size.timer
+      content: |
+        # Written by pons (spec 003).
+        [Unit]
+        Description=Measure the monitoring's data every 15 minutes (pons)
+
+        [Timer]
+        OnBootSec=5min
+        OnUnitActiveSec=15min
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+  register: monitoring_size_units
+
+- name: Run it every 15 minutes
+  ansible.builtin.systemd_service:
+    name: pons-monitoring-size.timer
+    daemon_reload: "{{ monitoring_size_units is changed }}"
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and monitoring_size_units is changed)

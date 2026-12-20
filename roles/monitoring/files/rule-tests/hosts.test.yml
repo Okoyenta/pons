@@ -1,0 +1,117 @@
+# promtool test rules: each alert fires past its threshold and its duration, and stays silent below it.
+rule_files: [../rules/hosts.yml]
+evaluation_interval: 1m
+tests:
+  - name: memory
+    interval: 1m
+    input_series:
+      - {series: 'node_memory_MemAvailable_bytes{server="app"}', values: 10x20}
+      - {series: 'node_memory_MemTotal_bytes{server="app"}', values: 100x20}
+      - {series: 'node_memory_MemAvailable_bytes{server="workers"}', values: 20x20}
+      - {series: 'node_memory_MemTotal_bytes{server="workers"}', values: 100x20}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: MemoryHigh
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: MemoryHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, server: app}
+            exp_annotations: {summary: app has used more than 85% of its memory for 10 minutes., runbook: memory-high}
+  - name: disk above 80% and 90%
+    interval: 1m
+    input_series:
+      - {series: 'node_filesystem_avail_bytes{server="app",mountpoint="/"}', values: 15x20}
+      - {series: 'node_filesystem_size_bytes{server="app",mountpoint="/"}', values: 100x20}
+      - {series: 'node_filesystem_avail_bytes{server="workers",mountpoint="/"}', values: 8x20}
+      - {series: 'node_filesystem_size_bytes{server="workers",mountpoint="/"}', values: 100x20}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DiskAlmostFull
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: critical, server: workers, mountpoint: /}
+            exp_annotations: {summary: workers's disk is above 90%., runbook: disk-filling}
+      - eval_time: 16m
+        alertname: DiskFilling
+        exp_alerts:
+          - exp_labels: {severity: warning, server: app, mountpoint: /}
+            exp_annotations: {summary: app's disk is above 80% or will be full within 24 hours., runbook: disk-filling}
+          - exp_labels: {severity: warning, server: workers, mountpoint: /}
+            exp_annotations: {summary: workers's disk is above 80% or will be full within 24 hours., runbook: disk-filling}
+  - name: disk filling up within a day, and a disk that is not
+    interval: 1m
+    input_series:
+      - {series: 'node_filesystem_avail_bytes{server="app",mountpoint="/"}', values: 60-0.1x400}
+      - {series: 'node_filesystem_size_bytes{server="app",mountpoint="/"}', values: 100x400}
+      - {series: 'node_filesystem_avail_bytes{server="workers",mountpoint="/"}', values: 60x400}
+      - {series: 'node_filesystem_size_bytes{server="workers",mountpoint="/"}', values: 100x400}
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: DiskFilling
+        exp_alerts:
+          - exp_labels: {severity: warning, server: app, mountpoint: /}
+            exp_annotations: {summary: app's disk is above 80% or will be full within 24 hours., runbook: disk-filling}
+  - name: a unit that is not running
+    interval: 1m
+    input_series:
+      - {series: 'pons_expected_unit{server="app",unit="caddy.service"}', values: 1x10}
+      - {series: 'pons_expected_unit{server="app",unit="docker.service"}', values: 1x10}
+      - {series: 'node_systemd_unit_state{server="app",unit="caddy.service",state="active"}', values: '0x10'}
+      - {series: 'node_systemd_unit_state{server="app",unit="docker.service",state="active"}', values: 1x10}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, server: app, unit: caddy.service}
+            exp_annotations: {summary: caddy.service is not running on app., runbook: service-down}
+  - name: a container that is not running
+    interval: 1m
+    input_series:
+      - {series: 'pons_expected_container{server="workers",project="monitoring",service="loki"}', values: 1x10}
+      - {series: 'pons_expected_container{server="workers",project="monitoring",service="grafana"}', values: 1x10}
+      - {series: 'container_last_seen{server="workers",project="monitoring",service="grafana"}', values: 1x10}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, server: workers, project: monitoring, service: loki}
+            exp_annotations: {summary: monitoring loki is not running on workers., runbook: service-down}
+  - name: restarts
+    interval: 1m
+    input_series:
+      - {series: 'container_start_time_seconds{server="app",project="ai-prod",service="api"}', values: 1 2 3 4 5 5 5 5}
+      - {series: 'container_start_time_seconds{server="app",project="ai-prod",service="web"}', values: 1 2 2 2 2 2 2 2}
+      - {series: 'node_systemd_service_restart_total{server="workers",unit="docker.service"}', values: 0+1x20}
+      - {series: 'node_systemd_service_restart_total{server="workers",unit="cloudflared.service"}', values: 0+0x20}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceRestarting
+        exp_alerts:
+          - exp_labels: {severity: warning, server: app, project: ai-prod, service: api}
+            exp_annotations: {summary: ai-prod api on app started more than 3 times in 15 minutes., runbook: service-restarting}
+          - exp_labels: {severity: warning, server: workers, unit: docker.service}
+            exp_annotations: {summary: docker.service on workers started more than 3 times in 15 minutes., runbook: service-restarting}
+  - name: a server that stopped reporting, and one whose collection fails
+    interval: 1m
+    input_series:
+      - {series: 'up{job="host",server="app"}', values: 1x5 _x10}
+      - {series: 'up{job="host",server="workers"}', values: '0x15'}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ServerNotReporting
+        exp_alerts:
+          - exp_labels: {severity: critical, job: host, server: workers}
+            exp_annotations: {summary: No data from workers for 5 minutes., runbook: server-not-reporting}
+      - eval_time: 12m
+        alertname: ServerNotReporting
+        exp_alerts:
+          - exp_labels: {severity: critical, job: host, server: app}
+            exp_annotations: {summary: No data from app for 5 minutes., runbook: server-not-reporting}
+          - exp_labels: {severity: critical, job: host, server: workers}
+            exp_annotations: {summary: No data from workers for 5 minutes., runbook: server-not-reporting}

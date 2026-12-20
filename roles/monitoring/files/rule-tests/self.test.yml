@@ -1,0 +1,79 @@
+# promtool test rules for the monitoring's own alerts.
+rule_files: [../rules/self.yml]
+evaluation_interval: 1m
+tests:
+  - name: the watchdog always fires; the daily test only at 06:00 UTC
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: {severity: heartbeat}
+            exp_annotations: {summary: The monitoring is alive., runbook: monitoring-silent}
+      - eval_time: 5h59m
+        alertname: DailyTestAlert
+        exp_alerts: []
+      - eval_time: 6h5m
+        alertname: DailyTestAlert
+        exp_alerts:
+          - exp_labels: {severity: warning, test: 'true'}
+            exp_annotations: {summary: 'Daily test alert: mail from the monitoring reaches you.', runbook: test-mail-missing}
+      - eval_time: 6h15m
+        alertname: DailyTestAlert
+        exp_alerts: []
+  - name: every mail failing
+    interval: 1m
+    input_series:
+      - {series: 'alertmanager_notifications_failed_total{integration="email",reason="other"}', values: 0+1x20}
+      - {series: 'alertmanager_notifications_total{integration="email"}', values: 0+1x20}
+      - {series: 'alertmanager_notifications_total{integration="webhook"}', values: 0+1x20}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MailFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, server: workers}
+            exp_annotations: {summary: No alert mail could be sent for 10 minutes., runbook: mail-failing}
+  - name: some mail still works, or none was tried
+    interval: 1m
+    input_series:
+      - {series: 'alertmanager_notifications_failed_total{integration="email",reason="other"}', values: 0+1x20}
+      - {series: 'alertmanager_notifications_total{integration="email"}', values: 0+2x20}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MailFailing
+        exp_alerts: []
+  - name: nothing tried
+    interval: 1m
+    input_series:
+      - {series: 'alertmanager_notifications_failed_total{integration="email",reason="other"}', values: '0x20'}
+      - {series: 'alertmanager_notifications_total{integration="email"}', values: '0x20'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MailFailing
+        exp_alerts: []
+  - name: a part of the monitoring down, and rules failing
+    interval: 1m
+    input_series:
+      - {series: 'up{job="loki",server="workers"}', values: '0x30'}
+      - {series: 'up{job="grafana",server="workers"}', values: 1x30}
+      - {series: 'up{job="host",server="app"}', values: '0x30'}
+      - {series: 'prometheus_rule_evaluation_failures_total{server="workers"}', values: 0+1x30}
+      - {series: 'prometheus_notifications_errors_total{server="workers"}', values: '0x30'}
+      - {series: 'prometheus_notifications_dropped_total{server="workers"}', values: '0x30'}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: MonitoringPartDown
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: MonitoringPartDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: loki, server: workers}
+            exp_annotations: {summary: The monitoring's loki on workers does not answer., runbook: monitoring-part-down}
+      - eval_time: 21m
+        alertname: RulesFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, server: workers}
+            exp_annotations:
+              summary: Alert rules fail, or alerts cannot be handed to Alertmanager, on workers.
+              runbook: monitoring-part-down

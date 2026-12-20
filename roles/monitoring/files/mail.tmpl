@@ -1,0 +1,26 @@
+{{/* Alert mail (spec 003, contracts/alerts.md "Mail"). Only labels of data-model.md's Label set, never secrets. */}}
+
+{{ define "pons.subject" -}}
+{{- $critical := false -}}
+{{- range .Alerts.Firing }}{{ if eq .Labels.severity "critical" }}{{ $critical = true }}{{ end }}{{ end -}}
+{{- if .CommonLabels.test -}}[TEST] {{ .CommonAnnotations.summary }}
+{{- else -}}
+{{- if eq .Status "resolved" }}[RESOLVED]{{ else if $critical }}[CRITICAL]{{ else }}[WARNING]{{ end }} {{ or .GroupLabels.server "monitoring" }}:
+{{- if eq (len .Alerts) 1 }}{{ with index .Alerts 0 }} {{ .Labels.alertname }}{{ if or .Labels.env .Labels.service .Labels.unit }} ({{ with .Labels.env }}{{ . }} {{ end }}{{ or .Labels.service .Labels.unit }}){{ end }}{{ end }}
+{{- else }} {{ len .Alerts }} alerts{{ end -}}
+{{- end -}}
+{{- end }}
+
+{{ define "pons.text" -}}
+{{ range .Alerts -}}
+{{ .Labels.alertname }}, {{ .Labels.severity }}{{ if eq .Status "resolved" }}, resolved{{ end }}
+Server: {{ .Labels.server }}{{ with .Labels.env }}, environment {{ . }}{{ end }}{{ with .Labels.service }}, service {{ . }}{{ end }}{{ with .Labels.unit }}, unit {{ . }}{{ end }}
+Since: {{ .StartsAt.UTC.Format "2006-01-02 15:04 UTC" }}
+{{ .Annotations.summary }}
+Runbook: https://github.com/Okoyenta/pons/blob/main/docs/runbook.md#{{ .Annotations.runbook }}
+
+{{ end -}}
+Dashboard: https://grafana.appliedintelligent.com/d/overview
+{{ end }}
+
+{{ define "pons.html" }}<pre>{{ template "pons.text" . }}</pre>{{ end }}

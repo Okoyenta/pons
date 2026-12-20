@@ -1,0 +1,92 @@
+# The stack on workers (spec 003): settings, rules, dashboards, the size timer and the secrets.
+- name: Prometheus settings
+  ansible.builtin.copy:
+    src: prometheus.yml
+    dest: "{{ monitoring_folder }}/prometheus/prometheus.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Prometheus
+
+- name: Alert rules
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ monitoring_folder }}/prometheus/rules/"
+    owner: root
+    group: root
+    mode: "0644"
+  with_fileglob: rules/*.yml
+  notify: Reload Prometheus
+
+- name: Find alert rules the repository no longer has
+  ansible.builtin.find:
+    paths: "{{ monitoring_folder }}/prometheus/rules"
+    patterns: "*"
+  register: monitoring_rules_found
+
+- name: Remove them
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ monitoring_rules_found.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (item.path | basename) not in (query('ansible.builtin.fileglob', 'rules/*.yml') | map('basename'))
+  notify: Reload Prometheus
+
+- name: Loki settings
+  ansible.builtin.template:
+    src: loki.yml.j2
+    dest: "{{ monitoring_folder }}/loki/loki.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Loki
+
+- name: Alert mail template
+  ansible.builtin.copy:
+    src: mail.tmpl
+    dest: "{{ monitoring_folder }}/alertmanager/mail.tmpl"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Alertmanager
+
+# Copied whole and replaced whole: a dashboard removed from the repository disappears.
+- name: Grafana settings, data sources and dashboards
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ monitoring_folder }}/grafana/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  loop:
+    - { src: grafana.ini, dest: grafana.ini }
+    - { src: provisioning/, dest: provisioning/ }
+    - { src: dashboards/, dest: dashboards/ }
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart Grafana
+
+- name: Find dashboards the repository no longer has
+  ansible.builtin.find:
+    paths: "{{ monitoring_folder }}/grafana/dashboards"
+    patterns: "*"
+  register: monitoring_dashboards_found
+
+- name: Remove them
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ monitoring_dashboards_found.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (item.path | basename) not in (query('ansible.builtin.fileglob', 'dashboards/*.json') | map('basename'))
+  notify: Restart Grafana
+
+- name: Measure the monitoring's data
+  ansible.builtin.import_tasks: size.yml
+
+- name: Secrets
+  ansible.builtin.import_tasks: secrets.yml

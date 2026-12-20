@@ -1,0 +1,26 @@
+# Monitoring (spec 003). Exact versions, pinned by the digest of each image's multi-architecture index, each checked to
+# hold linux/arm64 on the day it was pinned. promtool and amtool in scripts/install-tools.sh have the same versions.
+monitoring_images:
+  prometheus: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+  alertmanager: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+  loki: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+  grafana: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+  alloy: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+
+# research.md R11. The stack on workers totals 1,344 MB, as the memory budget plans; Alloy comes out of the system
+# share. Go programs are told to stay at about 80% of their limit.
+monitoring_memory:
+  prometheus: { limit: 512m, go: 400MiB }
+  loki: { limit: 512m, go: 400MiB }
+  grafana: { limit: 256m, go: 200MiB }
+  alertmanager: { limit: 64m, go: 48MiB }
+  alloy: { limit: 192m, go: 150MiB }
+
+# research.md R10: 15 days of metrics, at most 6 GB; 7 days of logs, at about 30 KB a second at most.
+monitoring_metrics_retention: { time: 15d, size: 6GB }
+monitoring_logs_retention: 168h
+monitoring_logs_rate_mb: 0.03
+
+# Where the project lives, and where each deploy lists what must run (data-model.md, Expected service).
+monitoring_folder: /opt/pons/monitoring
+monitoring_metrics_folder: /var/lib/pons/metrics

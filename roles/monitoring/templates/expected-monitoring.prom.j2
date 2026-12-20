@@ -1,0 +1,9 @@
+# Written by pons (spec 003, data-model.md Expected service): the monitoring's containers on this server.
+# HELP pons_expected_container A container that must be running here.
+# TYPE pons_expected_container gauge
+pons_expected_container{project="monitoring",service="alloy"} 1
+{% if monitoring_stack %}
+{% for service in ['prometheus', 'alertmanager', 'loki', 'grafana'] %}
+pons_expected_container{project="monitoring",service="{{ service }}"} 1
+{% endfor %}
+{% endif %}
