@@ -173,7 +173,7 @@ description: "Tasks for Server Base"
 ## Phase 9: Polish
 
 - [ ] T057 A day after T046, run `connect` for `staging`, record V6, and correct the memory budget in `pons Infrastructure Repository Build Guide.md` if it does not fit (proof 12)
-- [ ] T058 Search every log, summary and issue of this work for secrets (proof 13); record the runs searched in `docs/proofs/0002-server-base.md`
+- [x] T058 Search every log, summary and issue of this work for secrets (proof 13); record the runs searched in `docs/proofs/0002-server-base.md`
 - [x] T059 [P] (owner) In terra, open the pull requests of proof 14: `site_monitors_enabled` for both names in `stacks/prod`, and row 20 of `docs/proofs/0011-split-pons-credentials.md`; the owner applies the first
 - [ ] T060 (owner) Tick the finished tasks here and brief 2 in the build guide's "Build order", and open the closing pull request "Record the proofs of the server base (no server change)"
 
