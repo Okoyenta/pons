@@ -1,0 +1,10 @@
+# Written by pons (spec 003). Dashboards come from the repository and cannot be saved from the web interface.
+apiVersion: 1
+providers:
+  - name: pons
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 0
+    options:
+      path: /etc/grafana/dashboards

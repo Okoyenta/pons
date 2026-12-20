@@ -1,0 +1,95 @@
+# Monitoring on production's servers (spec 003, contracts/workflow.md): the collector on app and workers, the
+# stack on workers. Shows what would change, waits for the owner, then changes app and after it workers.
+# Runbook: monitoring-* entries; drills: monitoring-rebuild and quickstart.md.
+name: monitoring
+run-name: >-
+  monitoring${{ inputs.drill != 'none' && format(', drill {0}', inputs.drill) || '' }}${{ inputs.test_mail && ', with a test mail' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: "A fault to cause on purpose (none undoes any drill; rebuild deletes the stored data)"
+        type: choice
+        required: true
+        default: none
+        options: [none, service-down, sender-stopped, mail-broken, rebuild]
+      test_mail:
+        description: Send one test mail after the run (after a credential rotation)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  # In `staging`, which holds the same servers' credentials and needs no approval, so that the owner reads
+  # this before approving `apply`. It holds no prod age key and reads no monitoring secret.
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Show what would change
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DRILL: ${{ inputs.drill }}
+        run: |
+          set -o pipefail
+          scripts/run-playbook.sh staging playbooks/monitoring.yml --check --diff --extra-vars "drill=$DRILL"
+
+  apply:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: prod
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Set up app, then workers
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          # Opens secrets/prod.sops.yaml for this run only.
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          DRILL: ${{ inputs.drill }}
+          TEST_MAIL: ${{ inputs.test_mail }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh prod playbooks/monitoring.yml --diff \
+            --extra-vars "drill=$DRILL test_mail=$TEST_MAIL" 2>&1 | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          { echo "### What changed"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"

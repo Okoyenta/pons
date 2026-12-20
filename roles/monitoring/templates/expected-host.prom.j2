@@ -1,0 +1,6 @@
+# Written by pons (spec 003, data-model.md Expected service): units that must run on this server.
+# HELP pons_expected_unit A systemd unit that must be running here.
+# TYPE pons_expected_unit gauge
+{% for unit in monitoring_expected_units %}
+pons_expected_unit{unit="{{ unit }}"} 1
+{% endfor %}

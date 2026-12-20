@@ -1,0 +1,70 @@
+# Written by pons (spec 003, contracts/alerts.md). Holds the mail login, the owner's address and the heartbeat
+# address, each written as a JSON string so no character can break the file: mode 0400, never shown in a diff, never in the repository.
+global:
+  resolve_timeout: 5m
+{% if monitoring_drill == 'mail-broken' %}
+  # The mail-broken drill: a port the mail service does not serve, so every send fails (research.md R16).
+  smtp_smarthost: {{ (monitoring_mail.host ~ ":2") | to_json }}
+{% else %}
+  smtp_smarthost: {{ (monitoring_mail.host ~ ":" ~ monitoring_mail.port) | to_json }}
+{% endif %}
+  smtp_from: {{ monitoring_mail.from | to_json }}
+  smtp_auth_username: {{ monitoring_mail.username | to_json }}
+  smtp_auth_password: {{ monitoring_mail.password | to_json }}
+  smtp_require_tls: true
+
+templates:
+  - /etc/alertmanager/mail.tmpl
+
+route:
+  receiver: owner
+  group_by: [server]
+  group_wait: 1m
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Proof of life for terra's outside heartbeat, every minute.
+    - matchers: [alertname="Watchdog"]
+      receiver: heartbeat
+      group_by: [alertname]
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 1m
+    # One mail a day, to see that mail still reaches the inbox and not spam.
+    - matchers: ['alertname=~"DailyTestAlert|TestAlert"']
+      receiver: test
+      group_by: [alertname]
+      group_wait: 0s
+      group_interval: 5m
+      repeat_interval: 24h
+
+inhibit_rules:
+  # A silent server: say that once, not every alert that follows from it.
+  - source_matchers: [alertname="ServerNotReporting"]
+    target_matchers: ['alertname!="ServerNotReporting"']
+    equal: [server]
+  # Mail failing cannot be mailed: stopping the heartbeat lets terra's outside service tell the owner.
+  - source_matchers: [alertname="MailFailing"]
+    target_matchers: [alertname="Watchdog"]
+
+receivers:
+  - name: owner
+    email_configs:
+      - to: {{ monitoring_owner.alert_mail_to | to_json }}
+        send_resolved: true
+        headers:
+          Subject: '{% raw %}{{ template "pons.subject" . }}{% endraw %}'
+        text: '{% raw %}{{ template "pons.text" . }}{% endraw %}'
+        html: '{% raw %}{{ template "pons.html" . }}{% endraw %}'
+  - name: test
+    email_configs:
+      - to: {{ monitoring_owner.alert_mail_to | to_json }}
+        send_resolved: false
+        headers:
+          Subject: '{% raw %}{{ template "pons.subject" . }}{% endraw %}'
+        text: '{% raw %}{{ template "pons.text" . }}{% endraw %}'
+        html: '{% raw %}{{ template "pons.html" . }}{% endraw %}'
+  - name: heartbeat
+    webhook_configs:
+      - url: {{ monitoring_heartbeat.url | to_json }}
+        send_resolved: false

@@ -2,3 +2,8 @@
 collections:
   - name: oracle.oci
     version: 5.5.0
+  # Spec 003: the monitoring project's containers, and secrets/prod.sops.yaml.
+  - name: community.docker
+    version: 5.4.2
+  - name: community.sops
+    version: 2.5.2

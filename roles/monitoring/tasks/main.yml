@@ -1,0 +1,122 @@
+# Monitoring on one server (spec 003): the collector everywhere, the stack on workers. Order: what must run, the
+# settings, the secrets, the project, health, the drills, then checks that data arrives.
+- name: Name this server for its metrics and logs
+  ansible.builtin.set_fact:
+    monitoring_server: "{{ group_names | select('match', '^role_') | first | regex_replace('^role_', '') }}"
+    monitoring_drill: "{{ drill | default('none') }}"
+
+- name: Make the folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode | default('0755') }}"
+  loop:
+    - { path: "{{ monitoring_folder }}" }
+    - { path: "{{ monitoring_folder }}/alloy" }
+    - { path: "{{ monitoring_metrics_folder }}" }
+    - { path: "{{ monitoring_folder }}/prometheus", stack: true }
+    - { path: "{{ monitoring_folder }}/prometheus/rules", stack: true }
+    - { path: "{{ monitoring_folder }}/alertmanager", stack: true }
+    - { path: "{{ monitoring_folder }}/loki", stack: true }
+    - { path: "{{ monitoring_folder }}/grafana", stack: true }
+    - { path: "{{ monitoring_folder }}/secrets", mode: "0700", stack: true }
+  loop_control:
+    label: "{{ item.path }}"
+  when: monitoring_stack or not item.stack | default(false)
+
+- name: List what must run here
+  ansible.builtin.template:
+    src: "{{ item }}.prom.j2"
+    dest: "{{ monitoring_metrics_folder }}/{{ item | regex_replace('^expected-', '') }}.prom"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [expected-host, expected-monitoring]
+
+- name: Expect a service that does not exist, for the service-down drill
+  ansible.builtin.copy:
+    content: |
+      # The service-down drill (spec 003, research.md R16). Removed by the next run with drill none.
+      pons_expected_container{project="drill",service="probe"} 1
+    dest: "{{ monitoring_metrics_folder }}/drill.prom"
+    owner: root
+    group: root
+    mode: "0644"
+  when: monitoring_drill == 'service-down'
+
+- name: Remove the drill's expectation
+  ansible.builtin.file:
+    path: "{{ monitoring_metrics_folder }}/drill.prom"
+    state: absent
+  when: monitoring_drill != 'service-down'
+
+- name: Collector settings
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: "{{ monitoring_folder }}/alloy/config.alloy"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the collector
+
+- name: The stack's settings, rules and dashboards
+  ansible.builtin.import_tasks: stack.yml
+  when: monitoring_stack
+
+- name: The project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ monitoring_folder }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+# Drops 15 days of metrics and 7 of logs: only with drill rebuild, agreed with the owner (runbook monitoring-rebuild).
+- name: Remove the stack and its data, for the rebuild drill
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_folder }}"
+    state: absent
+    remove_volumes: true
+  when: monitoring_drill == 'rebuild' and monitoring_stack and not ansible_check_mode
+
+# The preview shows the files above, image digests included; the project is not dry-run, because on a new server
+# its files do not exist yet.
+- name: Start what is not running, and replace what changed
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_folder }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+    wait: true
+    wait_timeout: 300
+  when: not ansible_check_mode
+
+- name: Make changed settings take effect
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until every part answers
+  ansible.builtin.uri:
+    url: "{{ item }}"
+    status_code: 200
+  loop: >-
+    {{ ['http://127.0.0.1:12345/-/ready']
+       + (['http://127.0.0.1:9090/-/ready', 'http://127.0.0.1:9093/-/ready', 'http://127.0.0.1:3100/ready',
+           'http://127.0.0.1:3000/api/health'] if monitoring_stack else []) }}
+  register: monitoring_ready
+  until: monitoring_ready.status == 200
+  retries: 30
+  delay: 10
+  when: not ansible_check_mode
+
+- name: Stop the alert sender, for the sender-stopped drill
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_folder }}"
+    state: stopped
+    services: [alertmanager]
+  when: monitoring_drill == 'sender-stopped' and monitoring_stack and not ansible_check_mode
+
+- name: Check that data arrives and alerts flow
+  ansible.builtin.import_tasks: checks.yml
+  when: monitoring_stack and not ansible_check_mode

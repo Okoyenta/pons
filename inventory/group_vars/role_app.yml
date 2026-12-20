@@ -2,3 +2,8 @@
 # as the other production server.
 reboot_time: "04:00"
 web_proxy: true
+# Monitoring (spec 003): only the collector here; it sends to workers. What must run on this server.
+monitoring_stack: false
+monitoring_expected_units: [docker.service, containerd.service, pons-firewall.service, cloudflared.service, caddy.service]
+# workers' private address, from the facts monitoring.yml reads first: it changes when terra replaces a server.
+monitoring_receiver_address: "{{ hostvars[groups['role_workers'][0]].ansible_facts.default_ipv4.address }}"

@@ -1,0 +1,49 @@
+# After a run on workers: data from every production server arrives, alerts flow, and Grafana answers
+# (contracts/workflow.md, Playbook step 5). A fresh collector needs a few minutes.
+- name: Metrics arrive from every production server
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9090/api/v1/query?query={{ 'count by (server) (up{job="host"} == 1)' | urlencode }}
+    return_content: true
+  register: monitoring_check_metrics
+  until: >-
+    monitoring_check_metrics.json is defined
+    and (monitoring_check_metrics.json.data.result | map(attribute='metric.server') | sort)
+        == (server_sets.prod.roles | sort)
+  retries: 20
+  delay: 15
+
+- name: Logs arrive from every production server
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3100/loki/api/v1/query?query={{ 'sum by (server) (count_over_time({source=~".+"}[10m]))' | urlencode }}
+    return_content: true
+  register: monitoring_check_logs
+  until: >-
+    monitoring_check_logs.json is defined
+    and (monitoring_check_logs.json.data.result | map(attribute='metric.server') | sort)
+        == (server_sets.prod.roles | sort)
+  retries: 20
+  delay: 15
+
+- name: The heartbeat alert reaches Alertmanager
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9093/api/v2/alerts?filter={{ 'alertname="Watchdog"' | urlencode }}
+    return_content: true
+  register: monitoring_check_watchdog
+  until: monitoring_check_watchdog.json is defined and monitoring_check_watchdog.json | length > 0
+  retries: 12
+  delay: 15
+  when: monitoring_drill != 'sender-stopped'
+
+- name: Send one test mail, after a credential rotation (runbook monitoring-credential-rotated)
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9093/api/v2/alerts
+    method: POST
+    body_format: json
+    body:
+      - labels: { alertname: TestAlert, severity: warning, server: workers, test: "true" }
+        annotations:
+          summary: "Test alert, sent on request by the monitoring workflow."
+          runbook: test-mail-missing
+    status_code: 200
+  when: test_mail | default(false) | bool and monitoring_drill != 'sender-stopped'
+  changed_when: true

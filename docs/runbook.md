@@ -160,3 +160,153 @@ the public history and the old key still opens them.
 1. Replace **every value** in each file that key opens, at the service it belongs to. An environment's key
    opens one file; the recovery key opens all four.
 2. Do the steps for a lost key, with the new values in the file.
+
+## monitoring-secrets
+
+`secrets/prod.sops.yaml` holds two values the monitoring needs (spec 003): `alert_mail_to`, the address alerts go
+to, and `grafana_admin_password`, Grafana's own login after Access. Only the owner writes it. Encrypting needs only
+the public keys in `.sops.yaml`, so no private key is needed on the laptop.
+
+1. Make a password of 32 characters or more in your password manager and keep it there: it is how you log in.
+2. From the repository, with `sops` 3.13 or later: `sops edit secrets/prod.sops.yaml`. It opens an editor (set
+   `EDITOR`, `notepad` works on Windows) and encrypts the file when you save and close it. Write exactly:
+
+   ```yaml
+   alert_mail_to: "<your address>"
+   grafana_admin_password: "<the password>"
+   ```
+
+   sops keeps the unencrypted copy only in a temporary file while the editor is open. To change a value later, run
+   the same command.
+3. `python3 scripts/check_secrets.py` must pass. Commit by pull request; it takes effect at the next `monitoring` run.
+
+Grafana's database is rebuilt at every start, so the password in the file is always the one that works.
+
+## memory-high
+
+`MemoryHigh`: a server has used more than 85% of its memory for 10 minutes. The next step is the kernel killing
+containers.
+
+1. Open the `containers` dashboard for that server: which container grew? Compare with its `mem_limit` and with the
+   memory budget in `pons Infrastructure Repository Build Guide.md`.
+2. A container at its limit is held there; it does not take the server down. Memory used outside containers points
+   at the system share (OS, `cloudflared`, Caddy, the collector).
+3. Shrink or move what grew by pull request, and correct the budget. Restarting it only buys time.
+
+## disk-filling
+
+`DiskFilling`: the root disk will be full within 24 hours at the last 6 hours' rate, or is above 80%.
+`DiskAlmostFull`: above 90%. A full disk stops databases, logs and updates.
+
+1. Open the `overview` dashboard: when did it start growing? Then the `monitoring` dashboard: monitoring's own data
+   is capped at 10 GB (`monitoring-data-large`).
+2. On the server, read only: `sudo du -xh --max-depth 2 / | sort -h | tail -20` and `docker system df`.
+3. Fix the cause by pull request (a log limit, a retention, an image clean-up). Never delete backups or a database's
+   files. The disk cannot grow without cost (terra).
+
+## service-down
+
+`ServiceDown`: something that should run on that server has not run for 5 minutes: a systemd unit (`unit` label) or
+a container (`project` and `service`). The list is in `/var/lib/pons/metrics/*.prom`, written by each deploy.
+
+1. Open the `logs` dashboard for that service; the last lines usually say why.
+2. A container: run that project's deploy again (for monitoring, the `monitoring` workflow). A unit: run `server`.
+3. If a deploy removed the service on purpose, its expected file must go with it: fix the deploy.
+4. `project="drill"` is the `service-down` drill: run `monitoring` with `drill: none`.
+
+## service-restarting
+
+`ServiceRestarting`: a container started more than 3 times, or a unit restarted more than 3 times, in 15 minutes.
+It may be running now and still broken.
+
+1. Open the `logs` dashboard for that service around the restarts. Look for out-of-memory: the `containers`
+   dashboard shows memory against the limit.
+2. Fix the cause by pull request: configuration, limit or version. Rolling back an app is reverting its version commit.
+
+## server-not-reporting
+
+`ServerNotReporting`: no data from a server for 5 minutes. Its other alerts are held back meanwhile.
+
+1. Is it running? terra's `server-down` alarm and the OCI console say. If not, follow terra's runbook.
+2. Running, but silent: the collector on it stopped, or `app` cannot reach `workers`' receiver (ports 12346 and
+   12347). Run `connect` for `staging`; then run `monitoring` with `drill: none`, which restarts the collector.
+3. If `workers` itself is silent, the whole monitoring may be down: the outside heartbeat (`monitoring-silent`) says.
+
+## monitoring-part-down
+
+`MonitoringPartDown`: one part of the monitoring (Prometheus, Loki, Alertmanager, Grafana or a collector) has not
+answered for 10 minutes. `RulesFailing`: rules cannot be evaluated, or Prometheus cannot hand alerts to
+Alertmanager. Either way, some alerts may be missing.
+
+1. Open the `monitoring` dashboard; then the `logs` dashboard for `project="monitoring"`.
+2. Run `monitoring` with `drill: none`: it restarts what is not running and waits for each part to be healthy.
+3. If a configuration was just changed, revert that pull request.
+
+## logs-dropped
+
+`LogsDropped`: Loki refused log lines in the last 10 minutes, because a service wrote more than the limit
+(research.md R10 of spec 003) or a line was too long. Those lines are lost; the disk is safe.
+
+1. In the `logs` dashboard, find the service whose volume jumped.
+2. Make that service quieter by pull request. Raise Loki's limits only if the real volume needs it, and check that
+   7 days still fit in the 10 GB share.
+
+## monitoring-data-large
+
+`MonitoringDataLarge`: Prometheus's and Loki's data together are above 9 GB of their 10 GB share on `workers`.
+Prometheus deletes its oldest data at 6 GB by itself; Loki keeps 7 days whatever their size.
+
+1. The `monitoring` dashboard shows which grew. Loki: see `logs-dropped`, and lower the ingestion limit by pull
+   request if needed. Prometheus: look for a metric with too many label values (a label that is not bounded).
+2. As a last resort, with the owner's agreement, the `rebuild` drill drops all monitoring data (`monitoring-rebuild`).
+
+## mail-failing
+
+`MailFailing`: every alert mail tried in the last 10 minutes failed. It cannot reach you by mail: while it fires,
+the heartbeat stops, so Better Stack's own mail tells you (`monitoring-silent`).
+
+1. Grafana's `monitoring` dashboard shows mails failed and the reason in Alertmanager's log (`logs` dashboard,
+   `service="alertmanager"`).
+2. Authentication errors: the mail credential changed. Follow `monitoring-credential-rotated`.
+3. Connection errors: check Oracle's Email Delivery status; terra warns separately about bounces and its daily limit.
+4. If the `mail-broken` drill is running, run `monitoring` with `drill: none`.
+
+## test-mail-missing
+
+The daily test mail (`[TEST] Daily test alert`, 06:00 UTC) did not arrive, or arrived in spam. Nothing else
+reports this: the mail was accepted, so no failure is counted.
+
+1. Look in spam. If it is there, mark it as not spam and add `monitoring@alerts.appliedintelligent.com` to your
+   contacts; tell terra's owner (SPF, DKIM, DMARC of `alerts.appliedintelligent.com`).
+2. If it is nowhere: is the monitoring alive (Better Stack shows the heartbeat)? Is `MailFailing` firing in Grafana?
+3. Run `monitoring` with `test_mail` to try again at once.
+
+## monitoring-silent
+
+Better Stack mailed that `prod alertmanager` sent nothing for 5 minutes (terra's heartbeat, its runbook
+`monitoring-silent`). Every other alert may be silent too.
+
+1. Can you open Grafana? If not, `workers` or the monitoring is down: check terra's `server-down` alarm, then run
+   `monitoring` with `drill: none`.
+2. If Grafana opens and `MailFailing` fires there, mail is the problem: see `mail-failing`. The heartbeat resumes by
+   itself once mail works.
+3. If a drill is running (`sender-stopped`, `mail-broken`), this is the expected result: run `drill: none`.
+4. Planned work longer than 5 minutes: accept the alert, or ask terra's owner to pause the heartbeat for the window.
+
+## monitoring-credential-rotated
+
+terra replaced the mail credential (`pons-alert-mail-smtp`) or the heartbeat address (`pons-betterstack-heartbeat`).
+The old mail credential keeps working until this is done, except after a leak.
+
+1. Run `monitoring` with `test_mail`. It reads both again from the vault, reloads Alertmanager and sends one test mail.
+2. Check the test mail arrived, and that Better Stack shows the heartbeat.
+3. Tell terra's owner it is done (alert-mail contract, item 6).
+
+## monitoring-rebuild
+
+Rebuild the monitoring stack from the repository, dropping all its data: 15 days of metrics and 7 of logs. Use it
+when data is damaged or to prove that a rebuild gives the same dashboards and rules (spec 003, SC-006).
+
+1. Agree it with the owner first.
+2. Run `monitoring` with `drill: rebuild`. It removes the project's containers and volumes on `workers`, then deploys.
+3. Check the four dashboards and that alerts and the heartbeat work. Nothing else is lost: Grafana keeps no state.

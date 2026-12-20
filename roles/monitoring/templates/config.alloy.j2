@@ -1,0 +1,242 @@
+// Written by pons (spec 003). The collector on {{ monitoring_server }}: host and container metrics, the journal and
+// container logs. Labels: data-model.md, Label set. Nothing else that identifies a container, image or path is kept.
+{% set receiver = ansible_facts.default_ipv4.address if monitoring_stack else monitoring_receiver_address %}
+
+// ---- Metrics -------------------------------------------------------------------------------------------------
+
+prometheus.exporter.unix "host" {
+  rootfs_path     = "/rootfs"
+  procfs_path     = "/host/proc"
+  sysfs_path      = "/host/sys"
+  set_collectors  = ["cpu", "diskstats", "filesystem", "loadavg", "meminfo", "netdev", "pressure", "systemd", "textfile", "time", "uname", "vmstat"]
+
+  filesystem {
+    mount_points_exclude = "^/(dev|proc|run|sys|snap|var/lib/docker/.+|var/lib/containerd/.+)($|/)"
+    fs_types_exclude     = "^(autofs|cgroup2?|devpts|devtmpfs|fusectl|mqueue|nsfs|overlay|proc|pstore|securityfs|squashfs|sysfs|tmpfs|tracefs)$"
+  }
+
+  systemd {
+    unit_include    = "({{ monitoring_expected_units | map('regex_escape') | map('replace', '\\', '\\\\') | join('|') }})"
+    enable_restarts = true
+  }
+
+  textfile {
+    directory = "{{ monitoring_metrics_folder }}"
+  }
+}
+
+prometheus.scrape "host" {
+  job_name        = "host"
+  targets         = prometheus.exporter.unix.host.targets
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.host.receiver]
+}
+
+// The unit's name is a label like any other service's.
+prometheus.relabel "host" {
+  rule {
+    source_labels = ["__name__", "name"]
+    regex         = "node_systemd_.+;(.+)"
+    target_label  = "unit"
+  }
+  rule {
+    action = "labeldrop"
+    regex  = "name"
+  }
+  forward_to = [prometheus.relabel.common.receiver]
+}
+
+prometheus.exporter.cadvisor "containers" {
+  docker_host                   = "unix:///var/run/docker.sock"
+  docker_only                   = true
+  housekeeping_interval         = "60s"
+  store_container_labels        = false
+  allowlisted_container_labels  = ["com.docker.compose.project", "com.docker.compose.service"]
+  enabled_metrics               = ["cpu", "memory", "oom_event"]
+}
+
+prometheus.scrape "containers" {
+  job_name        = "containers"
+  targets         = prometheus.exporter.cadvisor.containers.targets
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.containers.receiver]
+}
+
+prometheus.relabel "containers" {
+  // Only what the rules and dashboards use.
+  rule {
+    source_labels = ["__name__"]
+    regex         = "container_(cpu_usage_seconds_total|memory_working_set_bytes|spec_memory_limit_bytes|start_time_seconds|last_seen|oom_events_total)"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["container_label_com_docker_compose_project"]
+    target_label  = "project"
+  }
+  rule {
+    source_labels = ["container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  // Containers outside Compose have no project; nothing pons runs is one of them.
+  rule {
+    source_labels = ["project"]
+    regex         = ""
+    action        = "drop"
+  }
+  rule {
+    action = "labeldrop"
+    regex  = "id|image|name|cpu|container_label_.+"
+  }
+  forward_to = [prometheus.relabel.env.receiver]
+}
+
+prometheus.exporter.self "alloy" { }
+
+prometheus.scrape "alloy" {
+  job_name        = "alloy"
+  targets         = prometheus.exporter.self.alloy.targets
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.common.receiver]
+}
+
+// ai-prod -> prod, ai-staging -> staging, ai-shared -> shared, monitoring -> monitoring.
+prometheus.relabel "env" {
+  rule {
+    source_labels = ["project"]
+    regex         = "ai-(prod|staging|shared)"
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["project"]
+    regex         = "(monitoring)"
+    target_label  = "env"
+  }
+  forward_to = [prometheus.relabel.common.receiver]
+}
+
+// Every series says which server it is from; the address of a scrape is not kept.
+prometheus.relabel "common" {
+  rule {
+    target_label = "server"
+    replacement  = "{{ monitoring_server }}"
+  }
+  rule {
+    target_label = "instance"
+    replacement  = "{{ monitoring_server }}"
+  }
+  forward_to = [prometheus.remote_write.out.receiver]
+}
+
+// ---- Logs ----------------------------------------------------------------------------------------------------
+
+loki.relabel "journal" {
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+  forward_to = []
+}
+
+loki.source.journal "journal" {
+  path          = "/var/log/journal"
+  max_age       = "12h"
+  relabel_rules = loki.relabel.journal.rules
+  labels        = { source = "journal" }
+  forward_to    = [loki.process.common.receiver]
+}
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["project"]
+    regex         = "ai-(prod|staging|shared)"
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["project"]
+    regex         = "(monitoring)"
+    target_label  = "env"
+  }
+  rule {
+    source_labels = ["project"]
+    regex         = ""
+    action        = "drop"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.containers.output
+  labels     = { source = "container" }
+  forward_to = [loki.process.common.receiver]
+}
+
+loki.process "common" {
+  stage.static_labels {
+    values = { server = "{{ monitoring_server }}" }
+  }
+  forward_to = [loki.write.out.receiver]
+}
+
+// ---- Delivery ------------------------------------------------------------------------------------------------
+{% if monitoring_stack %}
+
+// app's collector sends here, on the private address only; the firewall admits app alone (contracts/network.md).
+prometheus.receive_http "app" {
+  http {
+    listen_address = "{{ receiver }}"
+    listen_port    = {{ monitoring_receiver_ports.metrics }}
+  }
+  forward_to = [prometheus.remote_write.out.receiver]
+}
+
+loki.source.api "app" {
+  http {
+    listen_address = "{{ receiver }}"
+    listen_port    = {{ monitoring_receiver_ports.logs }}
+  }
+  use_incoming_timestamp = true
+  forward_to             = [loki.write.out.receiver]
+}
+
+prometheus.remote_write "out" {
+  endpoint {
+    url = "http://127.0.0.1:9090/api/v1/write"
+  }
+}
+
+loki.write "out" {
+  endpoint {
+    url = "http://127.0.0.1:3100/loki/api/v1/push"
+  }
+}
+{% else %}
+
+prometheus.remote_write "out" {
+  endpoint {
+    url = "http://{{ receiver }}:{{ monitoring_receiver_ports.metrics }}/api/v1/metrics/write"
+  }
+}
+
+loki.write "out" {
+  endpoint {
+    url = "http://{{ receiver }}:{{ monitoring_receiver_ports.logs }}/loki/api/v1/push"
+  }
+}
+{% endif %}
