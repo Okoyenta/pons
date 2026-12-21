@@ -12,9 +12,17 @@ import jinja2
 ROOT = Path(__file__).resolve().parent.parent
 PORTS = {"metrics": 12346, "logs": 12347}
 SERVERS = {
-    "app": {"private_network": "10.10.0.0/16", "monitoring_senders": []},
-    "workers": {"private_network": "10.10.0.0/16", "monitoring_senders": ["10.10.1.137"]},
-    "uat": {"private_network": "10.20.0.0/16", "monitoring_senders": ["10.20.0.0/16"]},
+    "app": {"private_network": "10.10.0.0/16", "monitoring_senders": [], "database_clients": []},
+    "workers": {
+        "private_network": "10.10.0.0/16",
+        "monitoring_senders": ["10.10.1.137"],
+        "database_clients": ["10.10.1.137"],
+    },
+    "uat": {
+        "private_network": "10.20.0.0/16",
+        "monitoring_senders": ["10.20.0.0/16"],
+        "database_clients": ["10.20.0.0/16"],
+    },
 }
 
 
@@ -85,6 +93,10 @@ class FirewallRules(unittest.TestCase):
             tasks.index("Check the addresses that may send monitoring data"), tasks.index("Write the rules")
         )
         self.assertIn("monitoring_senders | length > 0 or 'role_workers' not in group_names", tasks)
+        self.assertLess(
+            tasks.index("Check the addresses that may reach the AI database"), tasks.index("Write the rules")
+        )
+        self.assertIn("database_clients | length > 0 or 'role_workers' not in group_names", tasks)
 
     def test_other_tables_are_left_alone(self):
         for text in self.rules.values():
@@ -93,6 +105,16 @@ class FirewallRules(unittest.TestCase):
             self.assertEqual(re.findall(r"delete .*", rules), ["delete table inet pons"])
         service = (ROOT / "roles/firewall/tasks/main.yml").read_text(encoding="utf-8")
         self.assertNotIn("ExecStop", service)
+
+    def test_the_ai_database_only_from_its_clients(self):
+        # Spec 004, contracts/network.md: above the drop of traffic from another machine to a container.
+        for server in ("workers", "uat"):
+            with self.subTest(server=server):
+                forwarded = self.forwarded[server]
+                rule = f"ip saddr {SERVERS[server]['database_clients'][0]} tcp dport 5432 accept"
+                self.assertIn(rule, forwarded)
+                self.assertLess(forwarded.index(rule), forwarded.index('iifname "enp0s6" drop'))
+        self.assertFalse([line for line in self.forwarded["app"] if "5432" in line])
 
     def test_containers(self):
         order = [
@@ -104,7 +126,8 @@ class FirewallRules(unittest.TestCase):
         ]
         for server, forwarded in self.forwarded.items():
             with self.subTest(server=server):
-                self.assertEqual(forwarded[-5:], order)
+                rest = [line for line in forwarded if "tcp dport 5432 accept" not in line]
+                self.assertEqual(rest[-5:], order)
 
 
 if __name__ == "__main__":

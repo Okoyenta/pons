@@ -120,5 +120,57 @@ class Connect(unittest.TestCase):
         self.assertIn("gateway: no answer for prod-app", output)
 
 
+@unittest.skipIf(sys.platform == "win32", "Ansible does not run on Windows")
+class DatabasesUnreachable(unittest.TestCase):
+    """The last play of connect.yml (spec 004): from dev or uat, a database that answers fails the run."""
+
+    def run_play(self, target, mysql_port):
+        import socket
+
+        import yaml
+
+        plays = yaml.safe_load((ROOT / "playbooks/connect.yml").read_text(encoding="utf-8"))
+        play = next(p for p in plays if p["name"] == "Prove the databases cannot be reached from here")
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        self.addCleanup(listener.close)
+        open_port = listener.getsockname()[1]
+        variables = {
+            "ansible_connection": "local",
+            "ansible_python_interpreter": sys.executable,
+            "mysql_address": "127.0.0.1",
+            "mysql_port": open_port if mysql_port == "open" else 9,
+            # TEST-NET-1: nothing answers there.
+            "prod_private_addresses": {"workers": "192.0.2.1"},
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "play.yml").write_text(json.dumps([play]))
+            (Path(folder) / "list.yml").write_text(json.dumps({"all": {"hosts": {"server": variables}}}))
+            result = subprocess.run(
+                ["ansible-playbook", "-i", "list.yml", "-e", f"target={target}", "play.yml"],
+                capture_output=True,
+                text=True,
+                cwd=folder,
+                env=os.environ | {"ANSIBLE_NOCOLOR": "1"},
+            )
+        return result.returncode, " ".join((result.stdout + result.stderr).split())
+
+    def test_no_answer_passes(self):
+        code, output = self.run_play("dev", "closed")
+        self.assertEqual(code, 0, output)
+        self.assertIn("no answer within 10 seconds", output)
+
+    def test_an_answer_fails(self):
+        code, output = self.run_play("uat", "open")
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("managed MySQL answered from server", output)
+
+    def test_other_targets_skip_it(self):
+        code, output = self.run_play("prod", "open")
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("answered", output)
+
+
 if __name__ == "__main__":
     unittest.main()

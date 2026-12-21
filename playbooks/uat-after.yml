@@ -102,6 +102,18 @@
           register: test_dropped
           changed_when: false
           failed_when: test_dropped.rc == 0 or 'timed out' not in test_dropped.stderr
+
+        # Spec 004 (contracts/network.md): the AI database's line, loaded, above the drop of traffic to containers. The
+        # database itself is tested by databases.yml on uat; this checks the rule the kernel holds.
+        - name: The firewall admits only the database clients to port 5432, before the drop
+          ansible.builtin.command:
+            cmd: nft list chain inet pons forwarded
+          register: test_forwarded
+          changed_when: false
+          failed_when: >-
+            test_forwarded.rc != 0
+            or ('ip saddr ' ~ private_network ~ ' tcp dport 5432 accept') not in test_forwarded.stdout
+            or test_forwarded.stdout.find('tcp dport 5432 accept') > test_forwarded.stdout.find('iifname')
       always:
         - name: Clean up
           ansible.builtin.command:

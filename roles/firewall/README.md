@@ -13,9 +13,12 @@ which carries terra's emergency access. `tests/test_firewall_rules.py` fails wit
 - A container cannot reach a service on the server itself.
 - Monitoring (spec 003): on `workers`, app's address may reach the collector's two receiver ports; on every server,
   containers may not send to those ports, so staging cannot reach production's monitoring.
+- The AI database (spec 004): on `workers`, only the addresses in `database_clients` (app's) may reach port 5432,
+  which the database publishes on the private address. Containers on `workers` reach it without crossing that drop.
 
 | Variable | From |
 |---|---|
 | `private_network` | `inventory/group_vars/env_*.yml`, a copy of terra's output `vcn_cidr` |
 | `monitoring_receiver_ports` | `inventory/group_vars/all.yml` (spec 003) |
 | `monitoring_senders` | `role_workers.yml`: app's address, from the facts read at the start of the run; `role_uat.yml`: uat's network. `all.yml`: empty elsewhere |
+| `database_clients` | `role_workers.yml`: app's address, from facts; `role_uat.yml`: uat's network. `all.yml`: empty elsewhere (spec 004) |

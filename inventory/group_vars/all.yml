@@ -43,3 +43,13 @@ monitoring_receiver_ports:
   logs: 12347
 # Addresses whose monitoring data a server's collector receives. None by default; set for workers and uat.
 monitoring_senders: []
+# Addresses that may reach the AI database port of a server (spec 004). None by default; set for workers and uat.
+database_clients: []
+# terra's prod output `server_private_ips`, copied by PR (spec 004, research.md R10; terra proof 0004). Only the
+# dev and uat proof uses it: a run there cannot read prod's facts. Everything else reads addresses from facts.
+prod_private_addresses:
+  app: 10.10.1.137
+  workers: 10.10.2.35
+# The managed MySQL, terra's output `mysql_endpoint`.
+mysql_address: 10.10.2.20
+mysql_port: 3306
