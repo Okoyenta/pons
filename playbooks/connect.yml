@@ -82,3 +82,37 @@
       loop: "{{ connect_facts.results }}"
       loop_control:
         label: "{{ inventory_hostname }}"
+
+# Spec 004 (contracts/workflows.md, "connect"): dev and uat must have no path to prod's databases. terra guarantees it;
+# this proves it from the server itself. Nothing is sent but a connection attempt.
+- name: Prove the databases cannot be reached from here
+  # Only for uat and dev; the variables it needs are not read for other targets.
+  hosts: "{{ 'all' if target | default('') in ['uat', 'dev'] else 'none' }}"
+  gather_facts: false
+  tasks:
+    - name: Try the managed MySQL and the AI database
+      ansible.builtin.wait_for:
+        host: "{{ item.host }}"
+        port: "{{ item.port }}"
+        state: started
+        timeout: 10
+      register: connect_database
+      failed_when: false
+      loop:
+        - { about: managed MySQL, host: "{{ mysql_address }}", port: "{{ mysql_port }}" }
+        - { about: AI database, host: "{{ prod_private_addresses.workers }}", port: 5432 }
+      loop_control:
+        label: "{{ item.about }}"
+
+    - name: Stop if a database answered
+      ansible.builtin.fail:
+        msg: "{{ item.item.about }} answered from {{ inventory_hostname }}: dev and uat must have no path to it"
+      # A timeout leaves a message; a connection that opened does not (failed_when hides `failed` itself).
+      when: item.msg is not defined
+      loop: "{{ connect_database.results }}"
+      loop_control:
+        label: "{{ item.item.about }}"
+
+    - name: Report that no database answered
+      ansible.builtin.debug:
+        msg: "no answer within 10 seconds from the managed MySQL or the AI database, as required"

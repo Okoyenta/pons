@@ -16,3 +16,6 @@ monitoring_expected_units:
   - apt-daily.timer
   - apt-daily-upgrade.timer
   - pons-monitoring-size.timer
+# Addresses that may reach the AI database on this server (spec 004, contracts/network.md): app's, from facts.
+database_clients: >-
+  {{ groups['role_app'] | map('extract', hostvars, ['ansible_facts', 'default_ipv4', 'address']) | list }}
