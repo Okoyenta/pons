@@ -72,6 +72,20 @@ class Compose(unittest.TestCase):
                     with self.subTest(server=server, service=name, port=port):
                         self.assertTrue(port.startswith("127.0.0.1:"))
 
+    def test_the_collector_listens_on_loopback_or_the_receiver_ports(self):
+        # Alloy runs in the host's network: every server it starts listens on the host. Each receiver starts a
+        # gRPC server too, on every interface unless told otherwise (drift, 2026-12-21).
+        config = (ROLE / "templates/config.alloy.j2").read_text(encoding="utf-8")
+        receivers = re.findall(
+            r'^(?:prometheus\.receive_http|loki\.source\.api) "\w+" \{\n(.*?)^\}', config, re.MULTILINE | re.DOTALL
+        )
+        self.assertEqual(len(receivers), 2)
+        for body in receivers:
+            with self.subTest(body=body[:40]):
+                grpc = re.search(r"grpc \{(.*?)\}", body, re.DOTALL)
+                self.assertIsNotNone(grpc)
+                self.assertIn('listen_address = "127.0.0.1"', grpc[1])
+
     def test_the_collector_reads_the_host(self):
         for project in self.servers.values():
             alloy = project["services"]["alloy"]

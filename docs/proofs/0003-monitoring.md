@@ -17,7 +17,7 @@ after the agent read the preview.
 | 11 | `drill: service-down`, then `none` | `[CRITICAL] … ServiceDown` with a runbook link; `[RESOLVED]` after | 2026-12-21, [run 50787604874](https://github.com/Okoyenta/pons/actions/runs/50787604874) put a made-up service on both servers at 11:20. The owner confirmed `ServiceDown` mails for `app` and `workers` by 11:30, each naming `drill probe`, with a runbook link that opens `service-down`. Undone at 11:46 by [run 50792255715](https://github.com/Okoyenta/pons/actions/runs/50792255715) |
 | 20 | Search every log of this work, its pull requests and the repository for the three credentials and the heartbeat address's path | none | 2026-12-21: 84 job logs of the 98 pons runs since 2026-12-20 (the other 14 had only skipped jobs), the 3 terra uat runs, pull requests 14 to 22 with their comments, and the repository's whole history. Searched for the alert address, OCI mail login names, the heartbeat path, private and age keys, and 24+ character strings mixing upper case, lower case and digits. None found. What matched and was checked: Docker's and Caddy's public signing keys in the `--diff` of a fresh uat, commit and image hashes, and the encoded start-up script proof 0002 row 13 already checked. **Loki is not searched yet**: its port is open on `workers` only (row F4) |
 
-`drift` compares the monitoring too since pull request 23 (research.md R15).
+`drift` compares the monitoring too since pull request 23 (research.md R15); uat and dev, which have no monitoring, compare the server base only. Pull request 23 passed on a new uat in [run 50803836746](https://github.com/Okoyenta/pons/actions/runs/50803836746).
 
 ## Still open
 
@@ -53,3 +53,8 @@ before any server, the fourth deployed the stack and stopped at its check, the f
   relabel rules, mounts systemd's private socket and gives the collector the host's cgroups.
 - Until pull request 22, `ServerNotReporting` fired for both servers, which were up: those mails were false.
 - A uat pass opens the gate only on a new uat. Plan two uat runs as two creates.
+- The first `drift` with monitoring ([run 50809621847](https://github.com/Okoyenta/pons/actions/runs/50809621847),
+  2026-12-21) found monitoring as the repository describes it, but the server check failed on `prod-workers`: the
+  collector listened on two random ports on every interface ([issue 24](https://github.com/Okoyenta/pons/issues/24)).
+  Each receiver also starts a gRPC server, unused, which by default listens everywhere. The firewall kept them
+  unreachable: `workers` admits only `app`, on ports 12346 and 12347. Pull request 25 binds both to `127.0.0.1`.
