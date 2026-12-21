@@ -220,6 +220,11 @@ prometheus.receive_http "app" {
     listen_address = "{{ receiver }}"
     listen_port    = {{ monitoring_receiver_ports.metrics }}
   }
+  // Unused, but started anyway, by default on every interface and a random port (drift, 2026-12-21).
+  grpc {
+    listen_address = "127.0.0.1"
+    listen_port    = 0
+  }
   forward_to = [prometheus.remote_write.out.receiver]
 }
 
@@ -227,6 +232,11 @@ loki.source.api "app" {
   http {
     listen_address = "{{ receiver }}"
     listen_port    = {{ monitoring_receiver_ports.logs }}
+  }
+  // Unused, but started anyway, by default on every interface and a random port (drift, 2026-12-21).
+  grpc {
+    listen_address = "127.0.0.1"
+    listen_port    = 0
   }
   use_incoming_timestamp = true
   forward_to             = [loki.write.out.receiver]
