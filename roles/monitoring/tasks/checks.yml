@@ -1,28 +1,87 @@
 # After a run on workers: data from every production server arrives, alerts flow, and Grafana answers
 # (contracts/workflow.md, Playbook step 5). A fresh collector needs a few minutes.
-- name: Metrics arrive from every production server
-  ansible.builtin.uri:
-    url: http://127.0.0.1:9090/api/v1/query?query={{ 'count by (server) (up{job="host"} == 1)' | urlencode }}
-    return_content: true
-  register: monitoring_check_metrics
-  until: >-
-    monitoring_check_metrics.json is defined
-    and (monitoring_check_metrics.json.data.result | map(attribute='metric.server') | sort)
-        == (server_sets.prod.roles | sort)
-  retries: 20
-  delay: 15
+- name: Data arrives, or say why not
+  block:
+    - name: Metrics arrive from every production server
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/api/v1/query?query={{ 'count by (server) (up{job="host"} == 1)' | urlencode }}
+        return_content: true
+      register: monitoring_check_metrics
+      until: >-
+        monitoring_check_metrics.json is defined
+        and (monitoring_check_metrics.json.data.result | map(attribute='metric.server') | sort)
+            == (server_sets.prod.roles | sort)
+      retries: 20
+      delay: 15
 
-- name: Logs arrive from every production server
-  ansible.builtin.uri:
-    url: http://127.0.0.1:3100/loki/api/v1/query?query={{ 'sum by (server) (count_over_time({source=~".+"}[10m]))' | urlencode }}
-    return_content: true
-  register: monitoring_check_logs
-  until: >-
-    monitoring_check_logs.json is defined
-    and (monitoring_check_logs.json.data.result | map(attribute='metric.server') | sort)
-        == (server_sets.prod.roles | sort)
-  retries: 20
-  delay: 15
+    - name: Logs arrive from every production server
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3100/loki/api/v1/query?query={{ 'sum by (server) (count_over_time({source=~".+"}[10m]))' | urlencode }}
+        return_content: true
+      register: monitoring_check_logs
+      until: >-
+        monitoring_check_logs.json is defined
+        and (monitoring_check_logs.json.data.result | map(attribute='metric.server') | sort)
+            == (server_sets.prod.roles | sort)
+      retries: 20
+      delay: 15
+
+  # What Prometheus holds and what the collector on workers reports. None of it carries a secret: this collector
+  # sends without a login, and these are series labels, component states and the collector's own warnings.
+  rescue:
+    - name: Ask Prometheus what it holds
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/api/v1/query?query={{ item | urlencode }}
+        return_content: true
+      loop:
+        - count by (job, server) ({__name__=~".+"})
+        - up
+        - sum by (code) (prometheus_http_requests_total{handler="/api/v1/write"})
+      register: monitoring_diag_prometheus
+
+    - name: Ask the collector which parts are unhealthy
+      ansible.builtin.uri:
+        url: http://127.0.0.1:12345/api/v0/web/components
+        return_content: true
+      register: monitoring_diag_components
+      failed_when: false
+
+    - name: Ask the collector how its sending goes
+      ansible.builtin.uri:
+        url: http://127.0.0.1:12345/metrics
+        return_content: true
+      register: monitoring_diag_alloy
+      failed_when: false
+
+    - name: Read the collector's last warnings
+      ansible.builtin.command:
+        argv: [docker, compose, --project-directory, "{{ monitoring_folder }}", logs, --no-color, --tail, "300", alloy]
+      register: monitoring_diag_logs
+      changed_when: false
+      failed_when: false
+
+    - name: Show what was found
+      ansible.builtin.debug:
+        msg:
+          prometheus: "{{ monitoring_diag_prometheus.results | map(attribute='json.data.result') | list }}"
+          unhealthy: >-
+            {{ (monitoring_diag_components.json | default([]))
+               | rejectattr('health.state', 'equalto', 'healthy')
+               | map(attribute='localID') | zip((monitoring_diag_components.json | default([]))
+               | rejectattr('health.state', 'equalto', 'healthy') | map(attribute='health')) | list }}
+          sending: >-
+            {{ (monitoring_diag_alloy.content | default('')).splitlines()
+               | select('match', '^(prometheus_remote_storage_(samples|exemplars)_(total|failed_total|dropped_total)'
+                                 ~ '|prometheus_remote_write_wal_samples_appended_total'
+                                 ~ '|prometheus_scrape_targets_gauge|prometheus_target_scrapes_[a-z_]+total)')
+               | list }}
+          warnings: >-
+            {{ ((monitoring_diag_logs.stdout_lines | default([]))
+               | select('search', 'level=(warn|error)') | list)[-20:] }}
+
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: Monitoring data did not arrive; the task above says what Prometheus and the collector see.
 
 - name: The heartbeat alert reaches Alertmanager
   ansible.builtin.uri:
