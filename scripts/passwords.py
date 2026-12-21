@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Make every database password the repository still lacks, encrypted with public keys only (spec 004, R3).
+
+usage: scripts/passwords.py [--add <product>] [repository folder]
+
+With --add, first adds the product to environments/products.yml. Then, for every login of
+specs/004-databases/data-model.md "Login" whose file is missing, generates a password and writes it as
+secrets/<env>/<engine>/<login>.sops.yaml, encrypted by sops for the keys .sops.yaml names for that path.
+
+A password never leaves this process except on sops's standard input: it is never an argument, an
+environment variable, a file in plain text, or printed. Only paths are printed.
+
+exit 0: done   1: sops failed (its message, which holds no value)   2: wrong usage, or an invalid product
+"""
+
+import re
+import secrets
+import string
+import subprocess
+import sys
+from pathlib import Path
+
+import yaml
+
+PRODUCTS_FILE = Path("environments/products.yml")
+# data-model.md, Product.name: becomes <p>_staging, within MySQL's 32 characters, with no `_` to blur the split.
+PRODUCT_NAME = re.compile(r"[a-z][a-z0-9]{1,19}")
+# Names a product may not take, because its logins would be another login's (data-model.md, Login).
+RESERVED = {"ai", "backup", "metrics", "keycloak", "killbill"}
+# data-model.md, Password file.content: 40 characters, nothing to quote in a connection string, a shell or YAML.
+ALPHABET = string.ascii_letters + string.digits
+LENGTH = 40
+# data-model.md, Login: the logins whose passwords live in the repository, by environment and engine.
+FIXED = (
+    ("prod", "mysql", "backup_prod"),
+    ("prod", "mysql", "metrics"),
+    ("prod", "postgres", "ai_prod"),
+    ("prod", "postgres", "backup_prod"),
+    ("prod", "postgres", "metrics"),
+    ("staging", "mysql", "backup_staging"),
+    ("staging", "postgres", "ai_staging"),
+    ("staging", "postgres", "backup_staging"),
+    ("shared", "mysql", "keycloak"),
+)
+
+
+class Refused(Exception):
+    """Wrong usage or an invalid product: exit 2."""
+
+
+def read_products(root):
+    data = yaml.safe_load((root / PRODUCTS_FILE).read_text(encoding="utf-8")) or {}
+    products = data.get("products")
+    if not isinstance(products, list) or not all(isinstance(p, str) and PRODUCT_NAME.fullmatch(p) for p in products):
+        raise Refused(f"{PRODUCTS_FILE}: products must be a list of valid names")
+    return products
+
+
+def add_product(root, name):
+    """Add one product to the list, keeping the file's comments. The list is one line: products: [a, b]."""
+    if not PRODUCT_NAME.fullmatch(name) or name in RESERVED:
+        raise Refused(
+            f"invalid product name {name!r}: lower-case letters and digits, 2 to 20, starting with a letter,"
+            f" and not one of {', '.join(sorted(RESERVED))}"
+        )
+    products = read_products(root)
+    if name in products:
+        raise Refused(f"{name} is already listed")
+    path = root / PRODUCTS_FILE
+    text = path.read_text(encoding="utf-8")
+    line = re.compile(r"^products:.*$", re.MULTILINE)
+    if len(line.findall(text)) != 1:
+        raise Refused(f"{PRODUCTS_FILE}: expected one line starting with 'products:'")
+    text = line.sub(lambda _: f"products: [{', '.join([*products, name])}]", text)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    if read_products(root) != [*products, name]:
+        raise Refused(f"{PRODUCTS_FILE}: the list did not read back as written")
+
+
+def logins(products):
+    """Every (environment, engine, login) whose password the repository holds, in data-model.md's order."""
+    for product in products:
+        yield ("prod", "mysql", f"{product}_prod")
+        yield ("staging", "mysql", f"{product}_staging")
+    yield from FIXED
+
+
+def password_path(environment, engine, login):
+    return Path("secrets") / environment / engine / f"{login}.sops.yaml"
+
+
+def encrypt(root, path):
+    """Generate one password and write it encrypted to path. Return sops's error, or None."""
+    value = "".join(secrets.choice(ALPHABET) for _ in range(LENGTH))
+    # No filename: sops reads standard input, and takes its rule and keys from the override. The arguments are fixed
+    # words and a path this script built from the data model; no shell is involved.
+    types = ["--input-type", "yaml", "--output-type", "yaml"]
+    command = ["sops", "encrypt", *types, "--filename-override", path.as_posix()]
+    done = subprocess.run(  # noqa: S603
+        command,
+        input=f"password: {value}\n",
+        capture_output=True,
+        text=True,
+        cwd=root,
+        check=False,
+    )
+    del value
+    if done.returncode != 0 or "ENC[" not in done.stdout:
+        # sops does not echo its input; the message is still cut to its last line, just in case.
+        return (done.stderr.strip().splitlines() or ["no output"])[-1]
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_text(done.stdout, encoding="utf-8", newline="\n")
+    return None
+
+
+def main(arguments):
+    product = None
+    if arguments[:1] == ["--add"]:
+        if len(arguments) < 2:
+            print(__doc__, file=sys.stderr)
+            return 2
+        product, arguments = arguments[1], arguments[2:]
+    if len(arguments) > 1 or (arguments and arguments[0].startswith("-")):
+        print(__doc__, file=sys.stderr)
+        return 2
+    root = Path(arguments[0]) if arguments else Path(__file__).resolve().parent.parent
+    try:
+        if product is not None:
+            add_product(root, product)
+            print(f"added {product} to {PRODUCTS_FILE.as_posix()}")
+        wanted = [password_path(*login) for login in logins(read_products(root))]
+    except (Refused, OSError, yaml.YAMLError) as error:
+        print(f"passwords: {error}", file=sys.stderr)
+        return 2
+
+    added = 0
+    for path in wanted:
+        if (root / path).exists():
+            continue
+        error = encrypt(root, path)
+        if error is not None:
+            print(f"passwords: sops could not encrypt {path.as_posix()}: {error}", file=sys.stderr)
+            return 1
+        print(f"added {path.as_posix()}")
+        added += 1
+    if not added:
+        print("nothing to add")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
