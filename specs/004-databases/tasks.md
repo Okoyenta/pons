@@ -57,16 +57,22 @@ Phase 10. Checkpoints mark each.
 
 **Checkpoint**: only `app` can reach `workers:5432`; dev and uat are proved to have no path.
 
+Implementation notes (2026-12-21): T001 and T003 move to PR 4's branch, the first to use them (Constitution XI).
+T013 to T020 are on the branch `004-databases-passwords`. `passwords.py` refuses product names that would collide
+with a fixed login (`ai`, `backup`, `metrics`, `keycloak`, `killbill`), and `tests/test_workflow_queues.py` now
+recognises a secret by `${{ secrets.` only. research.md R4 was corrected: `workers` is in the data subnet
+(10.10.2.35), so MySQL logins use the private network `10.10.0.0/255.255.0.0`, not `10.10.1.%`.
+
 ### PR 2: password generation with public keys only
 
-- [ ] T013 Amend `.specify/memory/constitution.md` to 1.2.0 as approved on 2026-12-21: Principle V and the Secrets row add `secrets/<env>/**/*.sops.yaml`; the Runtime row adds the Compose project `databases`; Last Amended set to the merge date; reason in the PR (plan.md Complexity Tracking)
-- [ ] T014 [P] Add one `creation_rules` entry per environment (`staging`, `prod`, `shared`) for `^secrets[/\\]<env>[/\\](mysql|postgres)[/\\][a-z0-9_]+\.sops\.yaml$`, with the same two recipients as that environment's main file, in `.sops.yaml` (data-model `Password file.path`, `Password file.recipients`)
-- [ ] T015 [P] Write tests first for the new layout in `tests/test_check_secrets.py`: a file under `secrets/<env>/<engine>/` passes when encrypted to that environment's key and the recovery key; fails with another environment's key, with a second key besides `password`, or under an unknown engine or environment (data-model `Password file.path`, `Password file.content`)
-- [ ] T016 Extend `scripts/check_secrets.py` to walk `secrets/<env>/**` with the same encryption and recipient tests, and to refuse any key but `password`
-- [ ] T017 [P] Create `environments/products.yml` with `products: []` and a header comment (research.md R12; data-model `Product.name`)
-- [ ] T018 Write `tests/test_passwords.py` first, with a stub `sops` on `PATH`: the exact set of files for a product list (data-model `Login.Password file`); nothing for logins whose file exists; `--add` refuses an invalid or existing name (data-model `Product.name`); no generated value on stdout, stderr, in any argument or environment variable passed to `sops`, or in any plain-text file; 40 characters from `[A-Za-z0-9]` reach the stub's stdin (data-model `Password file.content`)
-- [ ] T019 Write `scripts/passwords.py` (contracts/workflows.md "scripts/passwords.py"; research.md R3): the login list per product and the fixed logins from data-model `Login`; `secrets.choice`; `sops encrypt --filename-override <path> /dev/stdin`; prints paths only
-- [ ] T020 Write `.github/workflows/passwords.yml` (contracts/workflows.md): `workflow_dispatch`, input `product`, refuse refs other than `main`, `permissions: contents: write` on the job only, no environment, checkout without persisted credentials then push with the job token to `passwords/<run number>`, summary with the paths and the compare link; pin actions by commit as the other workflows do (data-model `Password file.made by`)
+- [X] T013 Amend `.specify/memory/constitution.md` to 1.2.0 as approved on 2026-12-21: Principle V and the Secrets row add `secrets/<env>/**/*.sops.yaml`; the Runtime row adds the Compose project `databases`; Last Amended set to the merge date; reason in the PR (plan.md Complexity Tracking)
+- [X] T014 [P] Add one `creation_rules` entry per environment (`staging`, `prod`, `shared`) for `^secrets[/\\]<env>[/\\](mysql|postgres)[/\\][a-z0-9_]+\.sops\.yaml$`, with the same two recipients as that environment's main file, in `.sops.yaml` (data-model `Password file.path`, `Password file.recipients`)
+- [X] T015 [P] Write tests first for the new layout in `tests/test_check_secrets.py`: a file under `secrets/<env>/<engine>/` passes when encrypted to that environment's key and the recovery key; fails with another environment's key, with a second key besides `password`, or under an unknown engine or environment (data-model `Password file.path`, `Password file.content`)
+- [X] T016 Extend `scripts/check_secrets.py` to walk `secrets/<env>/**` with the same encryption and recipient tests, and to refuse any key but `password`
+- [X] T017 [P] Create `environments/products.yml` with `products: []` and a header comment (research.md R12; data-model `Product.name`)
+- [X] T018 Write `tests/test_passwords.py` first, with a stub `sops` on `PATH`: the exact set of files for a product list (data-model `Login.Password file`); nothing for logins whose file exists; `--add` refuses an invalid or existing name (data-model `Product.name`); no generated value on stdout, stderr, in any argument or environment variable passed to `sops`, or in any plain-text file; 40 characters from `[A-Za-z0-9]` reach the stub's stdin (data-model `Password file.content`)
+- [X] T019 Write `scripts/passwords.py` (contracts/workflows.md "scripts/passwords.py"; research.md R3): the login list per product and the fixed logins from data-model `Login`; `secrets.choice`; `sops encrypt --filename-override <path> /dev/stdin`; prints paths only
+- [X] T020 Write `.github/workflows/passwords.yml` (contracts/workflows.md): `workflow_dispatch`, input `product`, refuse refs other than `main`, `permissions: contents: write` on the job only, no environment, checkout without persisted credentials then push with the job token to `passwords/<run number>`, summary with the paths and the compare link; pin actions by commit as the other workflows do (data-model `Password file.made by`)
 - [ ] T021 Run `scripts/checks.sh` (actionlint included), open PR 2 titled "Generate database passwords in CI, encrypted with each environment's public key"; merge after `checks` passes (no uat: no server-level path)
 - [ ] T022 (owner) Start `passwords` from `main` with `product: lumen`; open PR 3 from the summary's link; check it holds one list line and the 11 files of Step 1, and that the run log shows paths only; merge after `checks`
 
