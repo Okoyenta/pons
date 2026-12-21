@@ -72,6 +72,15 @@ class ReadSecret(unittest.TestCase):
         self.assertIn("vault: could not read pons-betterstack-heartbeat for prod (404)", err)
         self.assertNotIn(PASSWORD, err)
 
+    def test_code_error_says_where_without_its_text(self):
+        class Broken(FakeClient):
+            def get_secret_bundle_by_name(self, secret_name, vault_id):
+                return SimpleNamespace(data=SimpleNamespace(secret_bundle_content=None))
+
+        code, out, err = self.run_script("prod", "pons-x", client=Broken())
+        self.assertEqual((code, out), (1, ""))
+        self.assertRegex(err, r"\(AttributeError content at vault\.py:\d+ in read\)")
+
     def test_content_that_is_not_an_object_is_not_printed(self):
         for content in (PASSWORD, json.dumps([PASSWORD]), json.dumps(PASSWORD)):
             with self.subTest(content=content):
