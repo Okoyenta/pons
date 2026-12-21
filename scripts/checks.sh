@@ -21,9 +21,16 @@ syntax() {
   return "$bad"
 }
 
+# Spec 003: the rules parse, and each alert fires and stays silent as its tests say.
+rules() {
+  promtool check rules roles/monitoring/files/rules/*.yml &&
+    (cd roles/monitoring/files && promtool test rules rule-tests/*.test.yml)
+}
+
 check "files and formatting" pre-commit run --all-files --show-diff-on-failure
 check "ansible-lint" ansible-lint
 check "playbook syntax" syntax
+check "alert rules" rules
 check "Python lint" ruff check .
 check "Python format" ruff format --check --diff .
 check "secrets are encrypted" python3 scripts/check_secrets.py

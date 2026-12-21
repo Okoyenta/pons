@@ -1,0 +1,15 @@
+#!/bin/sh
+# Written by pons (spec 003, data-model.md Directory size). The size of the monitoring's data, for MonitoringDataLarge.
+set -eu
+folder=/var/lib/pons/metrics
+tmp="$(mktemp "$folder/.size.XXXXXX")"
+{
+  echo '# HELP pons_directory_bytes Size of a monitoring data folder.'
+  echo '# TYPE pons_directory_bytes gauge'
+  for dir in prometheus loki; do
+    bytes="$(du -sb "/var/lib/docker/volumes/monitoring-$dir/_data" | cut -f1)"
+    echo "pons_directory_bytes{dir=\"$dir\"} $bytes"
+  done
+} > "$tmp"
+chmod 0644 "$tmp"
+mv "$tmp" "$folder/size.prom"

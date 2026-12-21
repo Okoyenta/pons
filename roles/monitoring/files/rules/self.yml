@@ -1,0 +1,49 @@
+# The monitoring watches itself (spec 003, FR-006, FR-011 to FR-013; contracts/alerts.md).
+groups:
+  - name: self
+    rules:
+      # Always firing: Alertmanager sends it to terra's outside heartbeat every minute. Silence means trouble.
+      - alert: Watchdog
+        expr: vector(1)
+        labels: { severity: heartbeat }
+        annotations:
+          summary: "The monitoring is alive."
+          runbook: monitoring-silent
+
+      # Every mail tried in 10 minutes failed. It inhibits Watchdog, so the outside service tells the owner.
+      - alert: MailFailing
+        expr: >-
+          sum(increase(alertmanager_notifications_failed_total{integration="email"}[10m])) > 0
+          and sum(increase(alertmanager_notifications_failed_total{integration="email"}[10m]))
+            >= sum(increase(alertmanager_notifications_total{integration="email"}[10m]))
+        labels: { severity: critical, server: workers }
+        annotations:
+          summary: "No alert mail could be sent for 10 minutes."
+          runbook: mail-failing
+
+      # One mail a day at 06:00 UTC: the only way to see that mail lands in the inbox and not in spam.
+      - alert: DailyTestAlert
+        expr: vector(1) and on () hour() == 6 and on () minute() < 10
+        labels: { severity: warning, test: "true" }
+        annotations:
+          summary: "Daily test alert: mail from the monitoring reaches you."
+          runbook: test-mail-missing
+
+      - alert: MonitoringPartDown
+        expr: up{job=~"prometheus|alertmanager|loki|grafana|alloy"} == 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The monitoring's {{ $labels.job }} on {{ $labels.server }} does not answer."
+          runbook: monitoring-part-down
+
+      - alert: RulesFailing
+        expr: >-
+          increase(prometheus_rule_evaluation_failures_total[10m]) > 0
+          or increase(prometheus_notifications_errors_total[10m]) > 0
+          or increase(prometheus_notifications_dropped_total[10m]) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Alert rules fail, or alerts cannot be handed to Alertmanager, on {{ $labels.server }}."
+          runbook: monitoring-part-down

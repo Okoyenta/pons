@@ -1,0 +1,20 @@
+# Monitoring stays within its share (spec 003, research.md R10; contracts/alerts.md).
+groups:
+  - name: limits
+    rules:
+      - alert: LogsDropped
+        expr: sum by (server) (increase(loki_discarded_samples_total[10m])) > 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Loki on {{ $labels.server }} is dropping log lines over its limits."
+          runbook: logs-dropped
+
+      # Written every 15 minutes by pons-monitoring-size.timer (data-model.md, Directory size).
+      - alert: MonitoringDataLarge
+        expr: sum by (server) (pons_directory_bytes) > 9e9
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Monitoring data on {{ $labels.server }} is above 9 GB of its 10 GB share."
+          runbook: monitoring-data-large

@@ -1,0 +1,96 @@
+# Monitoring on production's servers (spec 003, contracts/workflow.md): the collector on app and workers, the stack
+# on workers. Started by the monitoring workflow: a preview in staging, then this run in prod after the owner's
+# approval. Runbook entries: monitoring-*.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target and the drill
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    # staging runs on production's servers and needs no approval, so it may only look.
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that: target == 'prod' or (target == 'staging' and ansible_check_mode)
+        fail_msg: "target: {{ target }} is not allowed. Use prod; staging only for a preview"
+        quiet: true
+
+    - name: Refuse an unknown drill
+      ansible.builtin.assert:
+        that: drill | default('none') in monitoring_drills
+        fail_msg: "drill: {{ drill | default('none') }} is not one of {{ monitoring_drills | join(', ') }}"
+        quiet: true
+      vars:
+        # The same list as the workflow's choices (research.md R16).
+        monitoring_drills: [none, service-down, sender-stopped, mail-broken, rebuild]
+
+    # Never in a log: each task is no_log, and the values stay in this run's memory (contracts/workflow.md,
+    # "Secret handling"). A preview holds no prod key and reads none of them.
+    - name: Read the mail login from the vault
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/../scripts/read_secret.py", prod, pons-alert-mail-smtp]
+      register: monitoring_mail_read
+      changed_when: false
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Read the heartbeat address from the vault
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/../scripts/read_secret.py", prod, pons-betterstack-heartbeat]
+      register: monitoring_heartbeat_read
+      changed_when: false
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Keep them for the servers
+      ansible.builtin.set_fact:
+        monitoring_mail: "{{ monitoring_mail_read.stdout | from_json }}"
+        monitoring_heartbeat: "{{ monitoring_heartbeat_read.stdout | from_json }}"
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Read the owner's address and Grafana's password (secrets/prod.sops.yaml)
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../secrets/prod.sops.yaml"
+        name: monitoring_owner
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Check that every value is there
+      ansible.builtin.assert:
+        that:
+          - monitoring_mail.host is string and monitoring_mail.host | length > 0
+          - monitoring_mail.port | int > 0
+          - monitoring_mail.username | length > 0 and monitoring_mail.password | length > 0
+          - monitoring_mail.from is search('@')
+          - monitoring_heartbeat.url is match('https://')
+          - monitoring_owner.alert_mail_to is search('@')
+          - monitoring_owner.grafana_admin_password | length >= 32
+        fail_msg: "a monitoring secret is missing or malformed (runbook monitoring-secrets); values are not shown"
+        quiet: true
+      no_log: true
+      when: not ansible_check_mode
+
+# app sends to workers' address, which changes when terra replaces a server, so it is read here.
+- name: Learn every server's address
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the network facts
+      ansible.builtin.setup:
+        gather_subset: [network]
+
+- name: Monitoring on every production server
+  hosts: all
+  # app first, so that workers' checks find app's data.
+  serial: 1
+  order: sorted
+  any_errors_fatal: true
+  gather_facts: true
+  become: true
+  tasks:
+    - name: Collector, and on workers the stack
+      ansible.builtin.import_role:
+        name: monitoring

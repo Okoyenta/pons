@@ -101,7 +101,7 @@ service (same problem, and one rule per service).
 | `MonitoringDataLarge` | monitoring data above 9 GB of its 10 GB share | 15 m | warning |
 | `MailFailing` | every mail sent in the last 10 m failed, and at least one was tried | 0 | critical |
 | `Watchdog` | always | – | none (heartbeat only) |
-| `DailyTestAlert` | during 10 minutes from `monitoring_test_alert_hour` UTC | 0 | warning (marked test) |
+| `DailyTestAlert` | during 10 minutes from 06:00 UTC | 0 | warning (marked test) |
 
 `ServerNotReporting` lists the two production servers by name. A check compares that list with
 `inventory/group_vars/all.yml`, so a new production server cannot be left out silently.
@@ -113,13 +113,13 @@ service (same problem, and one rule per service).
 
 **Decision**:
 
-- One receiver `owner`, email: smarthost from the vault secret, `require_tls: true`, `auth_password_file`, `from`
+- One receiver `owner`, email: smarthost from the vault secret, `require_tls: true`, `smtp_auth_password`, `from`
   exactly the secret's `from`, `to` from `secrets/prod.sops.yaml` (`alert_mail_to`). A custom template puts
   `[CRITICAL]` or `[WARNING]`, server and alert names in the subject, and the runbook link in the body.
 - Grouped by `server`: `group_wait` 1 m, `group_interval` 5 m, `repeat_interval` 4 h, `send_resolved` on.
 - Inhibition: `ServerNotReporting` silences every other alert with the same `server`.
 - `DailyTestAlert` goes to `owner` on its own route with `repeat_interval` 24 h and no resolved mail: one mail a day.
-  Hour: `monitoring_test_alert_hour`, 06:00 UTC to start (clear of backups at 02:00 and reboots at 04:00 to 05:00).
+  Hour: 06:00 UTC, written in the rule (clear of backups at 02:00 and reboots at 04:00 to 05:00).
 - `MailFailing` inhibits `Watchdog`. The heartbeat then falls silent, and Better Stack emails the owner after
   5 minutes. When mail works again, `MailFailing` resolves and the heartbeat resumes by itself (FR-013).
 
@@ -135,7 +135,7 @@ server, or polling from CI).
 
 ## R8. Heartbeat
 
-**Decision**: receiver `heartbeat`, webhook with `url_file` (the address from vault secret `pons-betterstack-heartbeat`),
+**Decision**: receiver `heartbeat`, webhook with `url` (the address from vault secret `pons-betterstack-heartbeat`, in the secret settings file),
 `send_resolved` off. `Watchdog` routed there with `group_wait` 0 s, `group_interval` 1 m, `repeat_interval` 1 m, as
 terra's contract (spec 009) states. If Prometheus stops, Alertmanager resolves `Watchdog` within about 4 evaluation
 intervals and stops sending, so the heartbeat covers Prometheus, Alertmanager and `workers` together.
@@ -298,7 +298,7 @@ must run on a laptop too.
 
 | # | Question | Where |
 |---|---|---|
-| V1 | Alloy and Grafana images carry a tool for a health check | PR 2, image inspection |
+| V1 | Alloy and Grafana images carry a tool for a health check | PR 2, image inspection. **Settled 2026-12-20** from the arm64 images' build history on Docker Hub: Grafana 13.4.0 (Alpine) installs `curl`, so it has a Compose health check; Alloy v1.23.0 (Ubuntu with `ca-certificates`, `libsystemd0`, `tzdata` only) and Loki 3.7.11 (distroless) have no tool, so the deploy polls their ready pages |
 | V2 | Alloy's systemd collector reads unit state through the mounted bus as expected | first prod run |
 | V3 | Alertmanager never logs the heartbeat address (R8's local test, then the live log) | PR 2 checks; SC-005 |
 | V4 | Measured memory of Alloy on `app` within the system share | SC-010 |

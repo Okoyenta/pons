@@ -1,0 +1,137 @@
+# Written by pons (spec 003, research.md R2, R3, R11). Everything listens on 127.0.0.1, except Alloy's receiver on
+# workers (contracts/network.md).
+name: monitoring
+
+services:
+  # Host and container metrics, the journal and container logs. Host network and process view: it reads the server.
+  # The Docker socket gives it control of the host; accepted in research.md R3. Its image has no tool for a health
+  # check (research.md V1): the deploy polls its ready page instead.
+  alloy:
+    image: {{ monitoring_images.alloy }}
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+    network_mode: host
+    pid: host
+    restart: unless-stopped
+    mem_limit: {{ monitoring_memory.alloy.limit }}
+    environment:
+      GOMEMLIMIT: {{ monitoring_memory.alloy.go }}
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy:/var/lib/alloy/data
+      - /:/rootfs:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+      - {{ monitoring_metrics_folder }}:{{ monitoring_metrics_folder }}:ro
+{% if monitoring_stack %}
+
+  prometheus:
+    image: {{ monitoring_images.prometheus }}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ monitoring_metrics_retention.time }}
+      - --storage.tsdb.retention.size={{ monitoring_metrics_retention.size }}
+      - --web.enable-remote-write-receiver
+      - --web.enable-lifecycle
+    restart: unless-stopped
+    mem_limit: {{ monitoring_memory.prometheus.limit }}
+    environment:
+      GOMEMLIMIT: {{ monitoring_memory.prometheus.go }}
+    ports:
+      - 127.0.0.1:9090:9090
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus:/prometheus
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:9090/-/ready]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  alertmanager:
+    image: {{ monitoring_images.alertmanager }}
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      # One instance: no cluster port.
+      - --cluster.listen-address=
+    restart: unless-stopped
+    mem_limit: {{ monitoring_memory.alertmanager.limit }}
+    environment:
+      GOMEMLIMIT: {{ monitoring_memory.alertmanager.go }}
+    ports:
+      - 127.0.0.1:9093:9093
+    volumes:
+      - ./secrets/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./alertmanager/mail.tmpl:/etc/alertmanager/mail.tmpl:ro
+      - alertmanager:/alertmanager
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:9093/-/ready]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Its image has no tool for a health check: the deploy polls its ready page instead (research.md R17).
+  loki:
+    image: {{ monitoring_images.loki }}
+    command: [-config.file=/etc/loki/loki.yml, -target=all]
+    restart: unless-stopped
+    mem_limit: {{ monitoring_memory.loki.limit }}
+    environment:
+      GOMEMLIMIT: {{ monitoring_memory.loki.go }}
+    ports:
+      - 127.0.0.1:3100:3100
+    volumes:
+      - ./loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki:/loki
+
+  # Behind terra's Access route to 127.0.0.1:3000, then its own login. Its database is in memory: every start builds
+  # it again from the repository (research.md R12). Its image carries curl (research.md V1).
+  grafana:
+    image: {{ monitoring_images.grafana }}
+    restart: unless-stopped
+    mem_limit: {{ monitoring_memory.grafana.limit }}
+    environment:
+      GOMEMLIMIT: {{ monitoring_memory.grafana.go }}
+    env_file: ./secrets/grafana.env
+    ports:
+      - 127.0.0.1:3000:3000
+    tmpfs:
+      - /var/lib/grafana:size=64m,uid=472,gid=0,mode=0770
+    volumes:
+      - ./grafana/grafana.ini:/etc/grafana/grafana.ini:ro
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:3000/api/health]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+{% endif %}
+
+volumes:
+  alloy:
+    name: monitoring-alloy
+{% if monitoring_stack %}
+  prometheus:
+    name: monitoring-prometheus
+  alertmanager:
+    name: monitoring-alertmanager
+  loki:
+    name: monitoring-loki
+{% endif %}

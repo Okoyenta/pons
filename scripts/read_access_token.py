@@ -9,13 +9,12 @@ it stores, and this one is read during the run. The file holds the id, then the 
 Exit 1: it could not be read. 2: wrong usage.
 """
 
-import base64
-import json
 import os
 import re
 import sys
 
 import targets
+import vault
 
 SECRET_NAME = "pons-access-ci"  # noqa: S105 - the name, not the secret
 SAFE = re.compile(r"[A-Za-z0-9._-]+")
@@ -26,18 +25,15 @@ class TokenError(Exception):
 
 
 def secrets_client():
-    import oci  # Here, so that the tests need no cloud library.
-
-    return oci.secrets.SecretsClient(oci.config.from_file(os.environ["OCI_CONFIG_FILE"]))
+    return vault.secrets_client()
 
 
-def fetch(client, vault):
+def fetch(client, server_set, root=targets.ROOT):
     """Return (id, secret), already hidden from GitHub's log. Cloud errors pass through."""
-    bundle = client.get_secret_bundle_by_name(secret_name=SECRET_NAME, vault_id=vault).data
     try:
-        token = json.loads(base64.b64decode(bundle.secret_bundle_content.content))
+        token = vault.read(client, SECRET_NAME, server_set, root)
         values = (token["client_id"], token["client_secret"])
-    except (ValueError, KeyError, TypeError):
+    except (vault.VaultError, KeyError):
         raise TokenError(f"{SECRET_NAME} does not hold client_id and client_secret") from None
     if not all(isinstance(value, str) and SAFE.fullmatch(value) for value in values):
         raise TokenError(f"{SECRET_NAME} holds a value with unexpected characters")
@@ -53,13 +49,12 @@ def main(arguments, client=secrets_client, root=targets.ROOT):
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        values = fetch(client(), targets.vault_id(name, root))
+        values = fetch(client(), name, root)
     except TokenError as error:
         print(f"gateway: {error}", file=sys.stderr)
         return 1
     except Exception as error:  # noqa: BLE001 - any cloud error; its text is dropped, its kind is enough
-        status = getattr(error, "status", None) or type(error).__name__
-        print(f"gateway: could not read {SECRET_NAME} for {arguments[0]} ({status})", file=sys.stderr)
+        print(f"gateway: could not read {SECRET_NAME} for {arguments[0]} ({vault.status(error)})", file=sys.stderr)
         return 1
     descriptor = os.open(arguments[1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w", newline="\n") as file:
