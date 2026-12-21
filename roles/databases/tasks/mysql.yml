@@ -12,7 +12,7 @@
   block:
     # research.md R13: the caps of every login, not only this run's, plus room for the administrator.
     - name: Read the server's connection limit
-      community.mysql.mysql_query:
+      ansible.mysql.mysql_query:
         login_host: "{{ mysql_address }}"
         login_port: "{{ mysql_port }}"
         check_hostname: false
@@ -35,7 +35,7 @@
         quiet: true
 
     - name: The databases
-      community.mysql.mysql_db:
+      ansible.mysql.mysql_db:
         login_host: "{{ mysql_address }}"
         login_port: "{{ mysql_port }}"
         check_hostname: false
@@ -52,7 +52,7 @@
     # Rights are set exactly, so a right added by hand is removed (FR-022). Passwords are set when a login is made and
     # never changed by a run (FR-014; runbook database-password-change).
     - name: The logins, their rights and their connection caps
-      community.mysql.mysql_user:
+      ansible.mysql.mysql_user:
         login_host: "{{ mysql_address }}"
         login_port: "{{ mysql_port }}"
         check_hostname: false

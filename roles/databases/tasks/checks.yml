@@ -1,7 +1,7 @@
 # FR-031: every login this run manages logs in with the password the repository holds, to the database it may open.
 # The rest of the proof (writes, refusals elsewhere) is playbooks/databases-proof.yml.
 - name: Each MySQL login logs in
-  community.mysql.mysql_query:
+  ansible.mysql.mysql_query:
     login_host: "{{ mysql_address }}"
     login_port: "{{ mysql_port }}"
     check_hostname: false

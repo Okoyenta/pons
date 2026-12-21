@@ -8,7 +8,8 @@ collections:
   - name: community.sops
     version: 2.5.2
   # Spec 004: databases and logins on the managed MySQL and the AI database (research.md R1).
-  - name: community.mysql
-    version: 5.0.2
+  # community.mysql's modules moved here; its 5.x marks them deprecated.
+  - name: ansible.mysql
+    version: 5.2.1
   - name: community.postgresql
     version: 5.1.5

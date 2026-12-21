@@ -87,7 +87,7 @@
   tasks:
     # Each try is no_log and may fail: the result is read from it below, by case, never with its messages.
     - name: MySQL, first step (write and read; read; or log in)
-      community.mysql.mysql_query:
+      ansible.mysql.mysql_query:
         login_host: "{{ mysql_address }}"
         login_port: "{{ mysql_port }}"
         check_hostname: false
@@ -104,7 +104,7 @@
       no_log: true
 
     - name: MySQL, second step (a backup login must fail to write)
-      community.mysql.mysql_query:
+      ansible.mysql.mysql_query:
         login_host: "{{ mysql_address }}"
         login_port: "{{ mysql_port }}"
         check_hostname: false

@@ -153,7 +153,7 @@
         tasks_from: packages.yml
 
 - name: Databases and logins
-  hosts: "{{ 'role_uat' if target == 'uat' else 'role_workers' }}"
+  hosts: "{{ 'role_uat' if target | default('') == 'uat' else 'role_workers' }}"
   any_errors_fatal: true
   gather_facts: false
   become: true

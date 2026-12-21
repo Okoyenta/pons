@@ -6,7 +6,7 @@ settle are in the verify list at the end.
 ## R1. Where the setup runs, and with what
 
 **Decision**: one playbook, `playbooks/databases.yml`, one role, `databases`. It runs on `workers`: the MySQL tasks
-use `community.mysql` modules from `workers` (it can reach `10.10.2.20:3306`; CI and laptops cannot), and the
+use the MySQL modules (`ansible.mysql`, where `community.mysql`'s moved; corrected at implementation) from `workers` (it can reach `10.10.2.20:3306`; CI and laptops cannot), and the
 PostgreSQL tasks use `community.postgresql` modules over the database server's local socket. `workers` gets the
 modules' client libraries from Ubuntu's own packages (`python3-pymysql`, `python3-psycopg2`); `app` gets
 `python3-pymysql` and `python3-psycopg2` too, for the refusal proofs (R10).
@@ -260,6 +260,6 @@ firewall rule.
 - **V3**: the source address PostgreSQL sees for connections from containers on `workers` and from the collector,
   so `pg_hba.conf` lists exactly the networks needed.
 - **V4**: the pgvector image digest is a multi-architecture index with `linux/arm64`.
-- **V5**: `community.mysql.mysql_user` with `update_password: on_create` reports no change on a second run for
+- **V5**: `ansible.mysql.mysql_user` with `update_password: on_create` reports no change on a second run for
   `caching_sha2_password` logins.
 - **V6**: Alloy's memory, with the two exporters added, stays within its 192 MB limit (measured after a week).

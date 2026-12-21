@@ -16,7 +16,7 @@
   when: databases_socket.stat.exists and databases_can_connect
 
 - name: Read the managed MySQL's logins and databases
-  community.mysql.mysql_query:
+  ansible.mysql.mysql_query:
     login_host: "{{ mysql_address }}"
     login_port: "{{ mysql_port }}"
     check_hostname: false

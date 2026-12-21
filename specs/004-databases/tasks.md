@@ -79,6 +79,8 @@ the tasks above:
   passwords, so each difference shows as a changed task.
 - T027, research.md V2: logins do not `REQUIRE SSL` yet. pons's own MySQL connections use TLS without checking the
   certificate (`check_hostname: false`; the exporter's `tls=skip-verify`).
+- T001: `ansible.mysql` 5.2.1, not `community.mysql`: the modules moved there, and `community.mysql` 5.x marks them
+  deprecated (ansible-lint's `fqcn[canonical]`).
 - T049: the connection strings are in `/opt/pons/monitoring/databases/`, mounted into Alloy alone, not in
   `/opt/pons/monitoring/secrets/` beside Alertmanager's and Grafana's.
 
@@ -115,7 +117,7 @@ none elsewhere.
 
 - [X] T025 [US1] Write the data model as variables in `roles/databases/vars/main.yml`: databases, logins, kinds, rights, caps, password file paths per target, built from `products` (data-model `Database.Name`, `Database.Engine`, `Database.Environment`, `Database.Owner login`, `Database.Created by target`, `Login.Engine`, `Login.Kind`, `Login.May open`, `Login.Cap`, `Login.Password file`; research.md R4, R13)
 - [X] T026 [US1] Write `roles/databases/tasks/packages.yml`: `python3-pymysql` and `python3-psycopg2` from Ubuntu's archive on `workers` and `app` (research.md R1)
-- [X] T027 [US1] Write `roles/databases/tasks/mysql.yml` for the run's target: `community.mysql.mysql_db` per database (`utf8mb4`, `utf8mb4_0900_ai_ci`; `keycloak` `utf8mb4_bin`); `community.mysql.mysql_user` per login with host `10.10.0.0/255.255.0.0` (no `tls_requires` yet, research.md V2), `plugin: caching_sha2_password`, `update_password: on_create`, `priv` exact with `append_privs: false`, `resource_limits: {MAX_USER_CONNECTIONS: <cap>}`; `login_host` `10.10.2.20`, admin from the localhost fact; all `no_log` (data-model `Login.May open`, `Login.Cap`, `Password file.changes`; research.md R4)
+- [X] T027 [US1] Write `roles/databases/tasks/mysql.yml` for the run's target: `ansible.mysql.mysql_db` per database (`utf8mb4`, `utf8mb4_0900_ai_ci`; `keycloak` `utf8mb4_bin`); `ansible.mysql.mysql_user` per login with host `10.10.0.0/255.255.0.0` (no `tls_requires` yet, research.md V2), `plugin: caching_sha2_password`, `update_password: on_create`, `priv` exact with `append_privs: false`, `resource_limits: {MAX_USER_CONNECTIONS: <cap>}`; `login_host` `10.10.2.20`, admin from the localhost fact; all `no_log` (data-model `Login.May open`, `Login.Cap`, `Password file.changes`; research.md R4)
 - [X] T028 [US1] In `roles/databases/tasks/mysql.yml`, before any change: read `@@max_connections` and stop when the sum of data-model `Login.Cap` for MySQL plus 10 exceeds it (research.md R13)
 - [X] T029 [US1] Write `playbooks/databases.yml` (contracts/workflows.md "Playbook"): checks of the target; on `localhost`, `no_log`, read `pons-mysql-admin` with `scripts/read_secret.py prod pons-mysql-admin` and assert `username` and `password`; load every file in `secrets/<target>/` with `community.sops.load_vars` (skipped in check mode); stop before any change and name the missing file when an expected login has no 40-character password (FR-024; data-model `Password file.content`); facts on every server; role `databases` on `workers`
 - [X] T030 [US1] Write `roles/databases/tasks/main.yml` ordering packages, server (US3), postgres (US3), mysql, report (US5), login checks; and `roles/databases/tasks/checks.yml`: each login of the target logs in to its own database (FR-031), `no_log`
