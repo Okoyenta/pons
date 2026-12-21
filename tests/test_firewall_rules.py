@@ -93,7 +93,9 @@ class FirewallRules(unittest.TestCase):
             tasks.index("Check the addresses that may send monitoring data"), tasks.index("Write the rules")
         )
         self.assertIn("monitoring_senders | length > 0 or 'role_workers' not in group_names", tasks)
-        self.assertLess(tasks.index("Check the addresses that may reach the AI database"), tasks.index("Write the rules"))
+        self.assertLess(
+            tasks.index("Check the addresses that may reach the AI database"), tasks.index("Write the rules")
+        )
         self.assertIn("database_clients | length > 0 or 'role_workers' not in group_names", tasks)
 
     def test_other_tables_are_left_alone(self):

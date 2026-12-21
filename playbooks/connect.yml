@@ -87,7 +87,7 @@
 # this proves it from the server itself. Nothing is sent but a connection attempt.
 - name: Prove the databases cannot be reached from here
   # Only for uat and dev; the variables it needs are not read for other targets.
-  hosts: "{{ 'all' if target in ['uat', 'dev'] else 'none' }}"
+  hosts: "{{ 'all' if target | default('') in ['uat', 'dev'] else 'none' }}"
   gather_facts: false
   tasks:
     - name: Try the managed MySQL and the AI database
