@@ -9,6 +9,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "check_secrets.py"
 ENVIRONMENTS = ("staging", "prod", "shared", "dev")
+# Spec 004: one file per database password, under secrets/<env>/<engine>/ (research.md R2).
+FOLDER_ENVIRONMENTS = ("staging", "prod", "shared")
 VALUE = "made-up-value-for-tests"
 
 
@@ -29,20 +31,24 @@ class CheckSecrets(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
 
-    def rules(self, changed=None, leave_out=()):
+    def rules(self, changed=None, leave_out=(), folders=FOLDER_ENVIRONMENTS, folder_keys=None):
         lines = ["creation_rules:"]
         for e in ENVIRONMENTS:
             if e not in leave_out:
                 names = (changed or {}).get(e, (e, "recovery"))
                 lines.append(f"  - path_regex: ^secrets[/\\\\]{e}\\.sops\\.yaml$")
                 lines.append(f"    age: {','.join(self.keys[n] for n in names)}")
+        for e in folders:
+            names = (folder_keys or {}).get(e, (changed or {}).get(e, (e, "recovery")))
+            lines.append(f"  - path_regex: ^secrets[/\\\\]{e}[/\\\\](mysql|postgres)[/\\\\][a-z0-9_]+\\.sops\\.yaml$")
+            lines.append(f"    age: {','.join(self.keys[n] for n in names)}")
         (self.root / ".sops.yaml").write_text("\n".join(lines) + "\n")
 
-    def secret(self, name="dev", keys=None, text=f"database:\n  password: {VALUE}\n", options=()):
+    def secret(self, name="dev", keys=None, text=f"database:\n  password: {VALUE}\n", options=(), environment=None):
         """Encrypt text as secrets/<name>.sops.yaml for the named keys."""
         path = self.root / "secrets" / f"{name}.sops.yaml"
-        path.parent.mkdir(exist_ok=True)
-        recipients = ",".join(self.keys[k] for k in keys or (name, "recovery"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        recipients = ",".join(self.keys[k] for k in keys or (environment or name, "recovery"))
         # Encrypted in a folder of its own, so that no .sops.yaml has a say.
         with tempfile.TemporaryDirectory() as folder:
             plain = Path(folder) / "plain.yaml"
@@ -169,6 +175,61 @@ class CheckSecrets(unittest.TestCase):
         (self.root / "secrets").mkdir()
         (self.root / "secrets/dev.sops.yaml").write_text(f"password: [{VALUE}\n")
         self.assert_fault("not valid YAML")
+
+    def password_file(self, environment="prod", engine="mysql", login="lumen_prod", keys=None, text=None):
+        """Encrypt one database password as secrets/<environment>/<engine>/<login>.sops.yaml."""
+        return self.secret(
+            f"{environment}/{engine}/{login}",
+            keys=keys,
+            text=text or f"password: {VALUE}\n",
+            environment=environment,
+        )
+
+    def test_valid_password_files(self):
+        self.rules()
+        self.password_file("prod", "mysql", "lumen_prod")
+        self.password_file("staging", "postgres", "ai_staging")
+        self.password_file("shared", "mysql", "keycloak")
+        code, output = self.run_check()
+        self.assertEqual(code, 0, output)
+
+    def test_password_file_of_another_environment(self):
+        self.rules()
+        self.password_file("staging", "mysql", "lumen_staging", keys=("prod", "recovery"))
+        self.assert_fault("not encrypted for the staging key")
+        self.assert_fault("also opens with the prod key")
+
+    def test_password_file_holds_only_the_password(self):
+        self.rules()
+        self.password_file(text=f"password: {VALUE}\nhost: {VALUE}\n")
+        self.assert_fault("secrets/prod/mysql/lumen_prod.sops.yaml: must hold password and nothing else")
+
+    def test_password_files_in_unknown_places(self):
+        self.rules()
+        for name in (
+            "prod/redis/x.sops.yaml",
+            "dev/mysql/x.sops.yaml",
+            "prod/mysql/Bad-Name.sops.yaml",
+            "prod/x.sops.yaml",
+        ):
+            path = self.root / "secrets" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x: 1\n")
+            self.assert_fault(f"secrets/{name}: not the secrets file of a known environment")
+            path.unlink()
+
+    def test_password_file_without_its_rule(self):
+        self.rules(folders=("staging", "shared"))
+        self.password_file("prod")
+        self.assert_fault(".sops.yaml: no rule for prod's password files")
+
+    def test_password_rule_with_other_keys(self):
+        self.rules(folder_keys={"prod": ("staging", "recovery")})
+        self.assert_fault(".sops.yaml: prod's password files need the same keys as secrets/prod.sops.yaml")
+
+    def test_password_rule_for_dev(self):
+        self.rules(folders=(*FOLDER_ENVIRONMENTS, "dev"))
+        self.assert_fault(".sops.yaml: a rule does not match exactly one environment's file, or repeats one")
 
     def test_wrong_usage(self):
         result = subprocess.run([sys.executable, str(SCRIPT), str(self.root / "nowhere")], capture_output=True)

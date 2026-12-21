@@ -67,7 +67,8 @@ class WorkflowQueues(unittest.TestCase):
         for workflow, name, job, permissions in jobs():
             with self.subTest(workflow=workflow, job=name):
                 self.assertIsInstance(permissions, dict, "say what the job's token may do")
-                if "environment" in job or "secrets." in str(job):
+                # A secret is `${{ secrets.NAME }}`; a path such as scripts/check_secrets.py is not one.
+                if "environment" in job or "${{ secrets." in str(job):
                     self.assertNotIn("write", permissions.values())
 
     def test_targets_agree_with_the_inventory(self):

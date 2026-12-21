@@ -1,0 +1,7 @@
+# The products that get databases (spec 004, research.md R12). Add one only with the passwords workflow, which adds
+# the name and its encrypted passwords in one pull request (runbook database-product-add). Removing a name drops
+# nothing: its databases and logins are kept and reported (database-product-remove).
+#
+# A name: lower-case letters and digits, 2 to 20, starting with a letter. It becomes <name>_prod and <name>_staging.
+# The same names as terra's stacks/products.yaml, for the products that need a database.
+products: []

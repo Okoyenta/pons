@@ -73,8 +73,9 @@ Rationale: sharing servers to stay free must never mean that staging can touch p
 
 ### V. Secrets and Least Privilege
 
-- App secrets MUST be stored only in `secrets/<env>.sops.yaml`, encrypted with SOPS to that
-  environment's age key. Plain-text secrets MUST NOT appear in the repository, logs, job summaries,
+- App secrets MUST be stored only in `secrets/<env>.sops.yaml`, or one generated password per file in
+  `secrets/<env>/<engine>/<login>.sops.yaml`, encrypted with SOPS to that environment's age key (and
+  the owner's recovery key). Plain-text secrets MUST NOT appear in the repository, logs, job summaries,
   command lines or `compose.yml`.
 - Credentials terra and bootstrap make (`pons-*` vault secrets) MUST be read from the OCI Vault at
   run time and MUST NOT be copied into the repository.
@@ -188,12 +189,12 @@ Rationale: a solo team's scarcest resource is attention.
 | Inventory | `oracle.oci.oci` dynamic inventory, `freeform_tags.managed_by == "terra"`, groups `env_<env>` and `role_<role>`; host `ssh-<role>.appliedintelligent.com`, user `ubuntu` |
 | Access | SSH only through `cloudflared access ssh` with the CI Access service token (`pons-access-ci`) and the environment's key: `pons-ci` on prod servers, `pons-ci-uat-dev` on uat and dev |
 | Servers | Ubuntu 24.04 aarch64 on Ampere A1; `app` and `workers`, 1 core and 6 GB each; a 2 GB swap file |
-| Runtime | Docker Engine and the Compose plugin from Docker's apt repository; Compose projects `ai-prod`, `ai-staging`, `ai-shared`, `monitoring` |
+| Runtime | Docker Engine and the Compose plugin from Docker's apt repository; Compose projects `ai-prod`, `ai-staging`, `ai-shared`, `monitoring`, and `databases` on `workers` (the AI PostgreSQL) |
 | Images | fabrica's images from the OCI Container Registry (`ocir.eu-frankfurt-1.oci.oraclecloud.com`), pulled through the service gateway; third-party images from their publisher's registry; all run by digest, arm64 only |
 | Proxy | Caddy on `app`, `127.0.0.1:80`, automatic HTTPS off (Cloudflare ends TLS), routing by `Host` |
 | Databases | MySQL HeatWave at `10.10.2.20:3306` (databases and users `<app>_<env>`, `keycloak`, `killbill`); PostgreSQL with pgvector on `workers` (`ai_prod`, `ai_staging`) |
 | Backups | Nightly to R2 `ai-backups-<env>`, names `<engine>/<db>/<UTC timestamp>`, compressed |
-| Secrets | SOPS with age, one key per environment (`staging`, `prod`, `shared`, `dev`); terra's credentials from the OCI Vault at run time |
+| Secrets | SOPS with age, one key per environment (`staging`, `prod`, `shared`, `dev`); files `secrets/<env>.sops.yaml` and, for generated database passwords, `secrets/<env>/<engine>/<login>.sops.yaml`; terra's credentials from the OCI Vault at run time |
 | Monitoring | Prometheus, Alertmanager, Loki, Grafana on `workers`; Alloy on every prod server; retention 15 days metrics, 7 days logs |
 | Checks | `yamllint`, `ansible-lint`, playbook syntax checks, `versions.yml` schema and promotion checks, SOPS encryption check, uat-required check |
 | Decisions | ADRs in `docs/adr/NNNN-title.md`: context, options, decision, consequences |
@@ -269,6 +270,11 @@ Complexity Tracking section.
 
 None.
 
+1.2.0 (2026-12-21, spec 004, approved by the owner): database passwords are generated in CI and encrypted with
+the environment's public key only. SOPS cannot add a value to an existing file without a private key, so each
+password is a file of its own under `secrets/<env>/`. The Compose project `databases` holds the AI PostgreSQL, which
+serves both environments and is set up with prod's key (`specs/004-databases/research.md` R2, R5).
+
 The Principle IX exception for what spec 002 installs ended on 2026-12-21: spec 003's monitoring now collects
 metrics and logs from `app` and `workers` and alerts on their services (`docs/proofs/0003-monitoring.md`).
 
@@ -276,4 +282,4 @@ The three earlier ones ended on 2026-12-16. Two ended when the repository became
 the required reviewer on `prod` and `shared`, and `main` is protected. The third ended when `checks` became a
 required status check on `main` (`docs/github-settings.md`).
 
-**Version**: 1.1.5 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-21
+**Version**: 1.2.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-21

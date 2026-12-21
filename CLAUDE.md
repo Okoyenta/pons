@@ -62,7 +62,8 @@ staging deploys automatically from `main` → a PR copies the same digest to
 `environments/prod/versions.yml` → the owner starts the prod deploy by hand. Rollback is reverting
 the version commit. Migrations run before the switch; a failure leaves the old containers running.
 
-**Secrets come from two places.** App secrets are in `secrets/<env>.sops.yaml`, with one age key each
+**Secrets come from two places.** App secrets are in `secrets/<env>.sops.yaml` (generated database passwords one per file under
+`secrets/<env>/`), with one age key each
 for `staging`, `prod`, `shared` and `dev`, plus the owner's offline recovery key. Infrastructure
 credentials stay in the OCI Vault.
 
