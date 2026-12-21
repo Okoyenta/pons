@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Compare a target's servers with the repository: the server base, then monitoring (spec 003, research.md R15).
+# Compare a target's servers with the repository: the server base, then on production's servers monitoring (spec 003,
+# research.md R15).
 # Changes nothing. Writes the result to the run's summary.
 #
 #   usage: scripts/compare.sh <target> [ansible options]
@@ -13,9 +14,13 @@ shift
 work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/compare.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
+# Monitoring runs on production's servers only: uat and dev have none to compare.
+playbooks=(playbooks/server.yml)
+if [[ "$(python3 scripts/targets.py "$target")" == prod ]]; then playbooks+=(playbooks/monitoring.yml); fi
+
 code=0
 full=""
-for playbook in playbooks/server.yml playbooks/monitoring.yml; do
+for playbook in "${playbooks[@]}"; do
   name="$(basename "$playbook" .yml)"
   log="$work/$name.log"
   ran=0
