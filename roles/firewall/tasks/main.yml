@@ -7,6 +7,15 @@
     fail_msg: "firewall: monitoring_senders must list app's private address on workers ({{ monitoring_senders }})"
     quiet: true
 
+# The same for the AI database (spec 004): an empty list on workers shuts app out, an odd address lets anyone in.
+- name: Check the addresses that may reach the AI database
+  ansible.builtin.assert:
+    that:
+      - database_clients | length > 0 or 'role_workers' not in group_names
+      - database_clients | reject('match', '^\\d{1,3}(\\.\\d{1,3}){3}(/\\d{1,2})?$') | list | length == 0
+    fail_msg: "firewall: database_clients must list app's private address on workers ({{ database_clients }})"
+    quiet: true
+
 - name: Install the firewall tool
   ansible.builtin.apt:
     name: nftables

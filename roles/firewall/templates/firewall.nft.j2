@@ -31,6 +31,10 @@ table inet pons {
 		ct state established,related accept
 		# Containers may not send monitoring data, staging's included (spec 003). The collector runs in the host's network.
 		tcp dport { {{ monitoring_receiver_ports.metrics }}, {{ monitoring_receiver_ports.logs }} } drop
+{% for client in database_clients %}
+		# The AI database (spec 004, contracts/network.md). Only these addresses; containers on this server do not cross the drop below.
+		ip saddr {{ client }} tcp dport 5432 accept
+{% endfor %}
 		# From another machine to a container. A port that another server needs is allowed above this line.
 		iifname "{{ ansible_facts.default_ipv4.interface }}" drop
 		# Containers may look names up, but not borrow the server's cloud identity: it opens the tunnel token.
