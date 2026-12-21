@@ -11,7 +11,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 ROLE = ROOT / "roles/monitoring"
 # Labels the collector adds. Exporters keep their own machine-bounded ones (mountpoint, device, state ...).
-ADDED = {"server", "instance", "env", "project", "service", "unit", "level", "source"}
+# job is set to one of three fixed names: the exporters' own (integrations/unix ...) would win over job_name.
+ADDED = {"server", "instance", "env", "project", "service", "unit", "level", "source", "job"}
 ENV = {"ai-prod": "prod", "ai-staging": "staging", "ai-shared": "shared", "monitoring": "monitoring"}
 
 
@@ -43,6 +44,11 @@ class Labels(unittest.TestCase):
                 for block in re.findall(r"(?:labels|values)\s*=\s*\{([^}]*)\}", config):
                     added |= set(re.findall(r"(\w+)\s*=", block))
                 self.assertLessEqual(added, ADDED)
+
+    def test_jobs_have_the_names_rules_use(self):
+        for config in self.configs.values():
+            jobs = re.findall(r'target_label\s*=\s*"job"\s*replacement\s*=\s*"([^"]+)"', config)
+            self.assertEqual(sorted(jobs), ["alloy", "containers", "host"])
 
     def test_container_identity_is_dropped(self):
         for config in self.configs.values():

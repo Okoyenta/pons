@@ -77,7 +77,9 @@
                | list }}
           warnings: >-
             {{ ((monitoring_diag_logs.stdout_lines | default([]))
-               | select('search', 'level=(warn|error)') | list)[-20:] }}
+               | select('search', 'level=(warn|error)')
+               | map('regex_replace', '^.*?level=', 'level=') | map('regex_replace', ' duration_seconds=[0-9.]+', '')
+               | unique | list)[-20:] }}
 
     - name: Stop here
       ansible.builtin.fail:

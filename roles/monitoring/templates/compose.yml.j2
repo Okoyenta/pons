@@ -16,6 +16,8 @@ services:
       - --disable-reporting
     network_mode: host
     pid: host
+    # cAdvisor reads /sys/fs/cgroup itself, so it needs the host's cgroups, not the container's own.
+    cgroup: host
     restart: unless-stopped
     mem_limit: {{ monitoring_memory.alloy.limit }}
     environment:
@@ -29,6 +31,9 @@ services:
       - /var/log/journal:/var/log/journal:ro
       - /etc/machine-id:/etc/machine-id:ro
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
+      # Running as root, the systemd collector asks systemd on its private socket, not on the bus.
+      - /run/systemd/private:/run/systemd/private:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /var/lib/docker:/var/lib/docker:ro
       - /dev/disk:/dev/disk:ro
