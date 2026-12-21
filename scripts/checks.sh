@@ -36,6 +36,11 @@ check "Python format" ruff format --check --diff .
 check "secrets are encrypted" python3 scripts/check_secrets.py
 check "script tests" python3 -m unittest discover --start-directory tests
 
+# Spec 004, SC-008: on a pull request, say which databases and logins it adds. Information, never a failure.
+if [[ -n "${GITHUB_BASE_REF:-}" ]] && git fetch --quiet --depth=1 origin "$GITHUB_BASE_REF"; then
+  python3 scripts/databases_diff.py FETCH_HEAD >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
+fi
+
 if ((${#failed[@]})); then
   printf '\nFAILED:'
   printf ' [%s]' "${failed[@]}"

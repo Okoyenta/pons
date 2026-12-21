@@ -1,0 +1,217 @@
+# Databases and logins for one target (spec 004, contracts/workflows.md). Shows what would change, waits for the
+# owner where the target's environment asks for it, sets up the target from workers, then proves it if asked.
+# Runbook: database-* entries; drills: quickstart.md.
+name: databases
+run-name: >-
+  databases
+  ${{ inputs.target }}${{ inputs.drill != 'none' && format(', drill {0}', inputs.drill) || '' }}${{ inputs.proof && ', with proof' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which logins and databases
+        type: choice
+        required: true
+        default: prod
+        options: [prod, staging, shared]
+      proof:
+        description: After the run, prove each login works in its own database and is refused elsewhere
+        type: boolean
+        default: false
+      drill:
+        description: "postgres-down (prod only) stops the AI database; none starts it again"
+        type: choice
+        required: true
+        default: none
+        options: [none, postgres-down]
+      search_logs:
+        description: Search 30 days of run logs and the repository for this target's passwords (counts only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  # In `staging`, which holds the same servers' credentials and needs no approval, so that the owner reads this before
+  # approving `apply`. It holds no age key of prod or shared and reads no password.
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Refuse a drill outside prod
+        if: inputs.drill != 'none' && inputs.target != 'prod'
+        run: |
+          echo "::error::The postgres-down drill is for target prod only."
+          exit 2
+
+      - name: Show what would change
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          TARGET: ${{ inputs.target }}
+          DRILL: ${{ inputs.drill }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh staging playbooks/databases.yml --check --diff \
+            --extra-vars "scope=$TARGET drill=$DRILL" 2>&1 | tee "$RUNNER_TEMP/preview.log" || ran=$?
+          { echo "### What would change for $TARGET"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/preview.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+  apply:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.target }}
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Set up the target's databases and logins
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          # Opens secrets/<target>/ for this run only.
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          TARGET: ${{ inputs.target }}
+          DRILL: ${{ inputs.drill }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh "$TARGET" playbooks/databases.yml --diff --extra-vars "drill=$DRILL" 2>&1 \
+            | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          { echo "### What changed for $TARGET"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+  proof:
+    needs: apply
+    if: inputs.proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ inputs.target }}
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Prove each login in its own database, and refused elsewhere
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh "$TARGET" playbooks/databases-proof.yml 2>&1 | tee "$RUNNER_TEMP/proof.log" || ran=$?
+          {
+            echo "### Proof for $TARGET"
+            echo
+            echo "| From | Engine | Login | Database | Expected | Result |"
+            echo "|---|---|---|---|---|---|"
+            grep -o 'PROOF | [^"]*' "$RUNNER_TEMP/proof.log" | sed 's/^PROOF //; s/$/ |/' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+  # SC-007: no password of this target in 30 days of this repository's run logs, nor in its files. Prints counts only.
+  search:
+    needs: apply
+    if: inputs.search_logs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.target }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Download 30 days of run logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/logs"
+          since="$(date -u -d '30 days ago' +%Y-%m-%d)"
+          gh run list --limit 1000 --created ">=$since" --json databaseId,status -q '.[] | select(.status == "completed") | .databaseId' \
+            | while read -r id; do gh run view "$id" --log > "$RUNNER_TEMP/logs/$id.log" 2>/dev/null || true; done
+          echo "Runs downloaded: $(find "$RUNNER_TEMP/logs" -name '*.log' | wc -l)"
+
+      # The values go from sops and the vault straight into the search's standard input, never to a file or a variable.
+      - name: Search them and the repository
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -o pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/search.XXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$OCI_PRIVATE_KEY" | tr -d '\r' > "$work/oci.pem"
+          printf '[DEFAULT]\nuser=%s\nfingerprint=%s\ntenancy=%s\nregion=%s\nkey_file=%s\n' \
+            "$OCI_USER_OCID" "$OCI_FINGERPRINT" "$OCI_TENANCY_OCID" "$OCI_REGION" "$work/oci.pem" > "$work/oci.config"
+          unset OCI_PRIVATE_KEY
+          {
+            find "secrets/$TARGET" -name '*.sops.yaml' -print0 | sort -z \
+              | xargs -0 -n1 sops decrypt --extract '["password"]'
+            OCI_CONFIG_FILE="$work/oci.config" python3 scripts/read_secret.py prod pons-mysql-admin \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin)["password"])'
+          } | python3 scripts/search_values.py "$RUNNER_TEMP/logs" . | tee -a "$GITHUB_STEP_SUMMARY"

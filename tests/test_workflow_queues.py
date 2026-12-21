@@ -15,35 +15,49 @@ CHOSEN = (
 )
 
 
-def jobs():
+def workflows():
     for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
-        workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+        yield path.name, yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def jobs():
+    for file, workflow in workflows():
         for name, job in workflow["jobs"].items():
-            yield path.name, name, job, job.get("permissions", workflow.get("permissions"))
+            yield file, name, job, job.get("permissions", workflow.get("permissions"))
+
+
+def target_options(workflow):
+    """The choices of a workflow's `target` input, or None."""
+    # PyYAML reads the key `on` as True.
+    trigger = workflow.get(True, workflow.get("on")) or {}
+    dispatch = (trigger.get("workflow_dispatch") or {}) if isinstance(trigger, dict) else {}
+    return set((dispatch.get("inputs") or {}).get("target", {}).get("options", [])) or None
 
 
 def reaches_a_server(job):
     return any(script in step.get("run", "") for step in job.get("steps", []) for script in REACHES_SERVERS)
 
 
-def expected_group(environment):
+def expected_group(environment, options=None):
     if environment == "${{ inputs.target }}":
-        return CHOSEN
+        # A workflow whose targets all live on production's servers has one queue for all of them.
+        return "servers-prod" if options and options <= PRODUCTION else CHOSEN
     return "servers-prod" if environment in PRODUCTION else f"servers-{environment}"
 
 
 class WorkflowQueues(unittest.TestCase):
     def test_every_run_on_a_server_is_queued(self):
         found = 0
-        for workflow, name, job, _ in jobs():
-            if not reaches_a_server(job):
-                continue
-            found += 1
-            with self.subTest(workflow=workflow, job=name):
-                self.assertEqual(
-                    job.get("concurrency"),
-                    {"group": expected_group(job["environment"]), "cancel-in-progress": False, "queue": "max"},
-                )
+        for file, workflow in workflows():
+            for name, job in workflow["jobs"].items():
+                if not reaches_a_server(job):
+                    continue
+                found += 1
+                group = expected_group(job["environment"], target_options(workflow))
+                with self.subTest(workflow=file, job=name):
+                    self.assertEqual(
+                        job.get("concurrency"), {"group": group, "cancel-in-progress": False, "queue": "max"}
+                    )
         self.assertGreater(found, 0)
 
     def test_a_failure_is_not_lost_in_a_pipe(self):

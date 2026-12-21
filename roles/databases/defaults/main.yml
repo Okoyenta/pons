@@ -1,0 +1,40 @@
+# Databases and logins (spec 004). Who may open what is not here: scripts/databases_model.py says it, and
+# playbooks/databases.yml hands its output to this role as `databases_model`.
+
+# research.md R5. pgvector 0.8.7 on PostgreSQL 18, pinned by the digest of its multi-architecture index, which holds
+# linux/arm64 (checked 2026-12-21). 1.0.0 (2026-12-08) is skipped until it has a few weeks behind it.
+databases_image: pgvector/pgvector:0.8.7-pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+
+databases_folder: /opt/pons/databases
+# The server's socket, opened by the setup as root: the AI database's administrator has no password (research.md R5).
+databases_socket_folder: "{{ databases_folder }}/socket"
+# The postgres user inside the image.
+databases_postgres_uid: 999
+databases_postgres_port: 5432
+
+# research.md R5: 1 GB, as the memory budget plans, with PostgreSQL's own limits set to fit.
+databases_postgres_memory: 1g
+databases_postgres_shm: 128m
+databases_postgres_settings:
+  max_connections: 40
+  superuser_reserved_connections: 3
+  shared_buffers: 256MB
+  effective_cache_size: 640MB
+  work_mem: 4MB
+  maintenance_work_mem: 64MB
+  # One core.
+  max_parallel_workers_per_gather: 0
+  max_worker_processes: 4
+
+# contracts/network.md: app's subnet, and Docker's private range (containers on workers; the collector through the
+# port published on 127.0.0.1, which reaches the container from Docker's gateway).
+databases_postgres_networks: [10.10.1.0/24, 172.16.0.0/12]
+
+# research.md R4: the private network. terra's security group narrows it to app and workers.
+databases_mysql_host_part: 10.10.0.0/255.255.0.0
+# research.md R13: what the caps must leave free for the administrator.
+databases_mysql_admin_reserve: 10
+
+# Logins MySQL itself makes, and the administrator's; never reported as unknown. HeatWave's own start with `oci`.
+databases_mysql_system_logins: [root, dbadmin, mysql.sys, mysql.session, mysql.infoschema]
+databases_mysql_system_databases: [information_schema, mysql, performance_schema, sys]

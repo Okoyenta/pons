@@ -39,6 +39,10 @@ services:
       - /dev/disk:/dev/disk:ro
       - {{ monitoring_metrics_folder }}:{{ monitoring_metrics_folder }}:ro
 {% if monitoring_stack %}
+      # The databases' connection strings (spec 004), readable by root only.
+      - {{ monitoring_folder }}/databases:/etc/alloy/databases:ro
+{% endif %}
+{% if monitoring_stack %}
 
   prometheus:
     image: {{ monitoring_images.prometheus }}

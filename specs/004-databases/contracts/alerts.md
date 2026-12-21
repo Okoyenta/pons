@@ -8,8 +8,8 @@ the data model.
 
 | Engine | Exporter settings | Login | Connection string file |
 |---|---|---|---|
-| MySQL | collectors: global status and variables, `info_schema.innodb_tablespaces`, `perf_schema` defaults off | `metrics` | `/opt/pons/monitoring/secrets/mysql.dsn` |
-| PostgreSQL | default collectors, database `postgres` | `metrics` | `/opt/pons/monitoring/secrets/postgres.dsn` |
+| MySQL | collectors: global status and variables, `info_schema.innodb_tablespaces`, `perf_schema` defaults off | `metrics` | `/opt/pons/monitoring/databases/mysql.dsn` |
+| PostgreSQL | default collectors, database `postgres` | `metrics` | `/opt/pons/monitoring/databases/postgres.dsn` |
 
 Both files mode 0600 root, written by the monitoring role (`no_log`, `diff: false`), read by Alloy through
 `local.file` with `is_secret = true`. Alloy's own logs must not contain them: tested as spec 003's log-safety test does.

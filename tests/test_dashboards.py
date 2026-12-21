@@ -8,7 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = ROOT / "roles/monitoring/files"
-UIDS = {"overview", "containers", "logs", "monitoring"}
+UIDS = {"overview", "containers", "logs", "monitoring", "databases"}
 SOURCES = {"prometheus", "loki", "alertmanager"}
 # Dashboards whose data carries the env label must let the reader narrow by it.
 WITH_ENV = {"overview", "containers", "logs"}
@@ -31,7 +31,7 @@ def sources(node):
 
 
 class Dashboards(unittest.TestCase):
-    def test_the_four_dashboards(self):
+    def test_the_dashboards(self):
         found = {}
         for path, board in dashboards():
             with self.subTest(file=path.name):

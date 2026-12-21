@@ -1,0 +1,13 @@
+# The postgres-down drill (SC-009; quickstart.md Step 6): stop the AI database so DatabaseDown fires within 5 minutes.
+# The next run with drill `none` starts it again (server.yml).
+- name: Stop the AI database for the drill
+  community.docker.docker_compose_v2:
+    project_src: "{{ databases_folder }}"
+    state: stopped
+    services: [postgres]
+
+- name: Say how to end it
+  ansible.builtin.debug:
+    msg: >-
+      The AI database is stopped. Wait for the DatabaseDown mail, then run `databases` for prod with drill `none`
+      to start it again.

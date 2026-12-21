@@ -116,6 +116,111 @@ prometheus.relabel "alloy" {
   forward_to = [prometheus.relabel.common.receiver]
 }
 
+{% if monitoring_stack %}
+// The databases (spec 004, contracts/alerts.md), as the read-only `metrics` logins, which read no app data. Their
+// connection strings are files only root can read; Alloy keeps them as secrets, out of its own pages and logs.
+local.file "mysql_dsn" {
+  filename  = "/etc/alloy/databases/mysql.dsn"
+  is_secret = true
+}
+
+prometheus.exporter.mysql "mysql" {
+  data_source_name  = local.file.mysql_dsn.content
+  // Sizes per tablespace need PROCESS only; information_schema.tables would show the metrics login nothing.
+  enable_collectors = ["info_schema.innodb_tablespaces"]
+}
+
+prometheus.scrape "mysql" {
+  job_name        = "mysql"
+  targets         = prometheus.exporter.mysql.mysql.targets
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.mysql.receiver]
+}
+
+prometheus.relabel "mysql" {
+  rule {
+    target_label = "job"
+    replacement  = "mysql"
+  }
+  rule {
+    target_label = "engine"
+    replacement  = "mysql"
+  }
+  // Only what the rules and the dashboard use.
+  rule {
+    source_labels = ["__name__"]
+    regex         = "mysql_(up|global_status_(threads_connected|max_used_connections|uptime)|global_variables_max_connections|info_schema_innodb_tablespace_(file|allocated)_size_bytes)"
+    action        = "keep"
+  }
+  // lumen_prod/users -> database lumen_prod; MySQL's own tablespaces keep their name.
+  rule {
+    source_labels = ["tablespace_name"]
+    regex         = "([^/]+)/.*"
+    target_label  = "database"
+  }
+  rule {
+    source_labels = ["tablespace_name", "database"]
+    regex         = "([^/]+);"
+    target_label  = "database"
+  }
+  rule {
+    action = "labeldrop"
+    regex  = "tablespace_name|file_format|row_format|space_type"
+  }
+  forward_to = [prometheus.relabel.common.receiver]
+}
+
+local.file "postgres_dsn" {
+  filename  = "/etc/alloy/databases/postgres.dsn"
+  is_secret = true
+}
+
+prometheus.exporter.postgres "postgres" {
+  data_source_names = [local.file.postgres_dsn.content]
+  autodiscovery {
+    enabled = false
+  }
+}
+
+prometheus.scrape "postgres" {
+  job_name        = "postgres"
+  targets         = prometheus.exporter.postgres.postgres.targets
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.postgres.receiver]
+}
+
+prometheus.relabel "postgres" {
+  rule {
+    target_label = "job"
+    replacement  = "postgres"
+  }
+  rule {
+    target_label = "engine"
+    replacement  = "postgres"
+  }
+  rule {
+    source_labels = ["__name__"]
+    regex         = "pg_(up|settings_max_connections|settings_superuser_reserved_connections|stat_database_numbackends|database_size_bytes|postmaster_start_time_seconds)"
+    action        = "keep"
+  }
+  // The templates hold nothing.
+  rule {
+    source_labels = ["datname"]
+    regex         = "template[01]"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["datname"]
+    target_label  = "database"
+  }
+  rule {
+    action = "labeldrop"
+    regex  = "datname|datid|server"
+  }
+  forward_to = [prometheus.relabel.common.receiver]
+}
+
+{% endif %}
 // ai-prod -> prod, ai-staging -> staging, ai-shared -> shared, monitoring -> monitoring.
 prometheus.relabel "env" {
   rule {

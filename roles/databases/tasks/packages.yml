@@ -1,0 +1,25 @@
+# research.md R1: the modules' client libraries, from Ubuntu's own archive, so the server's security updates cover them.
+- name: Install the MySQL and PostgreSQL client libraries
+  ansible.builtin.apt:
+    name: [python3-pymysql, python3-psycopg2]
+    state: present
+    cache_valid_time: 3600
+
+- name: See whether they are there (a preview cannot install them)
+  ansible.builtin.command:
+    cmd: python3 -c "import pymysql, psycopg2"
+  register: databases_libraries
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Remember it
+  ansible.builtin.set_fact:
+    databases_libraries_present: "{{ databases_libraries.rc == 0 }}"
+
+- name: Say what a first preview cannot show
+  ansible.builtin.debug:
+    msg: >-
+      The client libraries are not installed yet, so this preview cannot read the databases. It shows the files only;
+      the first real run installs them.
+  when: ansible_check_mode and not databases_libraries_present

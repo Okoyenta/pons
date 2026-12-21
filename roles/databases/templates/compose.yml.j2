@@ -1,0 +1,34 @@
+# Written by pons (spec 004, research.md R5; contracts/network.md). The AI database for prod and staging, each with
+# its own database and logins. It listens on the server itself and on its private address, which the firewall
+# opens to app only. The setup works through the socket as root; no administrator password exists.
+name: databases
+
+services:
+  postgres:
+    image: {{ databases_image }}
+    command: [postgres, -c, config_file=/etc/postgresql/postgresql.conf]
+    restart: unless-stopped
+    mem_limit: {{ databases_postgres_memory }}
+    shm_size: {{ databases_postgres_shm }}
+    environment:
+      # Only for the first start's initdb. Logins are checked by pg_hba.conf below, which trusts only the socket.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - 127.0.0.1:{{ databases_postgres_port }}:5432
+      - {{ databases_private_address }}:{{ databases_postgres_port }}:5432
+    volumes:
+      # PostgreSQL 18's image keeps its data below this folder (PGDATA /var/lib/postgresql/18/docker).
+      - postgres:/var/lib/postgresql
+      - ./postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      # The setup's socket. Not /var/run/postgresql, whose mode the image sets to 3777 at every start.
+      - {{ databases_socket_folder }}:/run/pons
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -h, /var/run/postgresql]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  postgres:

@@ -1,0 +1,72 @@
+# The AI database server (research.md R5): set up by the prod run, and by uat's test with throwaway logins.
+- name: The project's folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.owner | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ databases_folder }}", mode: "0755" }
+    # Only root and the database may open the socket: it lets the setup in without a password.
+    - { path: "{{ databases_socket_folder }}", mode: "0700", owner: "{{ databases_postgres_uid }}" }
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: The project and the database's settings
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ databases_folder }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [compose.yml, postgresql.conf, pg_hba.conf]
+  vars:
+    databases_private_address: "{{ ansible_facts.default_ipv4.address }}"
+  register: databases_files
+
+- name: Expect the database to run (spec 003's ServiceDown alert)
+  ansible.builtin.copy:
+    content: |
+      # Written by pons (spec 004, data-model.md Expected service).
+      # HELP pons_expected_container A container that must be running here.
+      # TYPE pons_expected_container gauge
+      pons_expected_container{project="databases",service="postgres"} 1
+    dest: /var/lib/pons/metrics/databases.prom
+    owner: root
+    group: root
+    mode: "0644"
+  when: target == 'prod'
+
+# The preview shows the files above; the project is not dry-run, because on a new server its files do not exist yet.
+- name: Start the database, or replace it if its image or project changed
+  community.docker.docker_compose_v2:
+    project_src: "{{ databases_folder }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+    wait: true
+    wait_timeout: 300
+  register: databases_compose
+  when: not ansible_check_mode
+
+# A change of settings needs a restart (shared_buffers), of pg_hba.conf only a reload; a restart covers both and is
+# rare. Not right after the project replaced the container, which read them already.
+- name: Restart the database to read changed settings
+  community.docker.docker_compose_v2:
+    project_src: "{{ databases_folder }}"
+    state: restarted
+    services: [postgres]
+    wait: true
+    wait_timeout: 300
+  when: not ansible_check_mode and databases_files is changed and databases_compose is not changed
+
+- name: Wait until it accepts connections on its socket
+  ansible.builtin.command:
+    cmd: docker compose --project-directory {{ databases_folder }} exec -T postgres pg_isready -U postgres -h /var/run/postgresql
+  register: databases_ready
+  until: databases_ready.rc == 0
+  retries: 30
+  delay: 5
+  changed_when: false
+  when: not ansible_check_mode

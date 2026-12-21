@@ -22,6 +22,7 @@
     - { path: "{{ monitoring_folder }}/loki", stack: true }
     - { path: "{{ monitoring_folder }}/grafana", stack: true }
     - { path: "{{ monitoring_folder }}/secrets", mode: "0700", stack: true }
+    - { path: "{{ monitoring_folder }}/databases", mode: "0700", stack: true }
   loop_control:
     label: "{{ item.path }}"
   when: monitoring_stack or not item.stack | default(false)

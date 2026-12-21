@@ -322,3 +322,104 @@ when data is damaged or to prove that a rebuild gives the same dashboards and ru
 1. Agree it with the owner first.
 2. Run `monitoring` with `drill: rebuild`. It removes the project's containers and volumes on `workers`, then deploys.
 3. Check the four dashboards and that alerts and the heartbeat work. Nothing else is lost: Grafana keeps no state.
+
+## database-down
+
+`DatabaseDown`: the managed MySQL (`engine="mysql"`) or the AI database (`engine="postgres"`) has not answered the
+`metrics` login from `workers` for 5 minutes. Apps using it are failing now.
+
+1. The AI database: open the `logs` dashboard for project `databases`, service `postgres`. Run `databases` for
+   `prod` with `drill: none`; it starts the container again and waits until it answers. If it stops again, read why
+   in its logs before running anything else. Never remove the `postgres` volume.
+2. The managed MySQL: follow terra's `mysql-unreachable` (and `mysql-maintenance` during its window). pons cannot
+   start it.
+3. Both down at once points at `workers` or its network: `server-not-reporting`.
+
+## database-connections
+
+`DatabaseConnectionsHigh`: more than 80% of a database's connections in use for 10 minutes. `DatabaseConnectionsFull`:
+more than 95% for 5 minutes; the next app to connect is refused.
+
+1. Open the `databases` dashboard: which database holds them? Each login has its own cap (`scripts/databases_model.py`),
+   so one app cannot take another's.
+2. A leak in an app (connections never returned) is fixed in fabrica; restarting that app frees them for now.
+3. If the load is real, raise that login's cap by pull request. The `databases` run refuses caps that do not fit the
+   server's limit with 10 left for the administrator.
+
+## mysql-space
+
+`MySQLStorageHigh`: the managed MySQL holds more than 40 GiB of its 50 GiB. `MySQLStorageFull`: more than 45 GiB.
+terra's `prod-mysql-storage` alarm watches the same volume from the cloud (terra runbook `mysql-storage`).
+
+1. Open the `databases` dashboard: which database grew, and when?
+2. Remove what is no longer needed in that app (fabrica), or a product taken off the list (`database-product-remove`).
+3. MySQL.Free cannot grow. More space is a paid shape: terra's decision, not a pons change.
+
+## postgres-space
+
+`AIDatabaseFillsDisk`: at the last 24 hours' growth, the AI data fills `workers`' disk within 7 days.
+
+1. Open the `databases` dashboard: which database grows, and how fast? Then `disk-filling` for the rest of the disk.
+2. Data an app should not keep is removed in that app (fabrica). `VACUUM FULL` frees space but locks tables: agree it
+   with the owner and run it from a reviewed playbook only.
+3. The disk cannot grow without cost (terra).
+
+## database-metrics-missing
+
+`DatabaseMetricsMissing`: no `mysql_up` or `pg_up` from `workers` for 10 minutes. The databases may be fine; nobody
+is watching them.
+
+1. Was `monitoring` run after `databases` for `prod`? The `metrics` logins must exist first.
+2. Open the `logs` dashboard for project `monitoring`, service `alloy`, and look for the exporter's errors (they name
+   no password).
+3. Run `monitoring` with `drill: none`; it writes the connection strings again from `secrets/prod/*/metrics.sops.yaml`.
+
+## database-product-add
+
+Give a new product its two databases and logins (spec 004, US5).
+
+1. Start the `passwords` workflow from `main` with the product's name: the same name as in terra's
+   `stacks/products.yaml`.
+2. Open the pull request from the link in its summary. The `checks` run lists "Databases this change adds": exactly
+   two databases and two logins, plus the backup logins' new rights. Merge it.
+3. Run `databases` for `prod`, then `staging`, each with `proof: true`.
+
+## database-product-remove
+
+Taking a product off `environments/products.yml` drops nothing: its databases, logins and data stay, and every run
+reports them as "kept, not listed".
+
+1. Back up its databases (the nightly backup, or by hand) and agree the removal with the owner.
+2. Drop its databases and logins by hand as the administrator, from `workers`, after the owner's approval for that
+   change. Remove its password files by pull request.
+
+## database-password-change
+
+Replace one login's password, after a leak or by choice.
+
+1. Remove its file (`secrets/<env>/<engine>/<login>.sops.yaml`) by pull request, then start `passwords` with the
+   product (or for a fixed login, any listed product): it makes the missing file only.
+2. Runs never change a password on their own (`update_password: on_create`). In a branch, set `update_password:
+   always` (MySQL) or `no_password_changes: false` (PostgreSQL) for that login only, and run `databases` for its
+   target from that pull request's review. Undo it in the same pull request before merging.
+3. Restart the app that uses it, and run `databases` with `proof: true`.
+
+## database-password-missing
+
+A `databases` run stopped: "No password file for ...". It changed nothing.
+
+1. Start `passwords` from `main` with the product named; it makes the missing files only.
+2. Merge its pull request, then run `databases` again.
+
+## database-admin-rotated
+
+terra replaced the MySQL administrator's password (`pons-mysql-admin`; terra runbook `mysql-admin-rotate`). Nothing
+in pons holds it: the next `databases` run reads it again. Run `databases` for `prod` to check it works.
+
+## database-unknown-login
+
+A `databases` run reports a login or database marked "unknown": made by hand, not by pons.
+
+1. Find who made it and why. pons never drops it on its own.
+2. Either add it to the model by pull request, or have the owner approve dropping it by hand.
+3. "kept, not listed" is a product taken off the list: `database-product-remove`.

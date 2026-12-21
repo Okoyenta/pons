@@ -1,0 +1,163 @@
+# Databases and logins for one target (spec 004, contracts/workflows.md "Playbook"). Started by the databases
+# workflow: a preview in staging, then this run in the target's environment after the owner's approval; also by
+# scripts/uat-test.sh with target uat. Runbook entries: database-*.
+#
+# Targets: prod (the AI database server, prod's databases and logins, the metrics logins), staging (staging's),
+# shared (Keycloak's), uat (the AI database server with throwaway logins; no MySQL). A preview may name `scope`:
+# a target, or `all`, which drift uses.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target, and read what the run needs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    databases_root: "{{ playbook_dir }}/.."
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that:
+          - target in ['staging', 'prod', 'shared', 'uat']
+          - scope | default(target) in ['staging', 'prod', 'shared', 'uat', 'all']
+          - scope | default(target) == target or ansible_check_mode
+          - (scope | default(target) == 'uat') == (target == 'uat')
+        fail_msg: >-
+          target: {{ target }}, scope: {{ scope | default(target) }} is not allowed. Use staging, prod, shared or
+          uat; another scope only in a preview.
+        quiet: true
+
+    - name: Refuse an unknown drill
+      ansible.builtin.assert:
+        that: drill | default('none') in ['none', 'postgres-down']
+        fail_msg: "drill: {{ drill | default('none') }} is not one of none, postgres-down"
+        quiet: true
+
+    # uat's test sets up the AI database's logins of both prod and staging, with throwaway passwords.
+    - name: Know which targets this run covers, and what they hold
+      ansible.builtin.set_fact:
+        databases_targets: >-
+          {{ {'all': ['prod', 'staging', 'shared'], 'uat': ['prod', 'staging']}[scope | default(target)]
+             | default([scope | default(target)]) }}
+        databases_model: >-
+          {{ lookup('ansible.builtin.pipe', 'python3 ' ~ databases_root ~ '/scripts/databases_model.py ' ~ databases_root)
+             | from_json }}
+
+    - name: The logins this run sets up
+      ansible.builtin.set_fact:
+        databases_logins: >-
+          {{ ((databases_model.mysql.logins if target != 'uat' else []) + databases_model.postgres.logins)
+             | selectattr('target', 'in', databases_targets) | list }}
+
+    # The administrator is read even for a preview, which compares the server with the repository. A preview that
+    # cannot read it (its environment may lack the right) says so and compares the AI database only.
+    - name: Read the MySQL administrator from the vault
+      ansible.builtin.command:
+        argv: [python3, "{{ databases_root }}/scripts/read_secret.py", prod, pons-mysql-admin]
+      register: databases_admin_read
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      no_log: true
+      when: target != 'uat'
+
+    # Its error lines name the secret and the cloud's status, never a value (scripts/read_secret.py).
+    - name: Stop if it could not be read
+      ansible.builtin.fail:
+        msg: "{{ databases_admin_read.stderr_lines[-3:] | join(' / ') }}"
+      when: target != 'uat' and databases_admin_read.rc != 0 and not ansible_check_mode
+
+    - name: Say that the preview leaves MySQL out
+      ansible.builtin.debug:
+        msg: >-
+          The MySQL administrator could not be read here ({{ databases_admin_read.stderr_lines[-1:] | join }}); this
+          preview compares the AI database only.
+      when: target != 'uat' and databases_admin_read.rc != 0 and ansible_check_mode
+
+    - name: Keep it for workers
+      ansible.builtin.set_fact:
+        databases_mysql_admin: "{{ databases_admin_read.stdout | from_json }}"
+      no_log: true
+      when: target != 'uat' and databases_admin_read.rc == 0
+
+    - name: Check that it has a login and a password
+      ansible.builtin.assert:
+        that:
+          - databases_mysql_admin.username is string and databases_mysql_admin.username | length > 0
+          - databases_mysql_admin.password is string and databases_mysql_admin.password | length > 0
+        fail_msg: "pons-mysql-admin is missing username or password (runbook database-admin-rotated); values are not shown"
+        quiet: true
+      no_log: true
+      when: databases_mysql_admin is defined
+
+    - name: Open this target's passwords
+      ansible.builtin.include_tasks: tasks/database-passwords.yml
+      when: target != 'uat' and not ansible_check_mode
+
+    # research.md R15: uat proves the server and the rights, never with a real password. They are kept on the runner
+    # for the job, so that the second run and the one after the reboot log in with the same ones.
+    - name: Make throwaway passwords for uat's test
+      ansible.builtin.set_fact:
+        databases_passwords: >-
+          {{ databases_passwords | default({}) | combine({item.engine ~ '/' ~ item.name:
+             lookup('ansible.builtin.password', databases_uat_folder ~ '/' ~ item.engine ~ '-' ~ item.name,
+                    length=40, chars=['ascii_letters', 'digits'])}) }}
+      vars:
+        databases_uat_folder: "{{ lookup('ansible.builtin.env', 'RUNNER_TEMP', default='/tmp') }}/pons-uat-passwords"
+      loop: "{{ databases_logins }}"
+      loop_control:
+        label: "{{ item.engine }}/{{ item.name }}"
+      no_log: true
+      when: target == 'uat'
+
+    # A preview reads no password. A login it would create shows as a change; an existing one keeps its password.
+    - name: Stand in for the passwords in a preview
+      ansible.builtin.set_fact:
+        databases_passwords: >-
+          {{ databases_passwords | default({}) | combine({item.engine ~ '/' ~ item.name: 'preview-reads-no-password'}) }}
+      loop: "{{ databases_logins }}"
+      loop_control:
+        label: "{{ item.engine }}/{{ item.name }}"
+      when: target != 'uat' and ansible_check_mode
+
+    - name: Check that every password is 40 letters and digits
+      ansible.builtin.assert:
+        that: databases_passwords[item.engine ~ '/' ~ item.name] is match('^[A-Za-z0-9]{40}$')
+        fail_msg: "The password in {{ item.file }} is not 40 letters and digits (FR-024); the value is not shown"
+        quiet: true
+      loop: "{{ databases_logins }}"
+      loop_control:
+        label: "{{ item.engine }}/{{ item.name }}"
+      no_log: true
+      when: not ansible_check_mode
+
+# The AI database listens on workers' private address, which comes from facts.
+- name: Learn every server's address
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the network facts
+      ansible.builtin.setup:
+        gather_subset: [network]
+
+# The proof logs in from app as well (playbooks/databases-proof.yml).
+- name: Client libraries on app
+  hosts: role_app
+  gather_facts: false
+  become: true
+  tasks:
+    - name: The MySQL and PostgreSQL client libraries
+      ansible.builtin.include_role:
+        name: databases
+        tasks_from: packages.yml
+
+- name: Databases and logins
+  hosts: "{{ 'role_uat' if target == 'uat' else 'role_workers' }}"
+  any_errors_fatal: true
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Set them up from workers
+      ansible.builtin.import_role:
+        name: databases

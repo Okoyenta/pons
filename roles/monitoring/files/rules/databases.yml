@@ -1,0 +1,76 @@
+# The databases (spec 004, contracts/alerts.md): the managed MySQL and the AI database, both watched from workers by
+# the read-only `metrics` logins. Every rule: a severity and its entry in docs/runbook.md. A silent workers holds
+# these back (ServerNotReporting inhibits by server).
+groups:
+  - name: databases
+    rules:
+      - alert: DatabaseDown
+        expr: mysql_up == 0 or pg_up == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "The {{ $labels.engine }} database does not answer the metrics login from {{ $labels.server }}."
+          runbook: database-down
+
+      # Connections in use against the server's limit. PostgreSQL counts every database's.
+      - alert: DatabaseConnectionsHigh
+        expr: >-
+          max by (server, engine) (mysql_global_status_threads_connected)
+            / max by (server, engine) (mysql_global_variables_max_connections) > 0.80
+          or sum by (server, engine) (pg_stat_database_numbackends)
+            / max by (server, engine) (pg_settings_max_connections) > 0.80
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The {{ $labels.engine }} database has used more than 80% of its connections for 10 minutes."
+          runbook: database-connections
+
+      - alert: DatabaseConnectionsFull
+        expr: >-
+          max by (server, engine) (mysql_global_status_threads_connected)
+            / max by (server, engine) (mysql_global_variables_max_connections) > 0.95
+          or sum by (server, engine) (pg_stat_database_numbackends)
+            / max by (server, engine) (pg_settings_max_connections) > 0.95
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "The {{ $labels.engine }} database has used more than 95% of its connections for 5 minutes."
+          runbook: database-connections
+
+      # MySQL.Free holds 50 GiB (terra's mysql stack). 40 GiB is 80%, 45 GiB 90%.
+      - alert: MySQLStorageHigh
+        expr: sum by (server, engine) (mysql_info_schema_innodb_tablespace_file_size_bytes) > 40 * 1024 ^ 3
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "The managed MySQL holds more than 40 GiB of its 50 GiB."
+          runbook: mysql-space
+
+      - alert: MySQLStorageFull
+        expr: sum by (server, engine) (mysql_info_schema_innodb_tablespace_file_size_bytes) > 45 * 1024 ^ 3
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "The managed MySQL holds more than 45 GiB of its 50 GiB."
+          runbook: mysql-space
+
+      # Days until workers' disk is full if the AI data keeps growing as in the last 24 hours. A disk filling for
+      # another reason is DiskFilling's (spec 003); shrinking or flat AI data never fires this.
+      - alert: AIDatabaseFillsDisk
+        expr: >-
+          max by (server) (node_filesystem_avail_bytes{mountpoint="/"})
+            / sum by (server) (deriv(pg_database_size_bytes[24h]))
+          < 7 * 86400 > 0
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "At the last day's growth, the AI database fills the disk of {{ $labels.server }} within 7 days."
+          runbook: postgres-space
+
+      - alert: DatabaseMetricsMissing
+        expr: absent(mysql_up{engine="mysql"}) or absent(pg_up{engine="postgres"})
+        for: 10m
+        labels: { severity: warning, server: workers }
+        annotations:
+          summary: "No {{ $labels.engine }} database metrics have arrived from workers for 10 minutes."
+          runbook: database-metrics-missing

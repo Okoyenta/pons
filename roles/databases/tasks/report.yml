@@ -1,0 +1,63 @@
+# What the databases hold that the repository does not list (FR-020; data-model.md "States of a login"). Only a report:
+# nothing is ever dropped. `*_prod` and `*_staging` names are a product taken off the list ("kept, not listed");
+# anything else is "unknown". Read-only queries, so a preview runs them as well.
+- name: Read the AI database's logins and databases
+  community.postgresql.postgresql_query:
+    login_unix_socket: "{{ databases_socket_folder }}"
+    login_user: postgres
+    db: postgres
+    query: "{{ item }}"
+  loop:
+    - SELECT rolname AS name FROM pg_roles WHERE rolcanlogin AND rolname <> 'postgres'
+    - SELECT datname AS name FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'
+  register: databases_postgres_found
+  check_mode: false
+  changed_when: false
+  when: databases_socket.stat.exists and databases_can_connect
+
+- name: Read the managed MySQL's logins and databases
+  community.mysql.mysql_query:
+    login_host: "{{ mysql_address }}"
+    login_port: "{{ mysql_port }}"
+    check_hostname: false
+    login_user: "{{ hostvars['localhost'].databases_mysql_admin.username }}"
+    login_password: "{{ hostvars['localhost'].databases_mysql_admin.password }}"
+    query:
+      - SELECT DISTINCT user AS name FROM mysql.user
+      - SELECT schema_name AS name FROM information_schema.schemata
+  register: databases_mysql_found
+  check_mode: false
+  changed_when: false
+  when: databases_can_connect and hostvars['localhost'].databases_mysql_admin is defined
+
+- name: Report what is there and not in the repository
+  ansible.builtin.debug:
+    msg: "{{ databases_unlisted if databases_unlisted else 'Every login and database is in the repository.' }}"
+  vars:
+    databases_known_logins:
+      mysql: "{{ databases_model.mysql.logins | map(attribute='name') | list + databases_mysql_system_logins }}"
+      postgres: "{{ databases_model.postgres.logins | map(attribute='name') | list }}"
+    databases_known_databases:
+      mysql: "{{ databases_model.mysql.databases | map(attribute='name') | list + databases_mysql_system_databases }}"
+      postgres: "{{ databases_model.postgres.databases | map(attribute='name') | list }}"
+    databases_found:
+      postgres_logins: "{{ databases_postgres_found.results[0].query_result | default([]) | map(attribute='name') | list
+        if databases_postgres_found.results is defined else [] }}"
+      postgres_databases: "{{ databases_postgres_found.results[1].query_result | default([]) | map(attribute='name') | list
+        if databases_postgres_found.results is defined else [] }}"
+      mysql_logins: "{{ databases_mysql_found.query_result[0] | default([]) | map(attribute='name')
+        | reject('match', '^oci') | list if databases_mysql_found.query_result is defined else [] }}"
+      mysql_databases: "{{ databases_mysql_found.query_result[1] | default([]) | map(attribute='name') | list
+        if databases_mysql_found.query_result is defined else [] }}"
+    databases_extra: >-
+      {{ (databases_found.mysql_logins | difference(databases_known_logins.mysql)
+          | map('regex_replace', '^', 'MySQL login ') | list)
+       + (databases_found.mysql_databases | difference(databases_known_databases.mysql)
+          | map('regex_replace', '^', 'MySQL database ') | list)
+       + (databases_found.postgres_logins | difference(databases_known_logins.postgres)
+          | map('regex_replace', '^', 'AI database login ') | list)
+       + (databases_found.postgres_databases | difference(databases_known_databases.postgres)
+          | map('regex_replace', '^', 'AI database ') | list) }}
+    databases_unlisted: >-
+      {{ (databases_extra | select('search', '_(prod|staging)$') | map('regex_replace', '$', ': kept, not listed') | list)
+       + (databases_extra | reject('search', '_(prod|staging)$') | map('regex_replace', '$', ': unknown') | list) }}

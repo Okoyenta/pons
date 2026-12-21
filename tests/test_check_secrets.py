@@ -7,7 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "check_secrets.py"
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "check_secrets.py"
+sys.path.insert(0, str(ROOT / "scripts"))
+import check_secrets
+
 ENVIRONMENTS = ("staging", "prod", "shared", "dev")
 # Spec 004: one file per database password, under secrets/<env>/<engine>/ (research.md R2).
 FOLDER_ENVIRONMENTS = ("staging", "prod", "shared")
@@ -230,6 +234,31 @@ class CheckSecrets(unittest.TestCase):
     def test_password_rule_for_dev(self):
         self.rules(folders=(*FOLDER_ENVIRONMENTS, "dev"))
         self.assert_fault(".sops.yaml: a rule does not match exactly one environment's file, or repeats one")
+
+    def test_every_listed_login_has_exactly_its_file(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "environments").mkdir()
+        (root / "environments/products.yml").write_text("products: [lumen]\n", encoding="utf-8")
+        names = [
+            "secrets/prod/mysql/lumen_prod.sops.yaml",
+            "secrets/prod/mysql/old_prod.sops.yaml",
+            "secrets/prod.sops.yaml",
+        ]
+        faults = check_secrets.password_file_faults(root, names)
+        self.assertIn(
+            "secrets/staging/mysql/lumen_staging.sops.yaml: missing; start the passwords workflow "
+            "(runbook database-password-missing)",
+            faults,
+        )
+        self.assertIn("secrets/prod/mysql/old_prod.sops.yaml: no login needs it; remove it by pull request", faults)
+        self.assertNotIn("secrets/prod/mysql/lumen_prod.sops.yaml", " ".join(faults))
+        self.assertEqual(len([f for f in faults if "missing" in f]), 10)
+
+    def test_no_product_list_no_file_check(self):
+        self.assertEqual(check_secrets.password_file_faults(Path(tempfile.mkdtemp()), ["secrets/x"]), [])
+
+    def test_the_repository_holds_exactly_its_password_files(self):
+        self.assertEqual(check_secrets.check(ROOT), [])
 
     def test_wrong_usage(self):
         result = subprocess.run([sys.executable, str(SCRIPT), str(self.root / "nowhere")], capture_output=True)

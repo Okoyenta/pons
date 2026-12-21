@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FILES = ROOT / "roles/monitoring/files"
 SEVERITIES = {"critical", "warning"}
 # Labels a summary may use: data-model.md, Label set.
-LABELS = {"server", "env", "project", "service", "unit", "job"}
+LABELS = {"server", "env", "project", "service", "unit", "job", "engine"}
 
 
 def rules():
