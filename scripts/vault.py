@@ -16,7 +16,10 @@ class VaultError(Exception):
 
 
 def secrets_client():
-    import oci  # Here, so that the tests need no cloud library.
+    # Here, so that the tests need no cloud library. By name: run from Ansible, `import oci` alone did not load
+    # oci.secrets (AttributeError, first monitoring run of spec 003).
+    import oci.config
+    import oci.secrets
 
     return oci.secrets.SecretsClient(oci.config.from_file(os.environ["OCI_CONFIG_FILE"]))
 
