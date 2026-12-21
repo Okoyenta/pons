@@ -4,4 +4,4 @@
 #
 # A name: lower-case letters and digits, 2 to 20, starting with a letter. It becomes <name>_prod and <name>_staging.
 # The same names as terra's stacks/products.yaml, for the products that need a database.
-products: []
+products: [lumen]
