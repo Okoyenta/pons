@@ -49,9 +49,57 @@
       loop_control:
         label: "{{ item.name }}"
 
-    # Rights are set exactly, so a right added by hand is removed (FR-022). Passwords are set when a login is made and
-    # never changed by a run (FR-014; runbook database-password-change).
-    - name: The logins, their rights and their connection caps
+    # A login is made once, by this query, with caching_sha2_password: below MySQL 9.7 the user module would make it
+    # with mysql_native_password, and given a plugin it could reset the password later. Passwords are never changed
+    # by a run (FR-014; runbook database-password-change).
+    - name: Read which logins exist
+      ansible.mysql.mysql_query:
+        login_host: "{{ mysql_address }}"
+        login_port: "{{ mysql_port }}"
+        check_hostname: false
+        login_user: "{{ databases_admin.username }}"
+        login_password: "{{ databases_admin.password }}"
+        query: SELECT user AS name FROM mysql.user WHERE host = %s
+        positional_args: ["{{ databases_mysql_host_part }}"]
+      register: databases_mysql_existing
+      check_mode: false
+      changed_when: false
+
+    - name: Make the logins that do not exist yet
+      ansible.mysql.mysql_query:
+        login_host: "{{ mysql_address }}"
+        login_port: "{{ mysql_port }}"
+        check_hostname: false
+        login_user: "{{ databases_admin.username }}"
+        login_password: "{{ databases_admin.password }}"
+        query: CREATE USER IF NOT EXISTS %s@%s IDENTIFIED WITH caching_sha2_password BY %s
+        positional_args:
+          - "{{ item.name }}"
+          - "{{ databases_mysql_host_part }}"
+          - "{{ hostvars['localhost'].databases_passwords['mysql/' ~ item.name] }}"
+      loop: "{{ databases_mysql_logins | rejectattr('name', 'in', databases_mysql_found_names) }}"
+      loop_control:
+        label: "{{ item.name }}"
+      vars:
+        databases_mysql_found_names: "{{ databases_mysql_existing.query_result[0] | map(attribute='name') | list }}"
+      changed_when: true
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Say which logins a run would make
+      ansible.builtin.debug:
+        msg: "{{ item.name }} would be made"
+      loop: "{{ databases_mysql_logins | rejectattr('name', 'in', databases_mysql_found_names) }}"
+      loop_control:
+        label: "{{ item.name }}"
+      vars:
+        databases_mysql_found_names: "{{ databases_mysql_existing.query_result[0] | map(attribute='name') | list }}"
+      changed_when: true
+      when: ansible_check_mode
+
+    # Rights are set exactly, so a right added by hand is removed (FR-022). No password and no plugin here: this task
+    # cannot change either.
+    - name: The logins' rights and connection caps
       ansible.mysql.mysql_user:
         login_host: "{{ mysql_address }}"
         login_port: "{{ mysql_port }}"
@@ -60,15 +108,13 @@
         login_password: "{{ databases_admin.password }}"
         name: "{{ item.name }}"
         host: "{{ databases_mysql_host_part }}"
-        password: "{{ hostvars['localhost'].databases_passwords['mysql/' ~ item.name] }}"
-        update_password: on_create
         priv: "{{ item.privileges }}"
         append_privs: false
-        plugin: caching_sha2_password
         resource_limits:
           MAX_USER_CONNECTIONS: "{{ item.cap }}"
         state: present
       loop: "{{ databases_mysql_logins }}"
       loop_control:
         label: "{{ item.name }}"
-      no_log: true
+      # In a preview a login not made yet has no rights to compare; the line above names it.
+      when: not ansible_check_mode or item.name in databases_mysql_existing.query_result[0] | map(attribute='name')

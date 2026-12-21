@@ -81,9 +81,11 @@
     mysql_cases: "{{ cases | selectattr('engine', 'equalto', 'mysql') | list }}"
     postgres_cases: "{{ cases | selectattr('engine', 'equalto', 'postgres') | list }}"
     # Prove vector search as well as plain tables (FR-015).
-    postgres_write: >-
-      CREATE TABLE pons_proof (id int, embedding vector(3)); INSERT INTO pons_proof VALUES (1, '[1,2,3]');
-      SELECT id FROM pons_proof ORDER BY embedding <-> '[1,2,4]' LIMIT 1; DROP TABLE pons_proof
+    postgres_write:
+      - CREATE TABLE pons_proof (id int, embedding vector(3))
+      - INSERT INTO pons_proof VALUES (1, '[1,2,3]')
+      - SELECT id FROM pons_proof ORDER BY embedding <-> '[1,2,4]' LIMIT 1
+      - DROP TABLE pons_proof
   tasks:
     # Each try is no_log and may fail: the result is read from it below, by case, never with its messages.
     - name: MySQL, first step (write and read; read; or log in)
@@ -125,9 +127,8 @@
         login_port: 5432
         login_user: "{{ item.login }}"
         login_password: "{{ passwords['postgres/' ~ item.login] }}"
-        db: "{{ item.database }}"
-        query: "{{ postgres_write if item.expect == 'write' else 'SELECT count(*) FROM pg_tables' }}"
-        as_single_query: true
+        login_db: "{{ item.database }}"
+        query: "{{ postgres_write if item.expect == 'write' else ['SELECT count(*) FROM pg_tables'] }}"
       loop: "{{ postgres_cases }}"
       register: proof_postgres_first
       failed_when: false
@@ -140,7 +141,7 @@
         login_port: 5432
         login_user: "{{ item.login }}"
         login_password: "{{ passwords['postgres/' ~ item.login] }}"
-        db: "{{ item.database }}"
+        login_db: "{{ item.database }}"
         query: CREATE TABLE pons_proof (id int)
       loop: "{{ postgres_cases }}"
       register: proof_postgres_second

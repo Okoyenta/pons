@@ -5,7 +5,7 @@
   community.postgresql.postgresql_query:
     login_unix_socket: "{{ databases_socket_folder }}"
     login_user: postgres
-    db: postgres
+    login_db: postgres
     query: "{{ item }}"
   loop:
     - SELECT rolname AS name FROM pg_roles WHERE rolcanlogin AND rolname <> 'postgres'

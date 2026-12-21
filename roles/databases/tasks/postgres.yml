@@ -50,7 +50,7 @@
 
     - name: Each database belongs to its own login
       community.postgresql.postgresql_owner:
-        db: "{{ item.name }}"
+        login_db: "{{ item.name }}"
         obj_name: "{{ item.name }}"
         obj_type: database
         new_owner: "{{ item.owner }}"
@@ -60,7 +60,7 @@
 
     - name: Its public schema too
       community.postgresql.postgresql_owner:
-        db: "{{ item.name }}"
+        login_db: "{{ item.name }}"
         obj_name: public
         obj_type: schema
         new_owner: "{{ item.owner }}"
@@ -70,7 +70,7 @@
 
     - name: Nobody else may connect to it
       community.postgresql.postgresql_privs:
-        db: postgres
+        login_db: postgres
         type: database
         objs: "{{ item.name }}"
         roles: PUBLIC
@@ -82,7 +82,7 @@
 
     - name: Vector search in each database
       community.postgresql.postgresql_ext:
-        db: "{{ item.name }}"
+        login_db: "{{ item.name }}"
         name: vector
         state: present
       loop: "{{ databases_postgres_databases }}"
@@ -92,7 +92,7 @@
     # Backups read everything in their environment's database (research.md R4; data-model.md Login.May open).
     - name: The backup login may connect to its database
       community.postgresql.postgresql_privs:
-        db: postgres
+        login_db: postgres
         type: database
         objs: "{{ item.databases[0] }}"
         roles: "{{ item.name }}"
@@ -104,7 +104,7 @@
 
     - name: It may look into the public schema
       community.postgresql.postgresql_privs:
-        db: "{{ item.databases[0] }}"
+        login_db: "{{ item.databases[0] }}"
         type: schema
         objs: public
         roles: "{{ item.name }}"
@@ -116,7 +116,7 @@
 
     - name: It may read what the app's login creates there, now and later
       community.postgresql.postgresql_privs:
-        db: "{{ item.0.databases[0] }}"
+        login_db: "{{ item.0.databases[0] }}"
         type: default_privs
         objs: "{{ item.1 }}"
         schema: public

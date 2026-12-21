@@ -81,6 +81,10 @@ the tasks above:
   certificate (`check_hostname: false`; the exporter's `tls=skip-verify`).
 - T001: `ansible.mysql` 5.2.1, not `community.mysql`: the modules moved there, and `community.mysql` 5.x marks them
   deprecated (ansible-lint's `fqcn[canonical]`).
+- T027: MySQL logins are made by `CREATE USER ... IDENTIFIED WITH caching_sha2_password BY %s` (the password as a
+  query argument, `no_log`); `mysql_user` then sets rights and caps only, with no password and no plugin. Below MySQL
+  9.7, `mysql_user` makes `mysql_native_password` logins, and given `plugin` it would later `ALTER USER ...
+  IDENTIFIED WITH caching_sha2_password` with no password. `community.postgresql` 5.x names the database `login_db`.
 - T049: the connection strings are in `/opt/pons/monitoring/databases/`, mounted into Alloy alone, not in
   `/opt/pons/monitoring/secrets/` beside Alertmanager's and Grafana's.
 

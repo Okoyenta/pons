@@ -25,7 +25,7 @@
     login_port: "{{ databases_postgres_port }}"
     login_user: "{{ item.name }}"
     login_password: "{{ hostvars['localhost'].databases_passwords['postgres/' ~ item.name] }}"
-    db: "{{ item.databases[0] }}"
+    login_db: "{{ item.databases[0] }}"
   loop: "{{ databases_model.postgres.logins | selectattr('target', 'in', databases_targets) }}"
   loop_control:
     label: "{{ item.name }}"
