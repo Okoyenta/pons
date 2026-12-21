@@ -1,0 +1,18 @@
+# Written by pons (spec 004, contracts/network.md). Read top to bottom; the first line that matches decides.
+# TYPE  DATABASE  USER  ADDRESS  METHOD
+
+# The setup, as root on the server: the socket's folder opens to root and the container only.
+local all postgres trust
+
+# Each login, to its own database only (scripts/databases_model.py). A second wall behind the rights.
+{% for login in databases_model.postgres.logins %}
+{% for database in login.databases %}
+{% for network in databases_postgres_networks %}
+host {{ database }} {{ login.name }} {{ network }} scram-sha-256
+{% endfor %}
+{% endfor %}
+{% endfor %}
+
+# Everything else.
+local all all reject
+host all all all reject

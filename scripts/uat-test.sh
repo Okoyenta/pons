@@ -31,8 +31,25 @@ if ! python3 scripts/run_report.py "$work/second.log"; then
   exit 1
 fi
 
+# Spec 004: the AI database with throwaway logins, twice; the second run may change nothing.
+step "The AI database"
+scripts/run-playbook.sh uat playbooks/databases.yml
+scripts/run-playbook.sh uat playbooks/databases.yml | tee "$work/databases.log"
+if ! python3 scripts/run_report.py "$work/databases.log"; then
+  echo "::error::The second databases run changed something. The databases role is not idempotent."
+  exit 1
+fi
+
 step "Reboot, then every check"
 scripts/run-playbook.sh uat playbooks/server.yml --extra-vars reboot=true
+
+# After the reboot it must answer within 5 minutes (the run waits for it) and still change nothing.
+step "The AI database after the reboot"
+scripts/run-playbook.sh uat playbooks/databases.yml | tee "$work/databases-reboot.log"
+if ! python3 scripts/run_report.py "$work/databases-reboot.log"; then
+  echo "::error::The databases run after the reboot changed something."
+  exit 1
+fi
 
 step "Containers and the firewall"
 scripts/run-playbook.sh uat playbooks/uat-after.yml

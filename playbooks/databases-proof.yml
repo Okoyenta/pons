@@ -1,0 +1,183 @@
+# The proof of spec 004 for one target (contracts/workflows.md "databases-proof"; research.md R10; SC-001 to SC-004).
+# From app and from workers, as each login of the target: in its own database, write and read (app and service
+# logins) or read and fail to write (backup logins); in every other database, be refused. Started by the databases
+# workflow with proof: true, after its run. Writes only a table `pons_proof`, which it drops again.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target, and open its passwords
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    databases_root: "{{ playbook_dir }}/.."
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that: target in ['staging', 'prod', 'shared'] and not ansible_check_mode
+        fail_msg: "target: {{ target }} has no proof. Use staging, prod or shared, without --check"
+        quiet: true
+
+    - name: Read the model
+      ansible.builtin.set_fact:
+        databases_model: >-
+          {{ lookup('ansible.builtin.pipe', 'python3 ' ~ databases_root ~ '/scripts/databases_model.py ' ~ databases_root)
+             | from_json }}
+
+    - name: The logins of this target
+      ansible.builtin.set_fact:
+        databases_logins: >-
+          {{ (databases_model.mysql.logins + databases_model.postgres.logins) | selectattr('target', 'equalto', target)
+             | list }}
+
+    - name: Open their passwords
+      ansible.builtin.include_tasks: tasks/database-passwords.yml
+
+    # Every login of the target against every database of its engine, and the AI database's `postgres`.
+    - name: List what each login must be able to do, and where it must be refused
+      ansible.builtin.set_fact:
+        databases_cases: "{{ databases_cases | default([]) + [case] }}"
+      vars:
+        login: "{{ item.0 }}"
+        database: "{{ item.1 }}"
+        opens: >-
+          {{ (login.privileges.keys() | map('replace', '.*', '') | list)
+             if login.engine == 'mysql' else login.databases }}
+        case:
+          engine: "{{ login.engine }}"
+          login: "{{ login.name }}"
+          database: "{{ database }}"
+          expect: >-
+            {{ 'refused' if database not in opens else
+               ('write' if login.kind in ['app', 'service'] else ('read' if login.kind == 'backup' else 'login')) }}
+      loop: >-
+        {{ (databases_logins | selectattr('engine', 'equalto', 'mysql')
+            | product(databases_model.mysql.databases | map(attribute='name')) | list)
+         + (databases_logins | selectattr('engine', 'equalto', 'postgres')
+            | product(databases_model.postgres.databases | map(attribute='name') | list + ['postgres']) | list) }}
+      loop_control:
+        label: "{{ item.0.engine }} {{ item.0.name }} on {{ item.1 }}"
+
+- name: Learn every server's address
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read the network facts
+      ansible.builtin.setup:
+        gather_subset: [network]
+
+- name: Try every case from app and from workers
+  hosts: role_app:role_workers
+  gather_facts: false
+  become: true
+  vars:
+    cases: "{{ hostvars['localhost'].databases_cases }}"
+    passwords: "{{ hostvars['localhost'].databases_passwords }}"
+    # From workers the AI database is on the server itself; from app, on workers' private address.
+    postgres_host: >-
+      {{ '127.0.0.1' if 'role_workers' in group_names else
+         hostvars[groups['role_workers'][0]].ansible_facts.default_ipv4.address }}
+    mysql_cases: "{{ cases | selectattr('engine', 'equalto', 'mysql') | list }}"
+    postgres_cases: "{{ cases | selectattr('engine', 'equalto', 'postgres') | list }}"
+    # Prove vector search as well as plain tables (FR-015).
+    postgres_write:
+      - CREATE TABLE pons_proof (id int, embedding vector(3))
+      - INSERT INTO pons_proof VALUES (1, '[1,2,3]')
+      - SELECT id FROM pons_proof ORDER BY embedding <-> '[1,2,4]' LIMIT 1
+      - DROP TABLE pons_proof
+  tasks:
+    # Each try is no_log and may fail: the result is read from it below, by case, never with its messages.
+    - name: MySQL, first step (write and read; read; or log in)
+      ansible.mysql.mysql_query:
+        login_host: "{{ mysql_address }}"
+        login_port: "{{ mysql_port }}"
+        check_hostname: false
+        login_user: "{{ item.login }}"
+        login_password: "{{ passwords['mysql/' ~ item.login] }}"
+        login_db: "{{ item.database }}"
+        query: >-
+          {{ ['CREATE TABLE pons_proof (id int)', 'INSERT INTO pons_proof VALUES (1)', 'SELECT id FROM pons_proof',
+              'DROP TABLE pons_proof'] if item.expect == 'write' else ['SHOW TABLES'] }}
+      loop: "{{ mysql_cases }}"
+      register: proof_mysql_first
+      failed_when: false
+      changed_when: false
+      no_log: true
+
+    - name: MySQL, second step (a backup login must fail to write)
+      ansible.mysql.mysql_query:
+        login_host: "{{ mysql_address }}"
+        login_port: "{{ mysql_port }}"
+        check_hostname: false
+        login_user: "{{ item.login }}"
+        login_password: "{{ passwords['mysql/' ~ item.login] }}"
+        login_db: "{{ item.database }}"
+        query: CREATE TABLE pons_proof (id int)
+      loop: "{{ mysql_cases }}"
+      register: proof_mysql_second
+      failed_when: false
+      changed_when: false
+      no_log: true
+      when: item.expect == 'read'
+
+    - name: AI database, first step
+      community.postgresql.postgresql_query:
+        login_host: "{{ postgres_host }}"
+        login_port: 5432
+        login_user: "{{ item.login }}"
+        login_password: "{{ passwords['postgres/' ~ item.login] }}"
+        login_db: "{{ item.database }}"
+        query: "{{ postgres_write if item.expect == 'write' else ['SELECT count(*) FROM pg_tables'] }}"
+      loop: "{{ postgres_cases }}"
+      register: proof_postgres_first
+      failed_when: false
+      changed_when: false
+      no_log: true
+
+    - name: AI database, second step (a backup login must fail to write)
+      community.postgresql.postgresql_query:
+        login_host: "{{ postgres_host }}"
+        login_port: 5432
+        login_user: "{{ item.login }}"
+        login_password: "{{ passwords['postgres/' ~ item.login] }}"
+        login_db: "{{ item.database }}"
+        query: CREATE TABLE pons_proof (id int)
+      loop: "{{ postgres_cases }}"
+      register: proof_postgres_second
+      failed_when: false
+      changed_when: false
+      no_log: true
+      when: item.expect == 'read'
+
+    - name: Judge each case
+      ansible.builtin.set_fact:
+        proof_results: "{{ proof_results | default([]) + [item.0.item | combine({'from': inventory_hostname, 'passed': passed})] }}"
+      vars:
+        first_ok: "{{ item.0.query_result is defined }}"
+        second_ok: "{{ item.1.query_result is defined }}"
+        passed: >-
+          {{ (not first_ok) if item.0.item.expect == 'refused' else
+             (first_ok and not second_ok) if item.0.item.expect == 'read' else first_ok }}
+      loop: >-
+        {{ (proof_mysql_first.results | zip(proof_mysql_second.results) | list)
+         + (proof_postgres_first.results | zip(proof_postgres_second.results) | list) }}
+      loop_control:
+        label: "{{ item.0.item.engine }} {{ item.0.item.login }} on {{ item.0.item.database }}: {{ item.0.item.expect }}"
+
+    - name: Write the table for the job summary
+      ansible.builtin.debug:
+        msg: >-
+          PROOF | {{ item.from }} | {{ item.engine }} | {{ item.login }} | {{ item.database }} | {{ item.expect }} |
+          {{ 'pass' if item.passed else 'FAIL' }}
+      loop: "{{ proof_results }}"
+      loop_control:
+        label: "{{ item.login }} on {{ item.database }}"
+
+    - name: Stop if any case went the wrong way
+      ansible.builtin.assert:
+        that: proof_results | rejectattr('passed') | list | length == 0
+        fail_msg: >-
+          Wrong way: {{ proof_results | rejectattr('passed') | map(attribute='login') | zip(proof_results
+          | rejectattr('passed') | map(attribute='database')) | map('join', ' on ') | join(', ') }}
+        quiet: true

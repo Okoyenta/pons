@@ -1,0 +1,144 @@
+# promtool test rules for the database alerts (spec 004, contracts/alerts.md): each fires on its sample and stays
+# silent on the one beside it.
+rule_files: [../rules/databases.yml]
+evaluation_interval: 1m
+tests:
+  - name: a database down for 5 minutes, not for 4
+    interval: 1m
+    input_series:
+      - {series: 'mysql_up{job="mysql",engine="mysql",server="workers",instance="workers"}', values: '0x10'}
+      - {series: 'pg_up{job="postgres",engine="postgres",server="workers",instance="workers"}', values: '1 1 1 1 1 1 0 0 0 0 0'}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DatabaseDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: DatabaseDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: mysql, engine: mysql, server: workers, instance: workers}
+            exp_annotations:
+              summary: The mysql database does not answer the metrics login from workers.
+              runbook: database-down
+      - eval_time: 10m
+        alertname: DatabaseDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: mysql, engine: mysql, server: workers, instance: workers}
+            exp_annotations:
+              summary: The mysql database does not answer the metrics login from workers.
+              runbook: database-down
+      - eval_time: 10m
+        alertname: DatabaseMetricsMissing
+        exp_alerts: []
+
+  - name: connections at 85% of the limit for 10 minutes; 75% stays silent
+    interval: 1m
+    input_series:
+      - {series: 'mysql_global_status_threads_connected{engine="mysql",server="workers"}', values: '85x15'}
+      - {series: 'mysql_global_variables_max_connections{engine="mysql",server="workers"}', values: '100x15'}
+      - {series: 'pg_stat_database_numbackends{engine="postgres",server="workers",database="ai_prod"}', values: '20x15'}
+      - {series: 'pg_stat_database_numbackends{engine="postgres",server="workers",database="ai_staging"}', values: '10x15'}
+      - {series: 'pg_settings_max_connections{engine="postgres",server="workers"}', values: '40x15'}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: DatabaseConnectionsHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, engine: mysql, server: workers}
+            exp_annotations:
+              summary: The mysql database has used more than 80% of its connections for 10 minutes.
+              runbook: database-connections
+      - eval_time: 12m
+        alertname: DatabaseConnectionsFull
+        exp_alerts: []
+
+  - name: connections at 97% for 5 minutes; 90% stays silent
+    interval: 1m
+    input_series:
+      - {series: 'mysql_global_status_threads_connected{engine="mysql",server="workers"}', values: '90x10'}
+      - {series: 'mysql_global_variables_max_connections{engine="mysql",server="workers"}', values: '100x10'}
+      - {series: 'pg_stat_database_numbackends{engine="postgres",server="workers",database="ai_prod"}', values: '39x10'}
+      - {series: 'pg_settings_max_connections{engine="postgres",server="workers"}', values: '40x10'}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: DatabaseConnectionsFull
+        exp_alerts:
+          - exp_labels: {severity: critical, engine: postgres, server: workers}
+            exp_annotations:
+              summary: The postgres database has used more than 95% of its connections for 5 minutes.
+              runbook: database-connections
+
+  - name: MySQL at 42 GiB warns, at 46 GiB is critical; 39 and 44 GiB stay silent
+    interval: 1m
+    input_series:
+      # 21 + 21 = 42 GiB for 20 minutes, then 23 + 23 = 46 GiB.
+      - series: 'mysql_info_schema_innodb_tablespace_file_size_bytes{engine="mysql",server="workers",database="lumen_prod"}'
+        values: '22548578304x20 24696061952x10'
+      - series: 'mysql_info_schema_innodb_tablespace_file_size_bytes{engine="mysql",server="workers",database="keycloak"}'
+        values: '22548578304x20 24696061952x10'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: MySQLStorageHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, engine: mysql, server: workers}
+            exp_annotations: {summary: The managed MySQL holds more than 40 GiB of its 50 GiB., runbook: mysql-space}
+      - eval_time: 16m
+        alertname: MySQLStorageFull
+        exp_alerts: []
+      - eval_time: 27m
+        alertname: MySQLStorageFull
+        exp_alerts:
+          - exp_labels: {severity: critical, engine: mysql, server: workers}
+            exp_annotations: {summary: The managed MySQL holds more than 45 GiB of its 50 GiB., runbook: mysql-space}
+
+  - name: MySQL at 39 GiB, then 44 GiB, stays silent
+    interval: 1m
+    input_series:
+      - series: 'mysql_info_schema_innodb_tablespace_file_size_bytes{engine="mysql",server="workers",database="lumen_prod"}'
+        values: '41875931136x20 47244640256x20'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: MySQLStorageHigh
+        exp_alerts: []
+      - eval_time: 38m
+        alertname: MySQLStorageFull
+        exp_alerts: []
+
+  - name: AI data growing 2 GiB a day with 10 GiB free fills the disk in 5 days
+    interval: 1m
+    input_series:
+      - {series: 'node_filesystem_avail_bytes{mountpoint="/",server="workers"}', values: '10737418240x1600'}
+      # 2 GiB a day: 1491308 bytes a minute.
+      - {series: 'pg_database_size_bytes{engine="postgres",server="workers",database="ai_prod"}', values: '1000000000+1491308x1600'}
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: AIDatabaseFillsDisk
+        exp_alerts:
+          - exp_labels: {severity: warning, server: workers}
+            exp_annotations:
+              summary: At the last day's growth, the AI database fills the disk of workers within 7 days.
+              runbook: postgres-space
+
+  - name: AI data growing slowly, or flat while the disk fills, stays silent
+    interval: 1m
+    input_series:
+      - {series: 'node_filesystem_avail_bytes{mountpoint="/",server="workers"}', values: '10737418240-1666667x1600'}
+      # 0.1 GiB a day: about 75 days at the end.
+      - {series: 'pg_database_size_bytes{engine="postgres",server="workers",database="ai_prod"}', values: '1000000000+74565x1600'}
+      - {series: 'pg_database_size_bytes{engine="postgres",server="other",database="ai_prod"}', values: '1000000000x1600'}
+      - {series: 'node_filesystem_avail_bytes{mountpoint="/",server="other"}', values: '10737418240-5000000x1600'}
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: AIDatabaseFillsDisk
+        exp_alerts: []
+
+  - name: metrics missing for 10 minutes
+    interval: 1m
+    input_series:
+      - {series: 'pg_up{job="postgres",engine="postgres",server="workers",instance="workers"}', values: '1x15'}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: DatabaseMetricsMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, server: workers, engine: mysql}
+            exp_annotations:
+              summary: No mysql database metrics have arrived from workers for 10 minutes.
+              runbook: database-metrics-missing

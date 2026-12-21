@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 ROLE = ROOT / "roles/monitoring"
 # Labels the collector adds. Exporters keep their own machine-bounded ones (mountpoint, device, state ...).
 # job is set to one of three fixed names: the exporters' own (integrations/unix ...) would win over job_name.
-ADDED = {"server", "instance", "env", "project", "service", "unit", "level", "source", "job"}
+# engine and database come with the databases' exporters on workers (spec 004, contracts/alerts.md); database is
+# bounded by scripts/databases_model.py.
+ADDED = {"server", "instance", "env", "project", "service", "unit", "level", "source", "job", "engine", "database"}
 ENV = {"ai-prod": "prod", "ai-staging": "staging", "ai-shared": "shared", "monitoring": "monitoring"}
 
 
@@ -46,9 +48,20 @@ class Labels(unittest.TestCase):
                 self.assertLessEqual(added, ADDED)
 
     def test_jobs_have_the_names_rules_use(self):
-        for config in self.configs.values():
+        for role, config in self.configs.items():
             jobs = re.findall(r'target_label\s*=\s*"job"\s*replacement\s*=\s*"([^"]+)"', config)
-            self.assertEqual(sorted(jobs), ["alloy", "containers", "host"])
+            databases = ["mysql", "postgres"] if role == "workers" else []
+            self.assertEqual(sorted(jobs), sorted(["alloy", "containers", "host", *databases]))
+
+    def test_database_connection_strings_stay_secret(self):
+        # Spec 004, contracts/alerts.md: Alloy reads them from root-only files as secrets; the configuration never
+        # holds one, and app's collector has none.
+        workers = self.configs["workers"]
+        self.assertEqual(workers.count("is_secret = true"), 2)
+        self.assertIn("data_source_name  = local.file.mysql_dsn.content", workers)
+        self.assertIn("data_source_names = [local.file.postgres_dsn.content]", workers)
+        self.assertNotRegex(workers, r"metrics:[^@\s]+@|postgresql://")
+        self.assertNotIn("dsn", self.configs["app"])
 
     def test_container_identity_is_dropped(self):
         for config in self.configs.values():

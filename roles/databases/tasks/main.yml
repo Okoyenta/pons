@@ -1,0 +1,43 @@
+# Databases and logins on one server (spec 004, contracts/workflows.md "Playbook"). Runs on workers, and on uat for
+# its test. Order: client libraries, the AI database server, its logins, MySQL's, what is not in the repository,
+# a login check of every login this run manages, then a drill if one was asked for.
+#
+# A preview (check mode) runs the same tasks for every target it covers: each difference from the model shows as one
+# changed task, and no password is read (research.md R11).
+#
+# From playbooks/databases.yml, on localhost: databases_model (scripts/databases_model.py), databases_targets (the
+# targets this run covers), databases_passwords and databases_mysql_admin (both no_log; placeholders in check mode).
+- name: Client libraries for the database modules
+  ansible.builtin.import_tasks: packages.yml
+
+- name: Know what this run covers
+  ansible.builtin.set_fact:
+    databases_model: "{{ hostvars['localhost'].databases_model }}"
+    databases_targets: "{{ hostvars['localhost'].databases_targets }}"
+    databases_drill: "{{ drill | default('none') }}"
+    # In check mode the libraries may not be installed yet; the preview says so and shows the files only.
+    databases_can_connect: "{{ not ansible_check_mode or databases_libraries_present }}"
+
+- name: The AI database server
+  ansible.builtin.import_tasks: server.yml
+  when: target in ['prod', 'uat']
+
+- name: The AI database's databases and logins
+  ansible.builtin.import_tasks: postgres.yml
+
+- name: The managed MySQL's databases and logins
+  ansible.builtin.import_tasks: mysql.yml
+  when: target != 'uat'
+
+- name: What the databases hold that the repository does not know
+  ansible.builtin.import_tasks: report.yml
+  when: target != 'uat'
+
+- name: Every login of this run logs in
+  ansible.builtin.import_tasks: checks.yml
+  when: not ansible_check_mode
+
+# Last, so the checks above ran against a working database.
+- name: The postgres-down drill
+  ansible.builtin.import_tasks: drill.yml
+  when: target == 'prod' and databases_drill == 'postgres-down' and not ansible_check_mode

@@ -20,6 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import databases_model
 import yaml
 
 PRODUCTS_FILE = Path("environments/products.yml")
@@ -30,18 +31,6 @@ RESERVED = {"ai", "backup", "metrics", "keycloak", "killbill"}
 # data-model.md, Password file.content: 40 characters, nothing to quote in a connection string, a shell or YAML.
 ALPHABET = string.ascii_letters + string.digits
 LENGTH = 40
-# data-model.md, Login: the logins whose passwords live in the repository, by environment and engine.
-FIXED = (
-    ("prod", "mysql", "backup_prod"),
-    ("prod", "mysql", "metrics"),
-    ("prod", "postgres", "ai_prod"),
-    ("prod", "postgres", "backup_prod"),
-    ("prod", "postgres", "metrics"),
-    ("staging", "mysql", "backup_staging"),
-    ("staging", "postgres", "ai_staging"),
-    ("staging", "postgres", "backup_staging"),
-    ("shared", "mysql", "keycloak"),
-)
 
 
 class Refused(Exception):
@@ -78,11 +67,11 @@ def add_product(root, name):
 
 
 def logins(products):
-    """Every (environment, engine, login) whose password the repository holds, in data-model.md's order."""
-    for product in products:
-        yield ("prod", "mysql", f"{product}_prod")
-        yield ("staging", "mysql", f"{product}_staging")
-    yield from FIXED
+    """Every (environment, engine, login) whose password the repository holds: scripts/databases_model.py's."""
+    built = databases_model.model(products)
+    for engine in ("mysql", "postgres"):
+        for login in built[engine]["logins"]:
+            yield (login["environment"], engine, login["name"])
 
 
 def password_path(environment, engine, login):

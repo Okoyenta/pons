@@ -1,0 +1,138 @@
+# The AI database's databases and logins for this run's targets (research.md R5; data-model.md Database, Login).
+# Over the socket as `postgres`: nothing here holds an administrator password.
+- name: See whether the AI database server is there
+  ansible.builtin.stat:
+    path: "{{ databases_socket_folder }}/.s.PGSQL.5432"
+  register: databases_socket
+
+- name: Stop if it is not (run the prod target first)
+  ansible.builtin.fail:
+    msg: >-
+      The AI database server is not running on {{ inventory_hostname }}. The prod run sets it up: run `databases` for
+      prod first (runbook database-down).
+  when: not ansible_check_mode and not databases_socket.stat.exists
+
+- name: Set up the AI database
+  when: databases_socket.stat.exists and databases_can_connect
+  module_defaults:
+    group/community.postgresql.all:
+      login_unix_socket: "{{ databases_socket_folder }}"
+      login_user: postgres
+  vars:
+    databases_postgres_logins: "{{ databases_model.postgres.logins | selectattr('target', 'in', databases_targets) }}"
+    databases_postgres_databases: >-
+      {{ databases_model.postgres.databases | selectattr('target', 'in', databases_targets) }}
+    databases_postgres_backups: "{{ databases_postgres_logins | selectattr('kind', 'equalto', 'backup') }}"
+  block:
+    - name: The databases
+      community.postgresql.postgresql_db:
+        name: "{{ item.name }}"
+        encoding: UTF-8
+        template: template0
+        state: present
+      loop: "{{ databases_postgres_databases }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    # Passwords are set when a login is made, never changed by a run (FR-014; runbook database-password-change).
+    - name: The logins, each with its connection cap
+      community.postgresql.postgresql_user:
+        name: "{{ item.name }}"
+        password: "{{ hostvars['localhost'].databases_passwords['postgres/' ~ item.name] }}"
+        no_password_changes: true
+        conn_limit: "{{ item.cap }}"
+        role_attr_flags: NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION,NOBYPASSRLS
+        state: present
+      loop: "{{ databases_postgres_logins }}"
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+
+    - name: Each database belongs to its own login
+      community.postgresql.postgresql_owner:
+        login_db: "{{ item.name }}"
+        obj_name: "{{ item.name }}"
+        obj_type: database
+        new_owner: "{{ item.owner }}"
+      loop: "{{ databases_postgres_databases }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Its public schema too
+      community.postgresql.postgresql_owner:
+        login_db: "{{ item.name }}"
+        obj_name: public
+        obj_type: schema
+        new_owner: "{{ item.owner }}"
+      loop: "{{ databases_postgres_databases }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Nobody else may connect to it
+      community.postgresql.postgresql_privs:
+        login_db: postgres
+        type: database
+        objs: "{{ item.name }}"
+        roles: PUBLIC
+        privs: CONNECT,TEMPORARY
+        state: absent
+      loop: "{{ databases_postgres_databases }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Vector search in each database
+      community.postgresql.postgresql_ext:
+        login_db: "{{ item.name }}"
+        name: vector
+        state: present
+      loop: "{{ databases_postgres_databases }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    # Backups read everything in their environment's database (research.md R4; data-model.md Login.May open).
+    - name: The backup login may connect to its database
+      community.postgresql.postgresql_privs:
+        login_db: postgres
+        type: database
+        objs: "{{ item.databases[0] }}"
+        roles: "{{ item.name }}"
+        privs: CONNECT
+        state: present
+      loop: "{{ databases_postgres_backups }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: It may look into the public schema
+      community.postgresql.postgresql_privs:
+        login_db: "{{ item.databases[0] }}"
+        type: schema
+        objs: public
+        roles: "{{ item.name }}"
+        privs: USAGE
+        state: present
+      loop: "{{ databases_postgres_backups }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: It may read what the app's login creates there, now and later
+      community.postgresql.postgresql_privs:
+        login_db: "{{ item.0.databases[0] }}"
+        type: default_privs
+        objs: "{{ item.1 }}"
+        schema: public
+        target_roles: "{{ item.0.databases[0] }}"
+        roles: "{{ item.0.name }}"
+        privs: SELECT
+        state: present
+      loop: "{{ databases_postgres_backups | product(['TABLES', 'SEQUENCES']) | list }}"
+      loop_control:
+        label: "{{ item.0.name }} {{ item.1 | lower }}"
+
+    - name: The metrics login reads statistics only
+      community.postgresql.postgresql_membership:
+        groups: [pg_monitor]
+        target_roles: "{{ item.name }}"
+        state: present
+      loop: "{{ databases_postgres_logins | selectattr('kind', 'equalto', 'metrics') }}"
+      loop_control:
+        label: "{{ item.name }}"

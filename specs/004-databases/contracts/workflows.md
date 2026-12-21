@@ -43,7 +43,7 @@ disk, the exact set of files, recipients from `.sops.yaml`.
 
 | Job | Environment | Queue | Does |
 |---|---|---|---|
-| `preview` | `staging` | `servers-prod` | `scripts/run-playbook.sh staging playbooks/databases.yml --check --diff --extra-vars for=<target>`; reads the admin login, no age key |
+| `preview` | `staging` | `servers-prod` | `scripts/run-playbook.sh staging playbooks/databases.yml --check --diff --extra-vars scope=<target>`; reads the admin login, no age key |
 | `apply` | `<target>` (owner approves `prod` and `shared`) | `servers-prod` | `scripts/run-playbook.sh <target> playbooks/databases.yml --diff`, with that environment's `SOPS_AGE_KEY`; run report in the job summary; then the proof if asked |
 
 The proof that dev and uat cannot connect is not here: it is part of the existing `connect` workflow (below), which
@@ -59,7 +59,7 @@ answering fails the run. No secret is involved.
 
 1. Import `expected-servers.yml`.
 2. On `localhost`: refuse a target outside `staging`, `prod`, `shared`, `uat`; a check-mode run (preview, drift) may
-   name `for` to say which target's view to show, or `all`.
+   name `scope` (`for` is a Jinja keyword) to say which target's view to show, or `all`.
 3. On `localhost`, not with target `uat`, `no_log`: read `pons-mysql-admin` (`scripts/read_secret.py prod
    pons-mysql-admin`); assert `username` and `password` are present. Not in check mode: decrypt every file in
    `secrets/<target>/` with `community.sops.load_vars`, `no_log`; assert each expected login has a 40-character
@@ -100,5 +100,5 @@ be refused fails the run.
 |---|---|---|---|
 | MySQL admin login | vault `pons-mysql-admin` | `no_log` fact | never written |
 | App, service and read-only passwords | `secrets/<target>/**` | `no_log` facts | inside MySQL and PostgreSQL only (as their hashes) |
-| Metrics passwords | `secrets/prod/*/metrics.sops.yaml` | read by the monitoring run, `no_log` | `/opt/pons/monitoring/secrets/{mysql,postgres}.dsn`, mode 0600 root, `diff: false` |
+| Metrics passwords | `secrets/prod/*/metrics.sops.yaml` | read by the monitoring run, `no_log` | `/opt/pons/monitoring/databases/{mysql,postgres}.dsn`, mode 0600 root, `diff: false` |
 | PostgreSQL administrator | none | socket as root | socket folder mode 0700 |

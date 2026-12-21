@@ -1,0 +1,20 @@
+# Written by pons (spec 004, research.md R5). Every setting that matters is here, sized for a 1 GB container.
+listen_addresses = '*'
+port = 5432
+# The image's own folder, for its start script and health check; /run/pons is the server's folder for the setup.
+unix_socket_directories = '/var/run/postgresql,/run/pons'
+unix_socket_permissions = 0700
+hba_file = '/etc/postgresql/pg_hba.conf'
+password_encryption = 'scram-sha-256'
+
+{% for name, value in databases_postgres_settings.items() %}
+{{ name }} = {{ value }}
+{% endfor %}
+
+# Logs go to the container's output, which the collector sends to Loki. Statements are not logged: they may hold data.
+logging_collector = off
+log_destination = 'stderr'
+log_line_prefix = '%m [%p] %q%u@%d '
+log_connections = off
+log_disconnections = off
+log_min_duration_statement = -1

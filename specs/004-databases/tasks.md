@@ -33,9 +33,9 @@ Phase 10. Checkpoints mark each.
 
 **Purpose**: collections and tools every later phase needs
 
-- [ ] T001 Add `community.mysql` and `community.postgresql`, pinned to their current releases, with a comment naming spec 004, in `requirements.yml`; confirm `scripts/install-tools.sh run` installs them
+- [X] T001 Add `community.mysql` and `community.postgresql`, pinned to their current releases, with a comment naming spec 004, in `requirements.yml`; confirm `scripts/install-tools.sh run` installs them
 - [X] T002 [P] Check that `sops` and `age` are installed by `scripts/install-tools.sh` for both `checks` and `run` (the `passwords` workflow encrypts with them); add them to `run` if they are only in `checks`, in `scripts/install-tools.sh`
-- [ ] T003 [P] Resolve the `pgvector/pgvector` PostgreSQL 18 image's index digest and confirm it lists `linux/arm64` (research.md V4); record both in `roles/databases/defaults/main.yml` with the tag as a comment
+- [X] T003 [P] Resolve the `pgvector/pgvector` PostgreSQL 18 image's index digest and confirm it lists `linux/arm64` (research.md V4); record both in `roles/databases/defaults/main.yml` with the tag as a comment
 
 ---
 
@@ -52,7 +52,7 @@ Phase 10. Checkpoints mark each.
 - [X] T008 Add a play to `playbooks/connect.yml` for the `uat` and `dev` server sets: `ansible.builtin.wait_for` on `10.10.2.20:3306` and on `prod_private_addresses.workers:5432` with `timeout: 10`, failing if either answers (contracts/workflows.md "connect"); extend `tests/test_connect.py`
 - [X] T009 Add a uat check that the firewall's `forwarded` chain holds the 5432 line for uat's network, in `playbooks/uat-after.yml`
 - [X] T010 Run `scripts/checks.sh`, open PR 1 titled "Let app reach the AI database port on workers, and prove dev and uat cannot reach any database", with its rollback path
-- [ ] T011 (owner) Create uat with terra and run `server` from PR 1's branch; link the run in the PR; merge
+- [X] T011 (owner) Create uat with terra and run `server` from PR 1's branch; link the run in the PR; merge
 - [ ] T012 (owner) Run `server` for prod from `main` after reading the preview; run `connect` for `dev` (dev started) and for `uat`; record both "no answer" results (Step 5, SC-006)
 
 **Checkpoint**: only `app` can reach `workers:5432`; dev and uat are proved to have no path.
@@ -62,6 +62,31 @@ T013 to T021 are #27, merged on 2026-12-21. T022's run made #28 (`passwords/1`).
 with a fixed login (`ai`, `backup`, `metrics`, `keycloak`, `killbill`), and `tests/test_workflow_queues.py` now
 recognises a secret by `${{ secrets.` only. research.md R4 was corrected: `workers` is in the data subnet
 (10.10.2.35), so MySQL logins use the private network `10.10.0.0/255.255.0.0`, not `10.10.1.%`.
+
+PR 4 notes (2026-12-21). #26 passed uat (run 50867538788) and is merged; #28 is merged. Where the build differs from
+the tasks above:
+
+- T025: the data model is `scripts/databases_model.py`, not `roles/databases/vars/main.yml`. The playbook, the
+  tests, `passwords.py`, `check_secrets.py` and `databases_diff.py` all read the one model.
+- T029: the preview's variable is `scope`, not `for`, which is a Jinja keyword. The password reading is shared with
+  the proof in `playbooks/tasks/database-passwords.yml`.
+- T042: no handler. A changed setting restarts the container once (`shared_buffers` needs it), and the setup's
+  socket is in its own folder, `/run/pons` in the container: the image resets `/var/run/postgresql` to mode 3777
+  at every start.
+- T044: uat's throwaway passwords are kept in the runner's temp folder for the job, so that the second run and the
+  run after the reboot log in with them.
+- T059: no `compare.yml`. A preview runs the same tasks in check mode for every target it covers, with stand-in
+  passwords, so each difference shows as a changed task.
+- T027, research.md V2: logins do not `REQUIRE SSL` yet. pons's own MySQL connections use TLS without checking the
+  certificate (`check_hostname: false`; the exporter's `tls=skip-verify`).
+- T001: `ansible.mysql` 5.2.1, not `community.mysql`: the modules moved there, and `community.mysql` 5.x marks them
+  deprecated (ansible-lint's `fqcn[canonical]`).
+- T027: MySQL logins are made by `CREATE USER ... IDENTIFIED WITH caching_sha2_password BY %s` (the password as a
+  query argument, `no_log`); `mysql_user` then sets rights and caps only, with no password and no plugin. Below MySQL
+  9.7, `mysql_user` makes `mysql_native_password` logins, and given `plugin` it would later `ALTER USER ...
+  IDENTIFIED WITH caching_sha2_password` with no password. `community.postgresql` 5.x names the database `login_db`.
+- T049: the connection strings are in `/opt/pons/monitoring/databases/`, mounted into Alloy alone, not in
+  `/opt/pons/monitoring/secrets/` beside Alertmanager's and Grafana's.
 
 ### PR 2: password generation with public keys only
 
@@ -74,7 +99,7 @@ recognises a secret by `${{ secrets.` only. research.md R4 was corrected: `worke
 - [X] T019 Write `scripts/passwords.py` (contracts/workflows.md "scripts/passwords.py"; research.md R3): the login list per product and the fixed logins from data-model `Login`; `secrets.choice`; `sops encrypt --filename-override <path> /dev/stdin`; prints paths only
 - [X] T020 Write `.github/workflows/passwords.yml` (contracts/workflows.md): `workflow_dispatch`, input `product`, refuse refs other than `main`, `permissions: contents: write` on the job only, no environment, checkout without persisted credentials then push with the job token to `passwords/<run number>`, summary with the paths and the compare link; pin actions by commit as the other workflows do (data-model `Password file.made by`)
 - [X] T021 Run `scripts/checks.sh` (actionlint included), open PR 2 titled "Generate database passwords in CI, encrypted with each environment's public key"; merge after `checks` passes (no uat: no server-level path)
-- [ ] T022 (owner) Start `passwords` from `main` with `product: lumen`; open PR 3 from the summary's link; check it holds one list line and the 11 files of Step 1, and that the run log shows paths only; merge after `checks`
+- [X] T022 (owner) Start `passwords` from `main` with `product: lumen`; open PR 3 from the summary's link; check it holds one list line and the 11 files of Step 1, and that the run log shows paths only; merge after `checks`
 
 **Checkpoint**: `lumen` is listed and all 11 passwords exist, encrypted, without any laptop having seen one.
 
@@ -89,20 +114,20 @@ none elsewhere.
 
 ### Tests for User Story 1
 
-- [ ] T023 [P] [US1] Write `tests/test_databases_model.py`: building the model from `environments/products.yml` gives exactly data-model `Database.Name` and `Login.Login` for each target (data-model `Database.Created by target`); every app and service login may open only its own database (data-model `Login.May open`); no login has a right outside the four read-only kinds' lists; MySQL login names stay within 32 characters (data-model `Product.name`)
-- [ ] T024 [P] [US1] Write `tests/test_databases_playbook.py`: `playbooks/databases.yml` imports `expected-servers.yml` first; refuses targets outside `staging`, `prod`, `shared`, `uat`; every task naming `password`, `dbadmin` or `login_password` has `no_log: true`; templates with a password have `diff: false`; `.github/workflows/databases.yml` uses queue `servers-prod` (extend `tests/test_workflow_queues.py` if it lists workflows)
+- [X] T023 [P] [US1] Write `tests/test_databases_model.py`: building the model from `environments/products.yml` gives exactly data-model `Database.Name` and `Login.Login` for each target (data-model `Database.Created by target`); every app and service login may open only its own database (data-model `Login.May open`); no login has a right outside the four read-only kinds' lists; MySQL login names stay within 32 characters (data-model `Product.name`)
+- [X] T024 [P] [US1] Write `tests/test_databases_playbook.py`: `playbooks/databases.yml` imports `expected-servers.yml` first; refuses targets outside `staging`, `prod`, `shared`, `uat`; every task naming `password`, `dbadmin` or `login_password` has `no_log: true`; templates with a password have `diff: false`; `.github/workflows/databases.yml` uses queue `servers-prod` (extend `tests/test_workflow_queues.py` if it lists workflows)
 
 ### Implementation for User Story 1
 
-- [ ] T025 [US1] Write the data model as variables in `roles/databases/vars/main.yml`: databases, logins, kinds, rights, caps, password file paths per target, built from `products` (data-model `Database.Name`, `Database.Engine`, `Database.Environment`, `Database.Owner login`, `Database.Created by target`, `Login.Engine`, `Login.Kind`, `Login.May open`, `Login.Cap`, `Login.Password file`; research.md R4, R13)
-- [ ] T026 [US1] Write `roles/databases/tasks/packages.yml`: `python3-pymysql` and `python3-psycopg2` from Ubuntu's archive on `workers` and `app` (research.md R1)
-- [ ] T027 [US1] Write `roles/databases/tasks/mysql.yml` for the run's target: `community.mysql.mysql_db` per database (`utf8mb4`, `utf8mb4_0900_ai_ci`; `keycloak` `utf8mb4_bin`); `community.mysql.mysql_user` per login with host `10.10.0.0/255.255.0.0`, `tls_requires: {SSL: ""}`, `plugin: caching_sha2_password`, `update_password: on_create`, `priv` exact with `append_privs: false`, `resource_limits: {MAX_USER_CONNECTIONS: <cap>}`; `login_host` `10.10.2.20`, admin from the localhost fact; all `no_log` (data-model `Login.May open`, `Login.Cap`, `Password file.changes`; research.md R4)
-- [ ] T028 [US1] In `roles/databases/tasks/mysql.yml`, before any change: read `@@max_connections` and stop when the sum of data-model `Login.Cap` for MySQL plus 10 exceeds it (research.md R13)
-- [ ] T029 [US1] Write `playbooks/databases.yml` (contracts/workflows.md "Playbook"): checks of the target; on `localhost`, `no_log`, read `pons-mysql-admin` with `scripts/read_secret.py prod pons-mysql-admin` and assert `username` and `password`; load every file in `secrets/<target>/` with `community.sops.load_vars` (skipped in check mode); stop before any change and name the missing file when an expected login has no 40-character password (FR-024; data-model `Password file.content`); facts on every server; role `databases` on `workers`
-- [ ] T030 [US1] Write `roles/databases/tasks/main.yml` ordering packages, server (US3), postgres (US3), mysql, report (US5), login checks; and `roles/databases/tasks/checks.yml`: each login of the target logs in to its own database (FR-031), `no_log`
-- [ ] T031 [US1] Write `.github/workflows/databases.yml` (contracts/workflows.md): `workflow_dispatch` from `main`, inputs `target`, `proof`, `drill`, `search_logs`; `preview` in `staging` with `--check --diff --extra-vars for=<target>`, no age key; `apply` in the target's environment with its `SOPS_AGE_KEY`, run report in the summary; queue `servers-prod`; `run-name` names target, proof and drill
-- [ ] T032 [US1] Write `playbooks/databases-proof.yml` (contracts/workflows.md "databases-proof"): from `app` and `workers`, as each login of the target, create, insert, select and drop `pons_proof` in its own database, then try every other database on both engines and require a refusal; a summary table of login, database, result; values never printed (research.md R10)
-- [ ] T033 [US1] Add the `proof` job to `.github/workflows/databases.yml`, after `apply`, in the same environment and queue, when `proof` is true
+- [X] T025 [US1] Write the data model as variables in `roles/databases/vars/main.yml`: databases, logins, kinds, rights, caps, password file paths per target, built from `products` (data-model `Database.Name`, `Database.Engine`, `Database.Environment`, `Database.Owner login`, `Database.Created by target`, `Login.Engine`, `Login.Kind`, `Login.May open`, `Login.Cap`, `Login.Password file`; research.md R4, R13)
+- [X] T026 [US1] Write `roles/databases/tasks/packages.yml`: `python3-pymysql` and `python3-psycopg2` from Ubuntu's archive on `workers` and `app` (research.md R1)
+- [X] T027 [US1] Write `roles/databases/tasks/mysql.yml` for the run's target: `ansible.mysql.mysql_db` per database (`utf8mb4`, `utf8mb4_0900_ai_ci`; `keycloak` `utf8mb4_bin`); `ansible.mysql.mysql_user` per login with host `10.10.0.0/255.255.0.0` (no `tls_requires` yet, research.md V2), `plugin: caching_sha2_password`, `update_password: on_create`, `priv` exact with `append_privs: false`, `resource_limits: {MAX_USER_CONNECTIONS: <cap>}`; `login_host` `10.10.2.20`, admin from the localhost fact; all `no_log` (data-model `Login.May open`, `Login.Cap`, `Password file.changes`; research.md R4)
+- [X] T028 [US1] In `roles/databases/tasks/mysql.yml`, before any change: read `@@max_connections` and stop when the sum of data-model `Login.Cap` for MySQL plus 10 exceeds it (research.md R13)
+- [X] T029 [US1] Write `playbooks/databases.yml` (contracts/workflows.md "Playbook"): checks of the target; on `localhost`, `no_log`, read `pons-mysql-admin` with `scripts/read_secret.py prod pons-mysql-admin` and assert `username` and `password`; load every file in `secrets/<target>/` with `community.sops.load_vars` (skipped in check mode); stop before any change and name the missing file when an expected login has no 40-character password (FR-024; data-model `Password file.content`); facts on every server; role `databases` on `workers`
+- [X] T030 [US1] Write `roles/databases/tasks/main.yml` ordering packages, server (US3), postgres (US3), mysql, report (US5), login checks; and `roles/databases/tasks/checks.yml`: each login of the target logs in to its own database (FR-031), `no_log`
+- [X] T031 [US1] Write `.github/workflows/databases.yml` (contracts/workflows.md): `workflow_dispatch` from `main`, inputs `target`, `proof`, `drill`, `search_logs`; `preview` in `staging` with `--check --diff --extra-vars scope=<target>`, no age key; `apply` in the target's environment with its `SOPS_AGE_KEY`, run report in the summary; queue `servers-prod`; `run-name` names target, proof and drill
+- [X] T032 [US1] Write `playbooks/databases-proof.yml` (contracts/workflows.md "databases-proof"): from `app` and `workers`, as each login of the target, create, insert, select and drop `pons_proof` in its own database, then try every other database on both engines and require a refusal; a summary table of login, database, result; values never printed (research.md R10)
+- [X] T033 [US1] Add the `proof` job to `.github/workflows/databases.yml`, after `apply`, in the same environment and queue, when `proof` is true
 
 **Checkpoint**: on prod, each MySQL login uses its own database and is refused on every other one.
 
@@ -116,13 +141,13 @@ none elsewhere.
 
 ### Tests for User Story 2
 
-- [ ] T034 [P] [US2] Write `tests/test_databases_log_safety.py`: render the role's tasks and the Alloy configuration with sentinel passwords, run `ansible-playbook --check` on `localhost` against the parts that do not need a server, and assert no sentinel appears in the output, including a forced failure of a `no_log` task (skips on Windows, as other Ansible tests)
+- [X] T034 [P] [US2] Write `tests/test_databases_log_safety.py`: render the role's tasks and the Alloy configuration with sentinel passwords, run `ansible-playbook --check` on `localhost` against the parts that do not need a server, and assert no sentinel appears in the output, including a forced failure of a `no_log` task (skips on Windows, as other Ansible tests)
 
 ### Implementation for User Story 2
 
-- [ ] T035 [US2] Write `scripts/search_values.py`: read values from standard input (one per line, never an argument), search the given folders for each, print only counts per folder; tests in `tests/test_search_values.py`
-- [ ] T036 [US2] Add the `search` job to `.github/workflows/databases.yml` when `search_logs` is true: in the target's environment, `permissions: actions: read, contents: read`; decrypt `secrets/<target>/**` in memory and read the admin login with `scripts/read_secret.py`; download the logs of the repository's runs of the last 30 days with `gh run list` and `gh run view --log`; pipe the values to `scripts/search_values.py` for the logs and the checkout; fail on any count above 0 (contracts/workflows.md; SC-007)
-- [ ] T037 [US2] Add the runbook entries `database-password-change` (forcing one login's password with `update_password: always` for that login only, through a new `passwords` file and a reviewed run) and `database-admin-rotated`, in `docs/runbook.md`
+- [X] T035 [US2] Write `scripts/search_values.py`: read values from standard input (one per line, never an argument), search the given folders for each, print only counts per folder; tests in `tests/test_search_values.py`
+- [X] T036 [US2] Add the `search` job to `.github/workflows/databases.yml` when `search_logs` is true: in the target's environment, `permissions: actions: read, contents: read`; decrypt `secrets/<target>/**` in memory and read the admin login with `scripts/read_secret.py`; download the logs of the repository's runs of the last 30 days with `gh run list` and `gh run view --log`; pipe the values to `scripts/search_values.py` for the logs and the checkout; fail on any count above 0 (contracts/workflows.md; SC-007)
+- [X] T037 [US2] Add the runbook entries `database-password-change` (forcing one login's password with `update_password: always` for that login only, through a new `passwords` file and a reviewed run) and `database-admin-rotated`, in `docs/runbook.md`
 
 **Checkpoint**: the search proves no value reached a log or the repository.
 
@@ -137,18 +162,18 @@ from `app` and `workers` only.
 
 ### Tests for User Story 3
 
-- [ ] T038 [P] [US3] Write `tests/test_databases_compose.py`: `postgres` by digest, `mem_limit: 1g`, `shm_size: 128m`, ports only on `127.0.0.1` and the private-address variable (never `0.0.0.0` or a bare port), health check `pg_isready`, `restart: unless-stopped`; the PostgreSQL settings in research.md R5 fit 1 GB; `pg_hba.conf` starts with the socket line, gives each login only its own database (data-model `Login.May open`), and ends with `reject`
+- [X] T038 [P] [US3] Write `tests/test_databases_compose.py`: `postgres` by digest, `mem_limit: 1g`, `shm_size: 128m`, ports only on `127.0.0.1` and the private-address variable (never `0.0.0.0` or a bare port), health check `pg_isready`, `restart: unless-stopped`; the PostgreSQL settings in research.md R5 fit 1 GB; `pg_hba.conf` starts with the socket line, gives each login only its own database (data-model `Login.May open`), and ends with `reject`
 
 ### Implementation for User Story 3
 
-- [ ] T039 [P] [US3] Write `roles/databases/defaults/main.yml`: folder `/opt/pons/databases`, socket folder, memory settings, `max_connections: 40`, PostgreSQL caps (data-model `Login.Cap`), the networks of contracts/network.md
-- [ ] T040 [P] [US3] Write `roles/databases/templates/compose.yml.j2` (project `databases`, service `postgres`, volume `postgres`, binds for the socket and the two configuration files) and `roles/databases/templates/postgresql.conf.j2` (research.md R5)
-- [ ] T041 [P] [US3] Write `roles/databases/templates/pg_hba.conf.j2` from the data model, in the order of contracts/network.md
-- [ ] T042 [US3] Write `roles/databases/tasks/server.yml` for targets `prod` and `uat`: folders (socket owned by the container's `postgres` user, mode 0700), the templates, `community.docker.docker_compose_v2` up with `wait: true`, the expected-container file `/var/lib/pons/metrics/databases.prom` (data-model "Expected service"); `roles/databases/handlers/main.yml` reloads PostgreSQL on a `pg_hba.conf` or setting change
-- [ ] T043 [US3] Write `roles/databases/tasks/postgres.yml` for the run's target: over the socket as `postgres`, `community.postgresql.postgresql_db`, `postgresql_ext` `vector`, `postgresql_user` with `CONNECTION LIMIT` and `no_password_changes` after creation, `postgresql_privs` revoking `CONNECT` from `PUBLIC` and giving each login its own database; the `public` schema owned by the database's login; all `no_log` (data-model `Login.May open`, `Login.Cap`)
-- [ ] T044 [US3] With target `uat`, make throwaway passwords in memory for `ai_prod` and `ai_staging` and skip MySQL, in `playbooks/databases.yml` (research.md R15)
-- [ ] T045 [US3] Add to `scripts/uat-test.sh`: `databases.yml` with target `uat`, again with `run_report.py` requiring 0 changes, then after the reboot a check that `pg_isready` answers within 5 minutes
-- [ ] T046 [US3] Write `roles/databases/README.md`: what it sets up per target, the socket administrator and its accepted risk (plan.md Complexity Tracking), the files it reads
+- [X] T039 [P] [US3] Write `roles/databases/defaults/main.yml`: folder `/opt/pons/databases`, socket folder, memory settings, `max_connections: 40`, PostgreSQL caps (data-model `Login.Cap`), the networks of contracts/network.md
+- [X] T040 [P] [US3] Write `roles/databases/templates/compose.yml.j2` (project `databases`, service `postgres`, volume `postgres`, binds for the socket and the two configuration files) and `roles/databases/templates/postgresql.conf.j2` (research.md R5)
+- [X] T041 [P] [US3] Write `roles/databases/templates/pg_hba.conf.j2` from the data model, in the order of contracts/network.md
+- [X] T042 [US3] Write `roles/databases/tasks/server.yml` for targets `prod` and `uat`: folders (socket owned by the container's `postgres` user, mode 0700), the templates, `community.docker.docker_compose_v2` up with `wait: true`, the expected-container file `/var/lib/pons/metrics/databases.prom` (data-model "Expected service"); `roles/databases/handlers/main.yml` reloads PostgreSQL on a `pg_hba.conf` or setting change
+- [X] T043 [US3] Write `roles/databases/tasks/postgres.yml` for the run's target: over the socket as `postgres`, `community.postgresql.postgresql_db`, `postgresql_ext` `vector`, `postgresql_user` with `CONNECTION LIMIT` and `no_password_changes` after creation, `postgresql_privs` revoking `CONNECT` from `PUBLIC` and giving each login its own database; the `public` schema owned by the database's login; all `no_log` (data-model `Login.May open`, `Login.Cap`)
+- [X] T044 [US3] With target `uat`, make throwaway passwords in memory for `ai_prod` and `ai_staging` and skip MySQL, in `playbooks/databases.yml` (research.md R15)
+- [X] T045 [US3] Add to `scripts/uat-test.sh`: `databases.yml` with target `uat`, again with `run_report.py` requiring 0 changes, then after the reboot a check that `pg_isready` answers within 5 minutes
+- [X] T046 [US3] Write `roles/databases/README.md`: what it sets up per target, the socket administrator and its accepted risk (plan.md Complexity Tracking), the files it reads
 
 **Checkpoint**: on uat, the AI database server runs, a second run changes nothing, and it comes back after a reboot.
 
@@ -162,17 +187,17 @@ from `app` and `workers` only.
 
 ### Tests for User Story 4
 
-- [ ] T047 [P] [US4] Write `roles/monitoring/files/rule-tests/databases.test.yml`: each rule fires and stays silent on the samples in contracts/alerts.md
+- [X] T047 [P] [US4] Write `roles/monitoring/files/rule-tests/databases.test.yml`: each rule fires and stays silent on the samples in contracts/alerts.md
 
 ### Implementation for User Story 4
 
-- [ ] T048 [P] [US4] Write `roles/monitoring/files/rules/databases.yml`: the seven rules of contracts/alerts.md with `severity`, `runbook` and the summary; 50 GiB as a commented constant
-- [ ] T049 [US4] Add the MySQL and PostgreSQL exporters to the `workers` part of `roles/monitoring/templates/config.alloy.j2`: `local.file` with `is_secret = true` for each connection string, the collectors of contracts/alerts.md, labels `server`, `engine`, relabelled `database`; sent with the other metrics
-- [ ] T050 [US4] Write the two connection-string files in `roles/monitoring/tasks/secrets.yml` (mode 0600 root, `no_log`, `diff: false`, skipped in check mode), and read `secrets/prod/mysql/metrics.sops.yaml` and `secrets/prod/postgres/metrics.sops.yaml` with `no_log` in `playbooks/monitoring.yml`
-- [ ] T051 [US4] Extend `tests/test_alertmanager_log_safety.py` or a sibling test so that Alloy's configuration and logs never contain the connection strings (contracts/alerts.md)
-- [ ] T052 [P] [US4] Write `roles/monitoring/files/dashboards/databases.json` (contracts/alerts.md "Dashboard"); `tests/test_dashboards.py` covers it
-- [ ] T053 [US4] Add the `drill` input's `postgres-down` path to `roles/databases/tasks/drill.yml`: target `prod` only, stop the `postgres` service; `none` lets the server task start it again
-- [ ] T054 [US4] Add the runbook entries `database-down`, `database-connections`, `mysql-space`, `postgres-space`, `database-metrics-missing` in `docs/runbook.md`, each naming terra's own alarm where one exists
+- [X] T048 [P] [US4] Write `roles/monitoring/files/rules/databases.yml`: the seven rules of contracts/alerts.md with `severity`, `runbook` and the summary; 50 GiB as a commented constant
+- [X] T049 [US4] Add the MySQL and PostgreSQL exporters to the `workers` part of `roles/monitoring/templates/config.alloy.j2`: `local.file` with `is_secret = true` for each connection string, the collectors of contracts/alerts.md, labels `server`, `engine`, relabelled `database`; sent with the other metrics
+- [X] T050 [US4] Write the two connection-string files in `roles/monitoring/tasks/secrets.yml` (mode 0600 root, `no_log`, `diff: false`, skipped in check mode), and read `secrets/prod/mysql/metrics.sops.yaml` and `secrets/prod/postgres/metrics.sops.yaml` with `no_log` in `playbooks/monitoring.yml`
+- [X] T051 [US4] Extend `tests/test_alertmanager_log_safety.py` or a sibling test so that Alloy's configuration and logs never contain the connection strings (contracts/alerts.md)
+- [X] T052 [P] [US4] Write `roles/monitoring/files/dashboards/databases.json` (contracts/alerts.md "Dashboard"); `tests/test_dashboards.py` covers it
+- [X] T053 [US4] Add the `drill` input's `postgres-down` path to `roles/databases/tasks/drill.yml`: target `prod` only, stop the `postgres` service; `none` lets the server task start it again
+- [X] T054 [US4] Add the runbook entries `database-down`, `database-connections`, `mysql-space`, `postgres-space`, `database-metrics-missing` in `docs/runbook.md`, each naming terra's own alarm where one exists
 
 **Checkpoint**: every database rule is tested on sample data and links an existing runbook entry.
 
@@ -187,15 +212,15 @@ reported daily.
 
 ### Tests for User Story 5
 
-- [ ] T055 [P] [US5] Write `tests/test_databases_diff.py`: adding a product to the list yields exactly its two databases, two logins and the backup logins' new rights; removing one yields "kept, not listed"; output holds no secret
+- [X] T055 [P] [US5] Write `tests/test_databases_diff.py`: adding a product to the list yields exactly its two databases, two logins and the backup logins' new rights; removing one yields "kept, not listed"; output holds no secret
 
 ### Implementation for User Story 5
 
-- [ ] T056 [US5] Write `scripts/databases_diff.py` (contracts/workflows.md "Checks addition") and call it from `scripts/checks.sh` on pull requests, writing to the job summary
-- [ ] T057 [US5] Extend `scripts/check_secrets.py`: every login in data-model `Login.Password file` for the listed products has its file, and no file under `secrets/<env>/<engine>/` is one no login needs (research.md R12); add the cases to `tests/test_check_secrets.py`
-- [ ] T058 [US5] Write `roles/databases/tasks/report.yml`: list MySQL and PostgreSQL logins and databases; report those matching `*_prod` or `*_staging` not in the list as "kept, not listed" and any other unknown login as "unknown", never dropping (FR-020; data-model "States of a login")
-- [ ] T059 [US5] Write `roles/databases/tasks/compare.yml` for check mode: for all targets, compare databases, logins, rights and caps with the model, one changed task per difference named after it, no password read (research.md R11)
-- [ ] T060 [US5] Add the runbook entries `database-product-add`, `database-product-remove`, `database-password-missing`, `database-unknown-login` in `docs/runbook.md`
+- [X] T056 [US5] Write `scripts/databases_diff.py` (contracts/workflows.md "Checks addition") and call it from `scripts/checks.sh` on pull requests, writing to the job summary
+- [X] T057 [US5] Extend `scripts/check_secrets.py`: every login in data-model `Login.Password file` for the listed products has its file, and no file under `secrets/<env>/<engine>/` is one no login needs (research.md R12); add the cases to `tests/test_check_secrets.py`
+- [X] T058 [US5] Write `roles/databases/tasks/report.yml`: list MySQL and PostgreSQL logins and databases; report those matching `*_prod` or `*_staging` not in the list as "kept, not listed" and any other unknown login as "unknown", never dropping (FR-020; data-model "States of a login")
+- [X] T059 [US5] Write `roles/databases/tasks/compare.yml` for check mode: for all targets, compare databases, logins, rights and caps with the model, one changed task per difference named after it, no password read (research.md R11)
+- [X] T060 [US5] Add the runbook entries `database-product-add`, `database-product-remove`, `database-password-missing`, `database-unknown-login` in `docs/runbook.md`
 
 **Checkpoint**: adding a product is one workflow run and one reviewed pull request.
 
@@ -209,12 +234,12 @@ reported daily.
 
 ### Tests for User Story 6
 
-- [ ] T061 [P] [US6] Add to `tests/test_databases_model.py`: no read-only login may open both a prod and a staging database; `metrics` may open no app database; backup rights are exactly those of research.md R4 (data-model `Login.Kind`, `Login.May open`)
+- [X] T061 [P] [US6] Add to `tests/test_databases_model.py`: no read-only login may open both a prod and a staging database; `metrics` may open no app database; backup rights are exactly those of research.md R4 (data-model `Login.Kind`, `Login.May open`)
 
 ### Implementation for User Story 6
 
-- [ ] T062 [US6] Add the read-only logins to `roles/databases/tasks/mysql.yml` (target `prod`: `backup_prod` on every `*_prod` and `keycloak`, `metrics`; target `staging`: `backup_staging`) and to `roles/databases/tasks/postgres.yml` (`pg_read_all_data` is not used: `SELECT` on the schema's tables and default privileges for the database's own login; `metrics` with `pg_monitor`, database `postgres` only) (data-model `Login.May open`, `Login.Cap`)
-- [ ] T063 [US6] Extend `playbooks/databases-proof.yml` so read-only logins prove reads where allowed, refusal elsewhere, and refusal of every write
+- [X] T062 [US6] Add the read-only logins to `roles/databases/tasks/mysql.yml` (target `prod`: `backup_prod` on every `*_prod` and `keycloak`, `metrics`; target `staging`: `backup_staging`) and to `roles/databases/tasks/postgres.yml` (`pg_read_all_data` is not used: `SELECT` on the schema's tables and default privileges for the database's own login; `metrics` with `pg_monitor`, database `postgres` only) (data-model `Login.May open`, `Login.Cap`)
+- [X] T063 [US6] Extend `playbooks/databases-proof.yml` so read-only logins prove reads where allowed, refusal elsewhere, and refusal of every write
 
 **Checkpoint**: the read-only logins cross no environment and write nothing.
 

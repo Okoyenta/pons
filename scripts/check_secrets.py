@@ -14,6 +14,7 @@ import re
 import sys
 from pathlib import Path
 
+import databases_model
 import yaml
 
 ENVIRONMENTS = ("staging", "prod", "shared", "dev")
@@ -181,7 +182,21 @@ def check(root):
         elif not isinstance((load(path) or {}).get("sops"), dict):
             faults.append(f"{name}: not encrypted")
     faults += [f".sops.yaml: no rule for {e}'s password files" for e in sorted(missing_rules)]
+    faults += password_file_faults(root, [p.relative_to(root).as_posix() for p in files])
     return faults
+
+
+def password_file_faults(root, names):
+    """Spec 004, research.md R12: every login of the listed products has its file, and no file lacks a login."""
+    if not (root / databases_model.PRODUCTS_FILE).is_file():
+        return []
+    built = databases_model.model(databases_model.read_products(root))
+    needed = {login["file"] for engine in ("mysql", "postgres") for login in built[engine]["logins"]}
+    present = {name for name in names if PASSWORD_FILE.fullmatch(name.removeprefix("secrets/"))}
+    return [
+        f"{name}: missing; start the passwords workflow (runbook database-password-missing)"
+        for name in sorted(needed - present)
+    ] + [f"{name}: no login needs it; remove it by pull request" for name in sorted(present - needed)]
 
 
 def main(arguments):

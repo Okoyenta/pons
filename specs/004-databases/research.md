@@ -6,7 +6,7 @@ settle are in the verify list at the end.
 ## R1. Where the setup runs, and with what
 
 **Decision**: one playbook, `playbooks/databases.yml`, one role, `databases`. It runs on `workers`: the MySQL tasks
-use `community.mysql` modules from `workers` (it can reach `10.10.2.20:3306`; CI and laptops cannot), and the
+use the MySQL modules (`ansible.mysql`, where `community.mysql`'s moved; corrected at implementation) from `workers` (it can reach `10.10.2.20:3306`; CI and laptops cannot), and the
 PostgreSQL tasks use `community.postgresql` modules over the database server's local socket. `workers` gets the
 modules' client libraries from Ubuntu's own packages (`python3-pymysql`, `python3-psycopg2`); `app` gets
 `python3-pymysql` and `python3-psycopg2` too, for the refusal proofs (R10).
@@ -78,7 +78,7 @@ click saved); generating on the server during the run (the run would then also w
 | `backup_staging` | the same on each staging database | `10.10.0.0/255.255.0.0` | 2 |
 | `metrics` | `PROCESS, REPLICATION CLIENT` globally, `SELECT ON performance_schema.*` | `10.10.0.0/255.255.0.0` | 3 |
 
-Every login `REQUIRE SSL`, `caching_sha2_password`. Databases `utf8mb4`, collation `utf8mb4_0900_ai_ci`; `keycloak`
+Every login `caching_sha2_password` (the server's default). `REQUIRE SSL` is not set yet (V2). Databases `utf8mb4`, collation `utf8mb4_0900_ai_ci`; `keycloak`
 `utf8mb4_bin`, as Keycloak asks. Rights are set exactly (`append_privs: false`), so a right added by hand is removed
 by the next run (FR-022). Passwords are set on creation only (`update_password: on_create`, FR-014); a deliberate
 change uses the runbook's `database-password-change`, which passes the login's name to force it.
@@ -151,7 +151,7 @@ the server.
 
 **Decision**: the collector on `workers` (Alloy) runs its built-in MySQL and PostgreSQL exporters
 (`prometheus.exporter.mysql`, `prometheus.exporter.postgres`) and sends their metrics with everything else. The two
-connection strings are files in `/opt/pons/monitoring/secrets/`, mode 0600 root, written by the monitoring role from
+connection strings are files in `/opt/pons/monitoring/databases/`, mode 0600 root, written by the monitoring role from
 `secrets/prod/{mysql,postgres}/metrics.sops.yaml` and read by Alloy with `local.file` marked secret. Rules in
 `roles/monitoring/files/rules/databases.yml` with `promtool` tests:
 
@@ -252,10 +252,14 @@ firewall rule.
 - **V1**: MySQL.Free's `max_connections`, and whether `dbadmin` may grant `PROCESS` and `REPLICATION CLIENT`
   (HeatWave restricts some global rights). If not, the metrics login drops what it may not have, and storage comes
   from what remains visible; the alert table is corrected.
-- **V2**: whether `REQUIRE SSL` works from `workers` with PyMySQL and from Keycloak (HeatWave serves TLS by default).
+- **V2**: `REQUIRE SSL` for every login. Decided at implementation (2026-12-21) to leave it out of PR 4: the MySQL
+  modules turn TLS on only when given a CA certificate, and the managed MySQL's CA is not in the repository, so the
+  run's own login checks would be refused. pons's own connections still use TLS, without checking the certificate
+  (the modules' `check_hostname: false`; the exporter's `tls=skip-verify`), and stay inside the private network. Revisit with brief 8, when
+  apps connect: read the server's CA, then require TLS per login.
 - **V3**: the source address PostgreSQL sees for connections from containers on `workers` and from the collector,
   so `pg_hba.conf` lists exactly the networks needed.
 - **V4**: the pgvector image digest is a multi-architecture index with `linux/arm64`.
-- **V5**: `community.mysql.mysql_user` with `update_password: on_create` reports no change on a second run for
+- **V5**: `ansible.mysql.mysql_user` with `update_password: on_create` reports no change on a second run for
   `caching_sha2_password` logins.
 - **V6**: Alloy's memory, with the two exporters added, stays within its 192 MB limit (measured after a week).
