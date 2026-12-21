@@ -33,6 +33,7 @@
         argv: [python3, "{{ playbook_dir }}/../scripts/read_secret.py", prod, pons-alert-mail-smtp]
       register: monitoring_mail_read
       changed_when: false
+      failed_when: false
       no_log: true
       when: not ansible_check_mode
 
@@ -41,8 +42,21 @@
         argv: [python3, "{{ playbook_dir }}/../scripts/read_secret.py", prod, pons-betterstack-heartbeat]
       register: monitoring_heartbeat_read
       changed_when: false
+      failed_when: false
       no_log: true
       when: not ansible_check_mode
+
+    # no_log hides the reader's error with its output. Its error lines name the secret and the cloud's status, never
+    # a value (scripts/read_secret.py), so a failed read shows them: only stderr, never stdout, and no loop.
+    - name: Stop if the mail login could not be read
+      ansible.builtin.fail:
+        msg: "{{ monitoring_mail_read.stderr_lines[-3:] | join(' / ') }}"
+      when: not ansible_check_mode and monitoring_mail_read.rc != 0
+
+    - name: Stop if the heartbeat address could not be read
+      ansible.builtin.fail:
+        msg: "{{ monitoring_heartbeat_read.stderr_lines[-3:] | join(' / ') }}"
+      when: not ansible_check_mode and monitoring_heartbeat_read.rc != 0
 
     - name: Keep them for the servers
       ansible.builtin.set_fact:
