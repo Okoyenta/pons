@@ -51,14 +51,14 @@ Phase 10. Checkpoints mark each.
 - [X] T007 [P] Copy terra's output `server_private_ips` into `prod_private_addresses` (`app`, `workers`) with a comment naming the output, in `inventory/group_vars/all.yml` (research.md R10)
 - [X] T008 Add a play to `playbooks/connect.yml` for the `uat` and `dev` server sets: `ansible.builtin.wait_for` on `10.10.2.20:3306` and on `prod_private_addresses.workers:5432` with `timeout: 10`, failing if either answers (contracts/workflows.md "connect"); extend `tests/test_connect.py`
 - [X] T009 Add a uat check that the firewall's `forwarded` chain holds the 5432 line for uat's network, in `playbooks/uat-after.yml`
-- [ ] T010 Run `scripts/checks.sh`, open PR 1 titled "Let app reach the AI database port on workers, and prove dev and uat cannot reach any database", with its rollback path
+- [X] T010 Run `scripts/checks.sh`, open PR 1 titled "Let app reach the AI database port on workers, and prove dev and uat cannot reach any database", with its rollback path
 - [ ] T011 (owner) Create uat with terra and run `server` from PR 1's branch; link the run in the PR; merge
 - [ ] T012 (owner) Run `server` for prod from `main` after reading the preview; run `connect` for `dev` (dev started) and for `uat`; record both "no answer" results (Step 5, SC-006)
 
 **Checkpoint**: only `app` can reach `workers:5432`; dev and uat are proved to have no path.
 
 Implementation notes (2026-12-21): T001 and T003 move to PR 4's branch, the first to use them (Constitution XI).
-T013 to T020 are on the branch `004-databases-passwords`. `passwords.py` refuses product names that would collide
+T013 to T021 are #27, merged on 2026-12-21. T022's run made #28 (`passwords/1`). `passwords.py` refuses product names that would collide
 with a fixed login (`ai`, `backup`, `metrics`, `keycloak`, `killbill`), and `tests/test_workflow_queues.py` now
 recognises a secret by `${{ secrets.` only. research.md R4 was corrected: `workers` is in the data subnet
 (10.10.2.35), so MySQL logins use the private network `10.10.0.0/255.255.0.0`, not `10.10.1.%`.
@@ -73,7 +73,7 @@ recognises a secret by `${{ secrets.` only. research.md R4 was corrected: `worke
 - [X] T018 Write `tests/test_passwords.py` first, with a stub `sops` on `PATH`: the exact set of files for a product list (data-model `Login.Password file`); nothing for logins whose file exists; `--add` refuses an invalid or existing name (data-model `Product.name`); no generated value on stdout, stderr, in any argument or environment variable passed to `sops`, or in any plain-text file; 40 characters from `[A-Za-z0-9]` reach the stub's stdin (data-model `Password file.content`)
 - [X] T019 Write `scripts/passwords.py` (contracts/workflows.md "scripts/passwords.py"; research.md R3): the login list per product and the fixed logins from data-model `Login`; `secrets.choice`; `sops encrypt --filename-override <path> /dev/stdin`; prints paths only
 - [X] T020 Write `.github/workflows/passwords.yml` (contracts/workflows.md): `workflow_dispatch`, input `product`, refuse refs other than `main`, `permissions: contents: write` on the job only, no environment, checkout without persisted credentials then push with the job token to `passwords/<run number>`, summary with the paths and the compare link; pin actions by commit as the other workflows do (data-model `Password file.made by`)
-- [ ] T021 Run `scripts/checks.sh` (actionlint included), open PR 2 titled "Generate database passwords in CI, encrypted with each environment's public key"; merge after `checks` passes (no uat: no server-level path)
+- [X] T021 Run `scripts/checks.sh` (actionlint included), open PR 2 titled "Generate database passwords in CI, encrypted with each environment's public key"; merge after `checks` passes (no uat: no server-level path)
 - [ ] T022 (owner) Start `passwords` from `main` with `product: lumen`; open PR 3 from the summary's link; check it holds one list line and the 11 files of Step 1, and that the run log shows paths only; merge after `checks`
 
 **Checkpoint**: `lumen` is listed and all 11 passwords exist, encrypted, without any laptop having seen one.
