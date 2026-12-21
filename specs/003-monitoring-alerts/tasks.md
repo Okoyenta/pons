@@ -28,11 +28,11 @@ Phase 2's firewall part, PR 2 is Phases 2 (rest) to 8, PR 3 is Phase 10. Checkpo
 
 **Purpose**: tools, collections and the one owner input the stack needs
 
-- [ ] T001 (owner) Confirm terra's three test mails reached the inbox, not spam (terra proof 0012, row 2); record it in `docs/proofs/0003-monitoring.md` (quickstart step 1). Stop here if they went to spam
+- [X] T001 (owner) Confirm terra's three test mails reached the inbox, not spam (terra proof 0012, row 2); record it in `docs/proofs/0003-monitoring.md` (quickstart step 1). Stop here if they went to spam
 - [X] T002 [P] Add `community.docker` and `community.sops`, pinned, to `requirements.yml`, with a comment naming spec 003
 - [X] T003 [P] Add `promtool` (Prometheus release tarball) and `amtool` plus the `alertmanager` binary (Alertmanager release tarball) to the `checks` mode of `scripts/install-tools.sh`, each pinned by version and SHA-256, in the same versions as the images chosen in T019
 - [X] T004 Write runbook entry `monitoring-secrets` in `docs/runbook.md`: how the owner creates or changes `secrets/prod.sops.yaml` (research.md R14) without showing the values, and that a change takes effect at the next `monitoring` run
-- [ ] T005 (owner) Create `secrets/prod.sops.yaml` on a laptop with data-model `Secrets file.alert_mail_to` and `Secrets file.grafana_admin_password` (research.md R14); following the runbook entry from T004, and the agent never sees the values. `scripts/check_secrets.py` must pass
+- [X] T005 (owner) Create `secrets/prod.sops.yaml` on a laptop with data-model `Secrets file.alert_mail_to` and `Secrets file.grafana_admin_password` (research.md R14); following the runbook entry from T004, and the agent never sees the values. `scripts/check_secrets.py` must pass
 
 ---
 
@@ -50,8 +50,8 @@ builds on these
 - [X] T010 Extend `playbooks/tasks/server-checks.yml` so that on `workers` exactly the two receiver ports may listen beyond `127.0.0.1` besides SSH (contracts/network.md), and add tests of the sender settings to `tests/test_server_settings.py`
 - [X] T011 [P] Add `no_target_syslog = True` to `ansible.cfg`, with a comment: the journal is now collected (research.md R13)
 - [X] T012 Open PR 1 "Let app send monitoring data to workers, and keep module arguments out of the journal"; `scripts/checks.sh` passes
-- [ ] T013 (owner) Run `server` on uat from PR 1's branch; expect a pass, 0 changes on the second run and `uat-tested` green (step 4). Merge
-- [ ] T014 (owner) Run `server` on prod; preview shows only the new firewall lines; approve; tunnel logins work (step 5)
+- [X] T013 (owner) Run `server` on uat from PR 1's branch; expect a pass, 0 changes on the second run and `uat-tested` green (step 4). Merge
+- [X] T014 (owner) Run `server` on prod; preview shows only the new firewall lines; approve; tunnel logins work (step 5)
 
 **Checkpoint**: PR 1 is live. `app` can reach `workers`' receiver ports; nothing else can
 
@@ -195,11 +195,11 @@ builds on these
 > serves both servers; Grafana's settings are a plain `files/grafana.ini`; the mail login, owner's address and
 > heartbeat address are one secret file (contracts/workflow.md); `DailyTestAlert`'s hour is written in the rule.
 
-- [ ] T063 Run `scripts/checks.sh`; open PR 2 "Run monitoring on app and workers, with mail alerts and the outside heartbeat", stating the rollback (plan.md)
-- [ ] T064 (owner) Run `server` on uat from PR 2's branch (inventory and requirements changed); expect a pass and `uat-tested` green (step 6). Merge
-- [ ] T065 (owner) Run `monitoring` with `drill: none`; read the preview; approve. Expect data from both servers and `Watchdog` firing; record V1, V2, V6. Run it again: 0 changes (steps 7, 8)
+- [X] T063 Run `scripts/checks.sh`; open PR 2 "Run monitoring on app and workers, with mail alerts and the outside heartbeat", stating the rollback (plan.md)
+- [X] T064 (owner) Run `server` on uat from PR 2's branch (inventory and requirements changed); expect a pass and `uat-tested` green (step 6). Merge
+- [X] T065 (owner) Run `monitoring` with `drill: none`; read the preview; approve. Expect data from both servers and `Watchdog` firing; record V1, V2, V6. Run it again: 0 changes (steps 7, 8)
 - [ ] T066 [US4] (owner) Check Access then Grafana's login, 3 tries, and both servers in `overview` and `logs` (step 9); check the receiver cannot be reached from containers (step 10)
-- [ ] T067 [US1] (owner) `drill: service-down`, then `drill: none`; record the mails' times and runbook link (step 11, SC-001)
+- [X] T067 [US1] (owner) `drill: service-down`, then `drill: none`; record the mails' times and runbook link (step 11, SC-001)
 - [ ] T068 [US2] (owner) After 24 hours of signals, ask terra to switch the heartbeat on (terra spec 009 PR 3, SC-012). Then `drill: sender-stopped` and `drill: mail-broken`, each followed by `drill: none`; record Better Stack's mails and times (steps 12 to 14, SC-002, SC-003)
 
 **Checkpoint**: the stack runs in production and alerts have been proven end to end
@@ -208,16 +208,16 @@ builds on these
 
 ## Phase 10: Polish (PR 3)
 
-- [ ] T069 Extend `scripts/compare.sh` to compare `playbooks/monitoring.yml` after `playbooks/server.yml`, a failure in either counting as "could not compare", and update `tests/` for it; `drift` then covers monitoring (research.md R15)
+- [X] T069 Extend `scripts/compare.sh` to compare `playbooks/monitoring.yml` after `playbooks/server.yml`, a failure in either counting as "could not compare", and update `tests/` for it; `drift` then covers monitoring (research.md R15)
 - [ ] T070 [US2] (owner) Record 7 days of the daily test mail in the inbox (step 15, SC-008) and the mail count (step 16, SC-007)
 - [ ] T071 [US6] After 7 days, record each container's peak memory and Alloy's against the system share (V4, SC-010); correct the memory budget in `pons Infrastructure Repository Build Guide.md` if it does not fit; record a day's log volume against the limit (V5)
 - [ ] T072 [US5] (owner) `drill: rebuild`, then compare dashboards and rules with the repository (step 19, SC-006)
 - [ ] T073 Search 7 days of Loki, every run log and summary of this work, its PRs and the repository for the three credentials and the heartbeat address's path, as proof 0002 row 13 did (step 20, SC-005, V3)
 - [ ] T074 [US6] After 16 days, record the oldest metric and log and the data size (step 18, SC-011)
-- [ ] T075 Close the Principle IX Active Exception in `.specify/memory/constitution.md` (version 1.1.5, PATCH, with the date)
-- [ ] T076 [P] Update `pons Infrastructure Repository Build Guide.md`: one `monitoring` role instead of five folders, Alloy's receiver on `workers`, Grafana without a database to back up (and drop its weekly backup row), the memory budget with Alloy
-- [ ] T077 [P] Update `README.md` (the `monitoring` workflow and its drills) and the "Current state" of `CLAUDE.md`
-- [ ] T078 Write `docs/proofs/0003-monitoring.md` with every step's result and run link, and open PR 3 "Record the proofs of monitoring and compare it daily"
+- [X] T075 Close the Principle IX Active Exception in `.specify/memory/constitution.md` (version 1.1.5, PATCH, with the date)
+- [X] T076 [P] Update `pons Infrastructure Repository Build Guide.md`: one `monitoring` role instead of five folders, Alloy's receiver on `workers`, Grafana without a database to back up (and drop its weekly backup row), the memory budget with Alloy
+- [X] T077 [P] Update `README.md` (the `monitoring` workflow and its drills) and the "Current state" of `CLAUDE.md`
+- [X] T078 Write `docs/proofs/0003-monitoring.md` with every step's result and run link, and open PR 3 "Record the proofs of monitoring and compare it daily"
 
 ---
 

@@ -4,9 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-Briefs 1 and 2 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
+Briefs 1 to 3 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
 key-only logins, the `pons-firewall` service, daily security updates with reboots at 04:00 and 04:30 UTC, Docker,
-and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). `drift` compares them with the repository daily. No application runs yet. Other paths, playbooks and workflows named
+and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). Since 2026-12-21 the
+`monitoring` workflow runs a collector on both servers and Prometheus, Alertmanager, Loki and Grafana on `workers`,
+with mail alerts and the outside heartbeat (`docs/proofs/0003-monitoring.md`). `drift` compares both with the
+repository daily. No application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.

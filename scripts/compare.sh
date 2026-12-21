@@ -1,31 +1,51 @@
 #!/usr/bin/env bash
-# Compare a target's servers with the repository. Changes nothing. Writes the result to the run's summary.
+# Compare a target's servers with the repository: the server base, then on production's servers monitoring (spec 003,
+# research.md R15).
+# Changes nothing. Writes the result to the run's summary.
 #
 #   usage: scripts/compare.sh <target> [ansible options]
-#   exit:  as scripts/run_report.py: 0 no difference, 1 could not compare, 2 wrong usage, 3 differences
+#   exit:  as scripts/run_report.py: 0 no difference, 1 could not compare, 2 wrong usage, 3 differences.
+#          A playbook that could not be compared makes the whole result 1, whatever the other found.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 target="${1:?usage: $0 <target> [ansible options]}"
 shift
-log="$(mktemp "${RUNNER_TEMP:-/tmp}/compare.XXXXXX")"
-trap 'rm -f "$log"' EXIT
+work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/compare.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
 
-ran=0
-scripts/run-playbook.sh "$target" playbooks/server.yml --check --diff "$@" 2>&1 | tee "$log" || ran=$?
+# Monitoring runs on production's servers only: uat and dev have none to compare.
+playbooks=(playbooks/server.yml)
+if [[ "$(python3 scripts/targets.py "$target")" == prod ]]; then playbooks+=(playbooks/monitoring.yml); fi
 
 code=0
-report="$(python3 scripts/run_report.py "$log")" || code=$?
-# A run that failed is never "no difference", whatever its log says.
-if ((ran != 0)); then code=1; fi
+full=""
+for playbook in "${playbooks[@]}"; do
+  name="$(basename "$playbook" .yml)"
+  log="$work/$name.log"
+  ran=0
+  scripts/run-playbook.sh "$target" "$playbook" --check --diff "$@" 2>&1 | tee "$log" || ran=$?
 
-printf '\n%s\n' "$report"
-if [[ -n "${REPORT_FILE:-}" ]]; then printf '%s\n' "$report" > "$REPORT_FILE"; fi
+  found=0
+  part="$(python3 scripts/run_report.py "$log")" || found=$?
+  # A run that failed is never "no difference", whatever its log says.
+  if ((ran != 0)); then found=1; fi
+  # Could not compare (1) wins over differences (3), which win over none (0).
+  if ((found == 1 || code == 1)); then code=1; elif ((found == 3)); then code=3; fi
+
+  full+="$(printf '#### %s\n\n%s' "$name" "$part")"$'\n\n'
+done
+
+printf '\n%s\n' "$full"
+if [[ -n "${REPORT_FILE:-}" ]]; then printf '%s\n' "$full" > "$REPORT_FILE"; fi
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   {
-    printf '### %s compared with the repository\n\n%s\n\n' "$target" "$report"
+    printf '### %s compared with the repository\n\n%s\n\n' "$target" "$full"
     # GitHub drops a summary above 1 MB.
-    printf '<details><summary>Full output</summary>\n\n~~~~text\n%s\n~~~~\n\n</details>\n' "$(tail -c 500000 "$log")"
+    for log in "$work"/*.log; do
+      printf '<details><summary>Full output: %s</summary>\n\n~~~~text\n%s\n~~~~\n\n</details>\n' \
+        "$(basename "$log" .log)" "$(tail -c 240000 "$log")"
+    done
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 exit "$code"

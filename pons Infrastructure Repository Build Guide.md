@@ -147,7 +147,7 @@ pons/
 │   ├── keycloak/  killbill/
 │   ├── mysql_provision/  postgres_ai/
 │   ├── backups/
-│   ├── prometheus/  alertmanager/  loki/  grafana/  alloy/  exporters/
+│   ├── monitoring/               # Alloy on app and workers; Prometheus, Alertmanager, Loki, Grafana on workers
 │   └── dev/
 ├── scripts/                      # CI helpers: access token, ssh config, versions checks
 ├── docs/runbook.md
@@ -249,12 +249,13 @@ Each server has 6 GB, so every container gets a `mem_limit`. These are starting 
 
 | Item | Limit |
 | --- | --- |
-| Caddy, Alloy, cloudflared, OS | 0.5 GB |
+| Caddy, cloudflared, OS | 0.5 GB |
+| Alloy (monitoring) | 192 MB |
 | Keycloak (shared, heap capped) | 0.75 GB |
 | Kill Bill (shared, heap capped) | 1.0 GB |
 | Four prod APIs (Express) | 1.0 GB |
 | Four staging APIs | 0.6 GB |
-| **Total** | about 3.85 GB of 6 GB, plus a 2 GB swap file. The web apps cost nothing here: they are on Pages |
+| **Total** | about 4.05 GB of 6 GB, plus a 2 GB swap file. The web apps cost nothing here: they are on Pages |
 
 **`workers`**
 
@@ -265,8 +266,9 @@ Each server has 6 GB, so every container gets a `mem_limit`. These are starting 
 | Grafana | 256 MB |
 | Alertmanager | 64 MB |
 | PostgreSQL (pgvector) for AI data | 1 GB |
-| Alloy, cloudflared, OS | 0.4 GB |
-| `<app>-worker` containers, prod and staging | the rest, about 3 GB |
+| Alloy | 192 MB |
+| cloudflared, OS | 0.4 GB |
+| `<app>-worker` containers, prod and staging | the rest, about 2.8 GB |
 
 ## Databases
 
@@ -294,7 +296,7 @@ pons generates each user's password and stores it in the matching SOPS file. App
 | Each prod MySQL database, plus `keycloak` and `killbill` (`mysqldump --single-transaction`, zstd) | Nightly, 02:00 UTC | `ai-backups-prod` | `mysql/<db>/<UTC timestamp>.sql.zst` |
 | Each staging MySQL database | Nightly, 02:30 UTC | `ai-backups-staging` | the same |
 | Each AI PostgreSQL database (`pg_dump -Fc`) | Nightly | `ai-backups-<env>` | `postgres/<db>/<UTC timestamp>.dump` |
-| Grafana's database; Keycloak realm exports | Weekly | `ai-backups-prod` | `config/<what>/<UTC timestamp>.*` |
+| Keycloak realm exports | Weekly | `ai-backups-prod` | `config/<what>/<UTC timestamp>.*` |
 
 - **Names must be unique.** `ai-backups-prod` locks every object for 30 days, so an upload to an existing name fails. That lock is the point: a leaked key cannot delete prod backups.
 - `keycloak` and `killbill` hold prod data, so they go to the prod bucket even though staging uses them too.
@@ -338,8 +340,8 @@ pons's part:
 | Piece | Where | Notes |
 | --- | --- | --- |
 | Prometheus, Alertmanager, Loki, Grafana | `workers`, in Compose project `monitoring` | Retention: metrics 15 days, logs 7 days |
-| Grafana | `127.0.0.1:3000` on workers → `grafana.appliedintelligent.com` behind Access | Grafana's own login as a second layer |
-| Alloy | `app` and `workers` (prod and staging) | Not on uat or dev: they have no network path to Loki or Prometheus. Host and container metrics, logs to Loki ([replaces Promtail](https://grafana.com/docs/alloy/latest/set-up/migrate/from-promtail/)) |
+| Grafana | `127.0.0.1:3000` on workers → `grafana.appliedintelligent.com` behind Access | Grafana's own login as a second layer. No database to back up: it lives in memory, and data sources and dashboards are files in this repository |
+| Alloy | `app` and `workers` (prod and staging) | Not on uat or dev: they have no network path to Loki or Prometheus. Host and container metrics, logs to Loki. On `app` it sends to Alloy's receiver on `workers`' private address (ports 12346 metrics, 12347 logs, open to `app` only); on `workers` straight to Prometheus and Loki ([replaces Promtail](https://grafana.com/docs/alloy/latest/set-up/migrate/from-promtail/)) |
 | Exporters | workers | `mysqld_exporter` (a read-only MySQL user), `postgres_exporter`; Caddy's metrics; Keycloak's and Kill Bill's metrics endpoints |
 | App metrics | each app's `/metrics` | Labelled `env=prod` / `env=staging` |
 | Watchdog | Alertmanager | An always-firing `Watchdog` alert sent every 60 s to the Better Stack heartbeat address from `pons-betterstack-heartbeat`. Once signals arrive, terra switches the heartbeat on (terra spec 009 PR 3) |
@@ -407,7 +409,7 @@ The work is split into 12 briefs in `brainstorm/`, one spec each (14 Dec 2026). 
 | --- | --- | --- |
 | [x] | 1. Repository, checks and reaching the servers | nothing |
 | [x] | 2. Server base, on uat then prod | 1 |
-| [ ] | 3. Monitoring and alerts | 2 |
+| [x] | 3. Monitoring and alerts | 2 |
 | [ ] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
 | [ ] | 5. Backups and restore drill | 3, 4 |
 | [ ] | 6. Shared login (Keycloak) with Google sign-in | 3 to 5; a constitution amendment |

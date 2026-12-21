@@ -53,8 +53,14 @@ Changing the servers:
   throwaway server: a pass is what `main` requires before a server-level change can merge (`uat-tested`). For
   `prod` it shows a preview, waits for the owner's approval, then changes `app` and after it `workers`.
   See [the runbook](docs/runbook.md#uat-test).
+- **`monitoring`** runs the monitoring from `playbooks/monitoring.yml`: a collector on `app` and `workers`, and
+  Prometheus, Alertmanager, Loki and Grafana on `workers` (`grafana.appliedintelligent.com`, behind Access). It
+  shows a preview, waits for the owner's approval, then checks that data arrives from both servers. `test_mail`
+  sends one test alert. `drill` causes a fault on purpose: `service-down`, `sender-stopped`, `mail-broken`, or
+  `rebuild`, which deletes the stored data. `none` undoes any drill. Alerts link to [the runbook](docs/runbook.md).
 
-Every day at 08:23 UTC, **`drift`** compares production with the repository and opens an issue labelled
+Every day at 08:23 UTC, **`drift`** compares production with the repository, the server base and the monitoring,
+and opens an issue labelled
 `drift` for the owner if they differ ([runbook](docs/runbook.md#servers-differ)).
 
 ## Versions
