@@ -6,6 +6,7 @@ Messages of VaultError are safe to print. Cloud errors pass through: callers pri
 import base64
 import json
 import os
+import traceback
 
 import targets
 
@@ -33,5 +34,19 @@ def read(client, name, server_set, root=targets.ROOT):
 
 
 def status(error):
-    """What may be said about a cloud error: its status or its kind."""
-    return getattr(error, "status", None) or type(error).__name__
+    """What may be said about a cloud error: its status, or its kind and where it happened.
+
+    Never the error's text, which may quote a value. A missing attribute's name and the code's file, line and
+    function are safe, and say what went wrong.
+    """
+    found = getattr(error, "status", None)
+    if found:
+        return found
+    said = type(error).__name__
+    if isinstance(error, AttributeError) and error.name:
+        said += f" {error.name}"
+    frames = traceback.extract_tb(error.__traceback__)
+    if frames:
+        last = frames[-1]
+        said += f" at {os.path.basename(last.filename)}:{last.lineno} in {last.name}"
+    return said
