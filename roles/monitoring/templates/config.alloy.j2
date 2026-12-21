@@ -32,8 +32,13 @@ prometheus.scrape "host" {
   forward_to      = [prometheus.relabel.host.receiver]
 }
 
-// The unit's name is a label like any other service's.
+// The unit's name is a label like any other service's. The exporter names its own job (integrations/unix), which
+// would win over job_name: the rules and dashboards use job="host".
 prometheus.relabel "host" {
+  rule {
+    target_label = "job"
+    replacement  = "host"
+  }
   rule {
     source_labels = ["__name__", "name"]
     regex         = "node_systemd_.+;(.+)"
@@ -63,6 +68,10 @@ prometheus.scrape "containers" {
 }
 
 prometheus.relabel "containers" {
+  rule {
+    target_label = "job"
+    replacement  = "containers"
+  }
   // Only what the rules and dashboards use.
   rule {
     source_labels = ["__name__"]
@@ -96,7 +105,15 @@ prometheus.scrape "alloy" {
   job_name        = "alloy"
   targets         = prometheus.exporter.self.alloy.targets
   scrape_interval = "60s"
-  forward_to      = [prometheus.relabel.common.receiver]
+  forward_to      = [prometheus.relabel.alloy.receiver]
+}
+
+prometheus.relabel "alloy" {
+  rule {
+    target_label = "job"
+    replacement  = "alloy"
+  }
+  forward_to = [prometheus.relabel.common.receiver]
 }
 
 // ai-prod -> prod, ai-staging -> staging, ai-shared -> shared, monitoring -> monitoring.
