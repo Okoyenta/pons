@@ -35,6 +35,18 @@ databases_mysql_host_part: 10.10.0.0/255.255.0.0
 # research.md R13: what the caps must leave free for the administrator.
 databases_mysql_admin_reserve: 10
 
-# Logins MySQL itself makes, and the administrator's; never reported as unknown. HeatWave's own start with `oci`.
-databases_mysql_system_logins: [root, dbadmin, mysql.sys, mysql.session, mysql.infoschema]
-databases_mysql_system_databases: [information_schema, mysql, performance_schema, sys]
+# Logins and schemas MySQL and Oracle's managed service make, and the administrator's; never reported as unknown.
+# Oracle's were listed by the first prod run (2026-12-22); those starting with `oci` are left out as well.
+databases_mysql_system_logins:
+  - root
+  - dbadmin
+  - mysql.sys
+  - mysql.session
+  - mysql.infoschema
+  - administrator
+  - oracle-cloud-agent
+  - rrhhuser
+  - mysql_option_tracker_persister
+  - mysql_task_admin
+  - mysql_task_user
+databases_mysql_system_databases: [information_schema, mysql, performance_schema, sys, mysql_audit, mysql_option, mysql_tasks]
