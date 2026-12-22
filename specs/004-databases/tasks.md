@@ -85,6 +85,10 @@ the tasks above:
   query argument, `no_log`); `mysql_user` then sets rights and caps only, with no password and no plugin. Below MySQL
   9.7, `mysql_user` makes `mysql_native_password` logins, and given `plugin` it would later `ALTER USER ...
   IDENTIFIED WITH caching_sha2_password` with no password. `community.postgresql` 5.x names the database `login_db`.
+- T062, first prod run: the managed MySQL refuses its administrator `REVOKE ALL ON *.*` (3879, no rights on the
+  schema `mysql`), which `mysql_user` runs to set server-wide rights exactly. `metrics`' rights are only added
+  (`append_privs`), and each run lists its grants. MySQL's `validate_password` also refused letters-and-digits
+  passwords: #30 and #31.
 - T049: the connection strings are in `/opt/pons/monitoring/databases/`, mounted into Alloy alone, not in
   `/opt/pons/monitoring/secrets/` beside Alertmanager's and Grafana's.
 
