@@ -40,7 +40,7 @@
       server (runbook database-password-change).
   vars:
     databases_refused: >-
-      {{ databases_mysql_logins_checked.results | default([]) | rejectattr('skipped') | rejectattr('query_result', 'defined')
+      {{ databases_mysql_logins_checked.results | default([]) | rejectattr('skipped', 'defined') | rejectattr('query_result', 'defined')
          | map(attribute='item.name') | map('regex_replace', '^', 'MySQL ') | list
        + databases_postgres_logins_checked.results | rejectattr('is_available', 'defined')
          | map(attribute='item.name') | map('regex_replace', '^', 'AI database ') | list
@@ -51,6 +51,6 @@
 - name: Say which logins were checked
   ansible.builtin.debug:
     msg: >-
-      Logged in: {{ ((databases_mysql_logins_checked.results | default([]) | rejectattr('skipped') | map(attribute='item.name')
+      Logged in: {{ ((databases_mysql_logins_checked.results | default([]) | rejectattr('skipped', 'defined') | map(attribute='item.name')
       | map('regex_replace', '^', 'MySQL ') | list) + (databases_postgres_logins_checked.results
       | map(attribute='item.name') | map('regex_replace', '^', 'AI database ') | list)) | join(', ') }}
