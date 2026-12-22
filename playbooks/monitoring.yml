@@ -93,8 +93,8 @@
           - monitoring_heartbeat.url is match('https://')
           - monitoring_owner.alert_mail_to is search('@')
           - monitoring_owner.grafana_admin_password | length >= 32
-          - monitoring_databases.mysql is match('^[A-Za-z0-9]{40}$')
-          - monitoring_databases.postgres is match('^[A-Za-z0-9]{40}$')
+          - monitoring_databases.mysql is match('^[A-Za-z0-9_.~-]{40}$')
+          - monitoring_databases.postgres is match('^[A-Za-z0-9_.~-]{40}$')
         fail_msg: "a monitoring secret is missing or malformed (runbook monitoring-secrets); values are not shown"
         quiet: true
       no_log: true

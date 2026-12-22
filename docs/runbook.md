@@ -411,6 +411,15 @@ A `databases` run stopped: "No password file for ...". It changed nothing.
 1. Start `passwords` from `main` with the product named; it makes the missing files only.
 2. Merge its pull request, then run `databases` again.
 
+## database-password-refused
+
+A `databases` run stopped: "MySQL refused to make ...", with MySQL's error. `(1819, ...)` means its password policy
+(`validate_password`) refused the password's form.
+
+1. If none of those logins exists yet, start `passwords` from `main` with `renew: mysql`, merge its pull request, and
+   run `databases` again.
+2. If the policy changed after logins were made, raise it in terra first: pons cannot read or set the policy.
+
 ## database-admin-rotated
 
 terra replaced the MySQL administrator's password (`pons-mysql-admin`; terra runbook `mysql-admin-rotate`). Nothing

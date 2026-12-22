@@ -106,7 +106,7 @@ class Passwords(unittest.TestCase):
             with self.subTest(path=path):
                 opened = self.decrypt(path, environment)
                 self.assertEqual(opened.returncode, 0, opened.stderr)
-                match = re.fullmatch(r"password: ([A-Za-z0-9]{40})\n", opened.stdout)
+                match = re.fullmatch(r"password: ([A-Za-z0-9_.~-]{40})\n", opened.stdout)
                 self.assertIsNotNone(match, "not one 40-character password")
                 values.append(match.group(1))
                 self.assertEqual(self.decrypt(path, "recovery").returncode, 0)
@@ -161,6 +161,39 @@ class Passwords(unittest.TestCase):
         )
         self.assertIn("products: [lumen, peel]", (self.root / "environments/products.yml").read_text())
 
+    def test_renew_makes_one_engines_files_again(self):
+        self.run_script("--add", "lumen")
+        before = {p: (self.root / p).read_bytes() for p in self.files()}
+        code, output = self.run_script("--renew", "mysql")
+        self.assertEqual(code, 0, output)
+        mysql = {p for p in before if "/mysql/" in p}
+        self.assertEqual(len(mysql), 6)
+        self.assertEqual(set(output.split()) - {"renewed"}, mysql)
+        for path, data in before.items():
+            with self.subTest(path=path):
+                if path in mysql:
+                    self.assertNotEqual((self.root / path).read_bytes(), data)
+                else:
+                    self.assertEqual((self.root / path).read_bytes(), data)
+
+    def test_renew_needs_a_known_engine(self):
+        for arguments in (("--renew",), ("--renew", "oracle")):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(self.run_script(*arguments)[0], 2)
+
+
+class PasswordForm(unittest.TestCase):
+    def test_every_kind_at_least_twice(self):
+        for _ in range(2000):
+            value = passwords.make_password()
+            self.assertRegex(value, passwords.PASSWORD)
+            self.assertEqual(len(value), 40)
+            for kind in passwords.KINDS:
+                self.assertGreaterEqual(sum(c in kind for c in value), 2)
+
+    def test_safe_in_urls_and_connection_strings(self):
+        self.assertEqual(passwords.SPECIALS, "-_.~")
+
 
 class NeverOnACommandLine(unittest.TestCase):
     """In-process: what reaches sops, and how. No sops is run."""
@@ -176,7 +209,7 @@ class NeverOnACommandLine(unittest.TestCase):
             error = passwords.encrypt(Path(folder), Path("secrets/prod/mysql/lumen_prod.sops.yaml"))
         self.assertIsNone(error)
         ((arguments, options),) = calls
-        value = re.fullmatch(r"password: ([A-Za-z0-9]{40})\n", options["input"]).group(1)
+        value = re.fullmatch(r"password: ([A-Za-z0-9_.~-]{40})\n", options["input"]).group(1)
         self.assertNotIn(value, " ".join(arguments))
         self.assertNotIn("env", options)
         self.assertEqual(arguments[-2:], ["--filename-override", "secrets/prod/mysql/lumen_prod.sops.yaml"])

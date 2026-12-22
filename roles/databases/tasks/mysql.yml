@@ -82,9 +82,27 @@
         label: "{{ item.name }}"
       vars:
         databases_mysql_found_names: "{{ databases_mysql_existing.query_result[0] | map(attribute='name') | list }}"
+      register: databases_mysql_made
       changed_when: true
+      # Reported below with MySQL's own error, which holds no password; this task's output would.
+      failed_when: false
       no_log: true
       when: not ansible_check_mode
+
+    - name: Stop if MySQL refused one
+      ansible.builtin.fail:
+        msg: >-
+          MySQL refused to make {{ databases_mysql_refused | join('; ') }}. Nothing else was changed for these logins
+          (runbook database-password-refused).
+      vars:
+        databases_mysql_refused: >-
+          {{ databases_mysql_made.results | default([]) | rejectattr('skipped', 'defined')
+             | rejectattr('query_result', 'defined') | map(attribute='item.name')
+             | zip(databases_mysql_made.results | default([]) | rejectattr('skipped', 'defined')
+                   | rejectattr('query_result', 'defined') | map(attribute='msg', default='')
+                   | map('regex_search', '\\(\\d{4}, [^)]*\\)') | map('default', 'no MySQL error', true))
+             | map('join', ': ') | list }}
+      when: not ansible_check_mode and databases_mysql_refused | length > 0
 
     - name: Say which logins a run would make
       ansible.builtin.debug:
