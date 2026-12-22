@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Make every database password the repository still lacks, encrypted with public keys only (spec 004, R3).
 
-usage: scripts/passwords.py [--add <product>] [repository folder]
+usage: scripts/passwords.py [--add <product> | --renew <mysql|postgres>] [repository folder]
 
 With --add, first adds the product to environments/products.yml. Then, for every login of
 specs/004-databases/data-model.md "Login" whose file is missing, generates a password and writes it as
 secrets/<env>/<engine>/<login>.sops.yaml, encrypted by sops for the keys .sops.yaml names for that path.
+With --renew, it makes every file of that engine again, existing or not: only for logins that do not exist on the
+servers yet, since a run never changes a password (runbook database-password-change).
 
 A password never leaves this process except on sops's standard input: it is never an argument, an
 environment variable, a file in plain text, or printed. Only paths are printed.
@@ -28,9 +30,16 @@ PRODUCTS_FILE = Path("environments/products.yml")
 PRODUCT_NAME = re.compile(r"[a-z][a-z0-9]{1,19}")
 # Names a product may not take, because its logins would be another login's (data-model.md, Login).
 RESERVED = {"ai", "backup", "metrics", "keycloak", "killbill"}
-# data-model.md, Password file.content: 40 characters, nothing to quote in a connection string, a shell or YAML.
-ALPHABET = string.ascii_letters + string.digits
+# data-model.md, Password file.content: 40 characters, nothing to quote in a connection string, a URL, a shell or
+# YAML. At least two of each kind: the managed MySQL's validate_password asks for special characters (terra gives its
+# administrator two), and these four are unreserved in URLs.
+SPECIALS = "-_.~"
+KINDS = (string.ascii_uppercase, string.ascii_lowercase, string.digits, SPECIALS)
+ALPHABET = "".join(KINDS)
 LENGTH = 40
+EACH = 2
+PASSWORD = re.compile(r"(?=(?:.*[A-Z]){2})(?=(?:.*[a-z]){2})(?=(?:.*[0-9]){2})(?=(?:.*[-_.~]){2})[A-Za-z0-9_.~-]{40}")
+ENGINES = ("mysql", "postgres")
 
 
 class Refused(Exception):
@@ -78,9 +87,17 @@ def password_path(environment, engine, login):
     return Path("secrets") / environment / engine / f"{login}.sops.yaml"
 
 
+def make_password():
+    """40 characters from ALPHABET, at least EACH of every kind, in a random order."""
+    chosen = [secrets.choice(kind) for kind in KINDS for _ in range(EACH)]
+    chosen += [secrets.choice(ALPHABET) for _ in range(LENGTH - len(chosen))]
+    secrets.SystemRandom().shuffle(chosen)
+    return "".join(chosen)
+
+
 def encrypt(root, path):
     """Generate one password and write it encrypted to path. Return sops's error, or None."""
-    value = "".join(secrets.choice(ALPHABET) for _ in range(LENGTH))
+    value = make_password()
     # No filename: sops reads standard input, and takes its rule and keys from the override. The arguments are fixed
     # words and a path this script built from the data model; no shell is involved.
     types = ["--input-type", "yaml", "--output-type", "yaml"]
@@ -103,12 +120,17 @@ def encrypt(root, path):
 
 
 def main(arguments):
-    product = None
+    product = renew = None
     if arguments[:1] == ["--add"]:
         if len(arguments) < 2:
             print(__doc__, file=sys.stderr)
             return 2
         product, arguments = arguments[1], arguments[2:]
+    elif arguments[:1] == ["--renew"]:
+        if len(arguments) < 2 or arguments[1] not in ENGINES:
+            print(__doc__, file=sys.stderr)
+            return 2
+        renew, arguments = arguments[1], arguments[2:]
     if len(arguments) > 1 or (arguments and arguments[0].startswith("-")):
         print(__doc__, file=sys.stderr)
         return 2
@@ -117,20 +139,23 @@ def main(arguments):
         if product is not None:
             add_product(root, product)
             print(f"added {product} to {PRODUCTS_FILE.as_posix()}")
-        wanted = [password_path(*login) for login in logins(read_products(root))]
+        listed = list(logins(read_products(root)))
+        wanted = [password_path(*login) for login in listed]
+        renewed = {password_path(*login) for login in listed if login[1] == renew}
     except (Refused, OSError, yaml.YAMLError) as error:
         print(f"passwords: {error}", file=sys.stderr)
         return 2
 
     added = 0
     for path in wanted:
-        if (root / path).exists():
+        existed = (root / path).exists()
+        if existed and path not in renewed:
             continue
         error = encrypt(root, path)
         if error is not None:
             print(f"passwords: sops could not encrypt {path.as_posix()}: {error}", file=sys.stderr)
             return 1
-        print(f"added {path.as_posix()}")
+        print(f"{'renewed' if existed else 'added'} {path.as_posix()}")
         added += 1
     if not added:
         print("nothing to add")

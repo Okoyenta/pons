@@ -121,10 +121,18 @@
         label: "{{ item.engine }}/{{ item.name }}"
       when: target != 'uat' and ansible_check_mode
 
-    - name: Check that every password is 40 letters and digits
+    # FR-024. The first AI database passwords are letters and digits only; MySQL's need special characters too
+    # (scripts/passwords.py), or its validate_password refuses them.
+    - name: Check that every password has the form passwords.py makes
       ansible.builtin.assert:
-        that: databases_passwords[item.engine ~ '/' ~ item.name] is match('^[A-Za-z0-9]{40}$')
-        fail_msg: "The password in {{ item.file }} is not 40 letters and digits (FR-024); the value is not shown"
+        that:
+          - databases_passwords[item.engine ~ '/' ~ item.name] is match('^[A-Za-z0-9_.~-]{40}$')
+          - item.engine != 'mysql' or databases_passwords[item.engine ~ '/' ~ item.name] is match(databases_strong)
+        fail_msg: >-
+          The password in {{ item.file }} is not 40 characters of the form scripts/passwords.py makes (FR-024; for
+          MySQL, start passwords with renew mysql); the value is not shown
+      vars:
+        databases_strong: '^(?=(?:.*[A-Z]){2})(?=(?:.*[a-z]){2})(?=(?:.*[0-9]){2})(?=(?:.*[-_.~]){2})'
         quiet: true
       loop: "{{ databases_logins }}"
       loop_control:
