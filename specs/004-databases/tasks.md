@@ -53,7 +53,7 @@ Phase 10. Checkpoints mark each.
 - [X] T009 Add a uat check that the firewall's `forwarded` chain holds the 5432 line for uat's network, in `playbooks/uat-after.yml`
 - [X] T010 Run `scripts/checks.sh`, open PR 1 titled "Let app reach the AI database port on workers, and prove dev and uat cannot reach any database", with its rollback path
 - [X] T011 (owner) Create uat with terra and run `server` from PR 1's branch; link the run in the PR; merge
-- [ ] T012 (owner) Run `server` for prod from `main` after reading the preview; run `connect` for `dev` (dev started) and for `uat`; record both "no answer" results (Step 5, SC-006)
+- [X] T012 (owner) Run `server` for prod from `main` after reading the preview; run `connect` for `dev` (dev started) and for `uat`; record both "no answer" results (Step 5, SC-006)
 
 **Checkpoint**: only `app` can reach `workers:5432`; dev and uat are proved to have no path.
 
@@ -251,15 +251,15 @@ reported daily.
 
 ## Phase 9: Ship PR 4 and prove it
 
-- [ ] T064 Run `scripts/checks.sh`; open PR 4 titled "Run the AI database on workers, and give each service its own database and login", with its rollback path and the verify list of research.md
-- [ ] T065 (owner) Create uat and run `server` from PR 4's branch (Step 2); link the run; merge
-- [ ] T066 (owner) Run `databases` for `prod`, read the preview, approve; run it again and confirm 0 changes; settle V1, V2, V3 and V5 from the run and fix by PR if needed (Step 3)
-- [ ] T067 (owner) Run `databases` for `staging`, then `shared`, each twice; confirm 0 changes on the second (Step 3, SC-005)
-- [ ] T068 (owner) Run `monitoring`; confirm the `databases` dashboard shows both engines up (Step 3)
-- [ ] T069 (owner) Run `databases` with `proof: true` for `prod`, `staging` and `shared` (Step 4, SC-001 to SC-004)
-- [ ] T070 (owner) Run the `postgres-down` drill and undo it; confirm both mails (Step 6, SC-009)
-- [ ] T071 (owner) Run `databases` with `search_logs: true` for each target (Step 8, SC-007)
-- [ ] T072 (owner) Start `passwords` with `product: probe`, read the `checks` summary, close the PR and delete the branch (Step 7, SC-008)
+- [X] T064 Run `scripts/checks.sh`; open PR 4 titled "Run the AI database on workers, and give each service its own database and login", with its rollback path and the verify list of research.md
+- [X] T065 (owner) Create uat and run `server` from PR 4's branch (Step 2); link the run; merge
+- [X] T066 (owner) Run `databases` for `prod`, read the preview, approve; run it again and confirm 0 changes; settle V1, V2, V3 and V5 from the run and fix by PR if needed (Step 3)
+- [X] T067 (owner) Run `databases` for `staging`, then `shared`, each twice; confirm 0 changes on the second (Step 3, SC-005)
+- [X] T068 (owner) Run `monitoring`; confirm the `databases` dashboard shows both engines up (Step 3)
+- [X] T069 (owner) Run `databases` with `proof: true` for `prod`, `staging` and `shared` (Step 4, SC-001 to SC-004)
+- [X] T070 (owner) Run the `postgres-down` drill and undo it; confirm both mails (Step 6, SC-009)
+- [X] T071 (owner) Run `databases` with `search_logs: true` for each target (Step 8, SC-007)
+- [X] T072 (owner) Start `passwords` with `product: probe`, read the `checks` summary, close the PR and delete the branch (Step 7, SC-008)
 
 **Checkpoint**: every success criterion but SC-011 is shown on production.
 
@@ -267,12 +267,12 @@ reported daily.
 
 ## Phase 10: Polish (PR 5)
 
-- [ ] T073 Add `playbooks/databases.yml` to `scripts/compare.sh` for production's servers, in check mode with `for=all`; extend `tests/test_compare.py`
-- [ ] T074 [P] Write `docs/proofs/0004-databases.md`: every step, its run link, result and the verify list's answers
-- [ ] T075 [P] Update the memory budget, the "Databases" section and the role layout in `pons Infrastructure Repository Build Guide.md` (one role `databases`, project `databases`, Alloy's exporters, password files)
-- [ ] T076 [P] Update `README.md` and the "Current state" of `CLAUDE.md`
+- [X] T073 Add `playbooks/databases.yml` to `scripts/compare.sh` for production's servers, in check mode with `for=all`; extend `tests/test_compare.py`
+- [X] T074 [P] Write `docs/proofs/0004-databases.md`: every step, its run link, result and the verify list's answers
+- [X] T075 [P] Update the memory budget, the "Databases" section and the role layout in `pons Infrastructure Repository Build Guide.md` (one role `databases`, project `databases`, Alloy's exporters, password files)
+- [X] T076 [P] Update `README.md` and the "Current state" of `CLAUDE.md`
 - [ ] T077 (owner) After a week, record SC-011 (`postgres` within 1 GB; Alloy within 192 MB, V6) in `docs/proofs/0004-databases.md`
-- [ ] T078 Run `scripts/checks.sh`; open PR 5 titled "Compare the databases with the repository daily, and record their proofs"
+- [X] T078 Run `scripts/checks.sh`; open PR 5 titled "Compare the databases with the repository daily, and record their proofs"
 
 ---
 

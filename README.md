@@ -58,8 +58,17 @@ Changing the servers:
   shows a preview, waits for the owner's approval, then checks that data arrives from both servers. `test_mail`
   sends one test alert. `drill` causes a fault on purpose: `service-down`, `sender-stopped`, `mail-broken`, or
   `rebuild`, which deletes the stored data. `none` undoes any drill. Alerts link to [the runbook](docs/runbook.md).
+- **`databases`** sets up one `target` (`prod`, `staging` or `shared`) from `playbooks/databases.yml`: the AI
+  database on `workers` (Compose project `databases`) and each product's databases and logins there and on the
+  managed MySQL. It shows a preview, waits for approval for `prod` and `shared`, then checks every login logs in.
+  `proof` tries each login on every database; `search_logs` searches 30 days of logs for the passwords;
+  `drill: postgres-down` stops the AI database on purpose (a normal run starts it again).
+- **`passwords`** makes the database passwords the repository lacks, with public keys only, and pushes a branch for
+  a pull request. `product` adds a product; `renew` makes one engine's passwords again, only before its logins
+  exist ([runbook](docs/runbook.md#database-product-add)).
 
-Every day at 08:23 UTC, **`drift`** compares production with the repository, the server base and the monitoring,
+Every day at 08:23 UTC, **`drift`** compares production with the repository, the server base, the monitoring and the
+databases,
 and opens an issue labelled
 `drift` for the owner if they differ ([runbook](docs/runbook.md#servers-differ)).
 
