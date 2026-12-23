@@ -124,7 +124,8 @@ pons/
 │   ├── staging.sops.yaml         # app secrets, encrypted to the staging age key
 │   ├── prod.sops.yaml            # encrypted to the prod age key
 │   ├── shared.sops.yaml          # Keycloak and Kill Bill; encrypted to the shared age key
-│   └── dev.sops.yaml
+│   ├── dev.sops.yaml
+│   └── <env>/<mysql|postgres>/<login>.sops.yaml   # one generated database password each (spec 004)
 ├── inventory/
 │   ├── prod.oci.yml  uat.oci.yml  dev.oci.yml   # dynamic inventory, one per set of servers
 │   └── group_vars/
@@ -135,7 +136,8 @@ pons/
 │   ├── server.yml                # server level: base, docker, caddy, firewall (uat first)
 │   ├── deploy.yml                # one environment's Compose project to its versions.yml
 │   ├── shared.yml                # Keycloak and Kill Bill, realms and tenants
-│   ├── databases.yml             # MySQL databases and users; AI PostgreSQL
+│   ├── databases.yml             # MySQL databases and logins; the AI database (spec 004)
+│   ├── databases-proof.yml       # each login against every database: write, read or refused
 │   ├── monitoring.yml            # monitoring stack and business dashboards
 │   ├── backups.yml
 │   ├── restore.yml
@@ -145,7 +147,7 @@ pons/
 │   ├── base/  docker/  caddy/  cloudflared_upgrade/  firewall/
 │   ├── compose_project/          # renders compose.yml + env files, pulls, migrates, up -d --wait
 │   ├── keycloak/  killbill/
-│   ├── mysql_provision/  postgres_ai/
+│   ├── databases/                # Compose project `databases` on workers; MySQL and PostgreSQL logins
 │   ├── backups/
 │   ├── monitoring/               # Alloy on app and workers; Prometheus, Alertmanager, Loki, Grafana on workers
 │   └── dev/
@@ -157,7 +159,7 @@ pons/
 └── README.md
 ```
 
-**Collections** (pinned in `requirements.yml`): `oracle.oci`, `community.docker`, `community.mysql`, `community.postgresql`, `community.sops`.
+**Collections** (pinned in `requirements.yml`): `oracle.oci`, `community.docker`, `ansible.mysql` (community.mysql's successor), `community.postgresql`, `community.sops`.
 
 ## Reaching the servers
 
@@ -265,12 +267,23 @@ Each server has 6 GB, so every container gets a `mem_limit`. These are starting 
 | Loki | 512 MB |
 | Grafana | 256 MB |
 | Alertmanager | 64 MB |
-| PostgreSQL (pgvector) for AI data | 1 GB |
+| PostgreSQL (pgvector) for AI data, Compose project `databases` | 1 GB (37 MB on 2026-12-23, before any app) |
 | Alloy | 192 MB |
 | cloudflared, OS | 0.4 GB |
 | `<app>-worker` containers, prod and staging | the rest, about 2.8 GB |
 
 ## Databases
+
+**As built (spec 004, `docs/proofs/0004-databases.md`).** One role, `databases`, sets up both engines from one model
+(`scripts/databases_model.py`, read from `environments/products.yml`): per product `<p>_prod` and `<p>_staging`; per
+environment a `backup_<env>` login that reads only its environment (prod's also reads `keycloak`); one `metrics` login
+for the collector, which reads no app data. Each login has a connection cap. Passwords are made by the `passwords`
+workflow with public keys only, one file each under `secrets/<env>/<engine>/`, and are never changed by a run. A product
+is added by starting `passwords` with its name and merging the pull request it prepares. The rest of this section is the
+original design; where they differ, the role wins. `analytics_ro` and `killbill` are not built yet.
+
+Things the managed MySQL taught: OCI stops the free system when idle (start it in the console); `validate_password` asks
+for special characters; its administrator may not revoke rights on `*.*`, so server-wide rights are only added.
 
 **MySQL (main database, terra's DB system).** `databases.yml` logs in as admin with `pons-mysql-admin`, from `app` or `workers` (nothing else can reach 3306). It creates one database and one user per app per environment, each user with rights on its own database only:
 
@@ -285,7 +298,7 @@ pons generates each user's password and stores it in the matching SOPS file. App
 
 **Admin password rotation** (`mysql-admin-rotate.yml`): terra writes a new version of `pons-mysql-admin`. The playbook logs in with the previous version and runs `ALTER USER` to set the new one, then checks the new login. terra's runbook `mysql-admin-rotate` is marked unavailable until this playbook exists.
 
-**AI PostgreSQL** (pgvector, for embeddings and agent memory) runs as a container on `workers`, with its data on the 50 GB disk, databases `ai_prod` and `ai_staging`, and a 1 GB limit. It listens on the workers private IP so `app` can reach it through the `internal` NSG; dev and uat cannot. `postgres_exporter` feeds Prometheus.
+**AI PostgreSQL** (pgvector, for embeddings and agent memory) runs as a container on `workers`, with its data on the 50 GB disk, databases `ai_prod` and `ai_staging`, and a 1 GB limit. It listens on the workers private IP so `app` can reach it through the `internal` NSG; dev and uat cannot. Built as Compose project `databases`; its administrator is `postgres` over a socket only. Alloy's built-in PostgreSQL exporter feeds Prometheus.
 
 **Growth watch:** the free MySQL cannot grow beyond 50 GB, and `workers` holds PostgreSQL on a 50 GB disk that cannot grow without cost. Grafana has a panel for both.
 
@@ -342,7 +355,7 @@ pons's part:
 | Prometheus, Alertmanager, Loki, Grafana | `workers`, in Compose project `monitoring` | Retention: metrics 15 days, logs 7 days |
 | Grafana | `127.0.0.1:3000` on workers → `grafana.appliedintelligent.com` behind Access | Grafana's own login as a second layer. No database to back up: it lives in memory, and data sources and dashboards are files in this repository |
 | Alloy | `app` and `workers` (prod and staging) | Not on uat or dev: they have no network path to Loki or Prometheus. Host and container metrics, logs to Loki. On `app` it sends to Alloy's receiver on `workers`' private address (ports 12346 metrics, 12347 logs, open to `app` only); on `workers` straight to Prometheus and Loki ([replaces Promtail](https://grafana.com/docs/alloy/latest/set-up/migrate/from-promtail/)) |
-| Exporters | workers | `mysqld_exporter` (a read-only MySQL user), `postgres_exporter`; Caddy's metrics; Keycloak's and Kill Bill's metrics endpoints |
+| Exporters | workers | Alloy's built-in MySQL and PostgreSQL exporters, as the `metrics` logins (spec 004); later Caddy's metrics and Keycloak's and Kill Bill's metrics endpoints |
 | App metrics | each app's `/metrics` | Labelled `env=prod` / `env=staging` |
 | Watchdog | Alertmanager | An always-firing `Watchdog` alert sent every 60 s to the Better Stack heartbeat address from `pons-betterstack-heartbeat`. Once signals arrive, terra switches the heartbeat on (terra spec 009 PR 3) |
 

@@ -1,4 +1,4 @@
-"""scripts/compare.sh: it compares the server base and then monitoring, and a playbook that could not be compared wins."""
+"""scripts/compare.sh: the server base, then monitoring and the databases; a playbook that could not be compared wins."""
 
 import os
 import shutil
@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 # Stand-ins: the runner records the playbook, the report answers with the code set for that playbook.
 RUNNER = """#!/usr/bin/env bash
-echo "ran $2"
+echo "ran $2 ${*:3}"
 name="$(basename "$2" .yml)"
 echo "playbook=$name"
 exit "${FAIL_RUN:-0}"
@@ -49,25 +49,40 @@ class Compare(unittest.TestCase):
         )
         return done.returncode, done.stdout, report.read_text()
 
-    def test_both_playbooks_in_order(self):
+    def test_every_playbook_in_order(self):
         code, out, report = self.run_compare()
         self.assertEqual(code, 0)
-        self.assertLess(out.index("ran playbooks/server.yml"), out.index("ran playbooks/monitoring.yml"))
-        self.assertIn("report for server", report)
-        self.assertIn("report for monitoring", report)
+        server, monitoring, databases = (
+            out.index(f"ran playbooks/{name}.yml") for name in ("server", "monitoring", "databases")
+        )
+        self.assertLess(server, monitoring)
+        self.assertLess(monitoring, databases)
+        for name in ("server", "monitoring", "databases"):
+            self.assertIn(f"report for {name}", report)
 
-    def test_uat_has_no_monitoring(self):
-        code, out, report = self.run_compare("uat", CODE_MONITORING="1")
+    def test_databases_preview_every_target_and_only_compares(self):
+        _, out, _ = self.run_compare()
+        line = next(line for line in out.splitlines() if line.startswith("ran playbooks/databases.yml"))
+        self.assertIn("--check --diff --extra-vars scope=all drill=none", line)
+        for name in ("server", "monitoring"):
+            other = next(line for line in out.splitlines() if line.startswith(f"ran playbooks/{name}.yml"))
+            self.assertNotIn("scope", other)
+
+    def test_uat_has_no_monitoring_or_databases(self):
+        code, out, report = self.run_compare("uat", CODE_MONITORING="1", CODE_DATABASES="1")
         self.assertEqual(code, 0)
         self.assertNotIn("monitoring", out + report)
+        self.assertNotIn("databases", out + report)
 
-    def test_differences_in_either(self):
+    def test_differences_in_any(self):
         self.assertEqual(self.run_compare(CODE_SERVER="3")[0], 3)
         self.assertEqual(self.run_compare(CODE_MONITORING="3")[0], 3)
+        self.assertEqual(self.run_compare(CODE_DATABASES="3")[0], 3)
 
     def test_could_not_compare_wins(self):
         self.assertEqual(self.run_compare(CODE_SERVER="1", CODE_MONITORING="3")[0], 1)
         self.assertEqual(self.run_compare(CODE_SERVER="3", CODE_MONITORING="1")[0], 1)
+        self.assertEqual(self.run_compare(CODE_DATABASES="1", CODE_MONITORING="3")[0], 1)
         self.assertEqual(self.run_compare(FAIL_RUN="1")[0], 1)
 
 
