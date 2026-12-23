@@ -63,6 +63,14 @@ class Labels(unittest.TestCase):
         self.assertNotRegex(workers, r"metrics:[^@\s]+@|postgresql://")
         self.assertNotIn("dsn", self.configs["app"])
 
+    def test_connection_string_files_end_without_a_newline(self):
+        # Alloy passes the whole file to the exporters; a trailing newline broke both DSNs on 2026-12-23.
+        tasks = yaml.safe_load((ROOT / "roles/monitoring/tasks/secrets.yml").read_text(encoding="utf-8"))
+        task = next(t for t in tasks if t.get("name") == "The databases' connection strings, for the metrics logins")
+        self.assertEqual(task["ansible.builtin.copy"]["content"], "{{ item.dsn }}")
+        for item in task["loop"]:
+            self.assertFalse(item["dsn"].endswith("\n"), item["engine"])
+
     def test_container_identity_is_dropped(self):
         for config in self.configs.values():
             self.assertIn('regex  = "id|image|name|cpu|container_label_.+"', config)
