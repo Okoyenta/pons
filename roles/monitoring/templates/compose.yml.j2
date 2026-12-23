@@ -35,6 +35,8 @@ services:
       - /run/systemd/private:/run/systemd/private:ro
       - /sys/fs/cgroup:/sys/fs/cgroup:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      # cAdvisor finds Docker's containers through containerd; without it, no container has metrics (ServiceDown).
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
       - /var/lib/docker:/var/lib/docker:ro
       - /dev/disk:/dev/disk:ro
       - {{ monitoring_metrics_folder }}:{{ monitoring_metrics_folder }}:ro
