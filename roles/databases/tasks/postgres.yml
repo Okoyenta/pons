@@ -22,7 +22,17 @@
     databases_postgres_logins: "{{ databases_model.postgres.logins | selectattr('target', 'in', databases_targets) }}"
     databases_postgres_databases: >-
       {{ databases_model.postgres.databases | selectattr('target', 'in', databases_targets) }}
-    databases_postgres_backups: "{{ databases_postgres_logins | selectattr('kind', 'equalto', 'backup') }}"
+    # A preview makes nothing, so it cannot connect to a database it would make or name a login it would make: the
+    # tasks after the first two leave those out, and the last task here lists them.
+    databases_postgres_new: >-
+      {{ (databases_postgres_made.results | default([]) + databases_postgres_users.results | default([]))
+         | selectattr('changed') | map(attribute='item.name') | list if ansible_check_mode else [] }}
+    databases_postgres_ready: >-
+      {{ databases_postgres_databases | rejectattr('name', 'in', databases_postgres_new)
+         | rejectattr('owner', 'in', databases_postgres_new) }}
+    databases_postgres_backups: >-
+      {{ databases_postgres_logins | selectattr('kind', 'equalto', 'backup')
+         | rejectattr('name', 'in', databases_postgres_new) | rejectattr('databases.0', 'in', databases_postgres_new) }}
   block:
     - name: The databases
       community.postgresql.postgresql_db:
@@ -33,6 +43,7 @@
       loop: "{{ databases_postgres_databases }}"
       loop_control:
         label: "{{ item.name }}"
+      register: databases_postgres_made
 
     # Passwords are set when a login is made, never changed by a run (FR-014; runbook database-password-change).
     - name: The logins, each with its connection cap
@@ -46,6 +57,7 @@
       loop: "{{ databases_postgres_logins }}"
       loop_control:
         label: "{{ item.name }}"
+      register: databases_postgres_users
       no_log: true
 
     - name: Each database belongs to its own login
@@ -54,7 +66,7 @@
         obj_name: "{{ item.name }}"
         obj_type: database
         new_owner: "{{ item.owner }}"
-      loop: "{{ databases_postgres_databases }}"
+      loop: "{{ databases_postgres_ready }}"
       loop_control:
         label: "{{ item.name }}"
 
@@ -64,7 +76,7 @@
         obj_name: public
         obj_type: schema
         new_owner: "{{ item.owner }}"
-      loop: "{{ databases_postgres_databases }}"
+      loop: "{{ databases_postgres_ready }}"
       loop_control:
         label: "{{ item.name }}"
 
@@ -76,7 +88,7 @@
         roles: PUBLIC
         privs: CONNECT,TEMPORARY
         state: absent
-      loop: "{{ databases_postgres_databases }}"
+      loop: "{{ databases_postgres_ready }}"
       loop_control:
         label: "{{ item.name }}"
 
@@ -85,7 +97,7 @@
         login_db: "{{ item.name }}"
         name: vector
         state: present
-      loop: "{{ databases_postgres_databases }}"
+      loop: "{{ databases_postgres_ready }}"
       loop_control:
         label: "{{ item.name }}"
 
@@ -133,6 +145,14 @@
         groups: [pg_monitor]
         target_roles: "{{ item.name }}"
         state: present
-      loop: "{{ databases_postgres_logins | selectattr('kind', 'equalto', 'metrics') }}"
+      loop: >-
+        {{ databases_postgres_logins | selectattr('kind', 'equalto', 'metrics')
+           | rejectattr('name', 'in', databases_postgres_new) }}
       loop_control:
         label: "{{ item.name }}"
+
+    - name: Say what a run would make and then set up
+      ansible.builtin.debug:
+        msg: "{{ item }} would be made, then given its owner, rights and vector search"
+      loop: "{{ databases_postgres_new | unique }}"
+      when: ansible_check_mode
