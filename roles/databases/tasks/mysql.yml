@@ -192,5 +192,6 @@
           {%- endfor -%}
           {{ given.rights }}
         # USAGE on *.* is MySQL's word for "no server-wide right".
-        databases_grants_extra: "{{ databases_grants_found | difference(databases_grants_given + ['*.* USAGE']) }}"
+        databases_grants_extra: >-
+          {{ databases_grants_found | difference(databases_grants_given) | reject('equalto', '*.* USAGE') | list }}
       changed_when: databases_grants_extra | length > 0
