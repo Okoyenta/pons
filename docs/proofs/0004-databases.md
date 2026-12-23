@@ -32,13 +32,21 @@ production's servers only.
 - **V4**: the pgvector image runs on `workers` (arm64).
 - **V5**: logins are made by `CREATE USER IF NOT EXISTS`, never by `mysql_user` (pull request 29); second runs report 0
   changes on every target.
-- **V6**: open until 2026-12-30 (row S1).
+- **V6**: measured as the container's working set (`container_memory_working_set_bytes`), which is what the limit
+  holds: 88 MB of 192 MB on `workers` and 64 MB on `app` on 2026-12-23, 2 hours after the exporters started. The
+  week's peak closes it on 2026-12-30 (row S1).
 
 ## Still open
 
 | # | What | When | Task |
 |---|---|---|---|
-| S1 | A week's peaks: `postgres` within 1 GB, Alloy on `workers` within 192 MB. On 2026-12-23 at 21:00: `postgres` 37 MB, Alloy 87 MB (`container_memory_working_set_bytes`). Alloy's own `process_resident_memory_bytes` says 287 MB, above its limit: find out why the two differ | 2026-12-30 | T077 |
+| S1 | A week's peaks of `max_over_time(container_memory_working_set_bytes{service=~"postgres\|alloy"}[7d])`: `postgres` within 1 GB, Alloy within 192 MB on both servers. On 2026-12-23: `postgres` 37 MB, Alloy 88 MB on `workers` | from 2026-12-30 | T077 |
+
+Alloy's `process_resident_memory_bytes` (272 MB on `workers`, 245 MB on `app`) is above its limit and is not a fault.
+Its Go runtime holds 96 MB from the system (`go_memstats_sys_bytes`; heap in use 56 MB), close to the container's
+working set of 88 MB. The rest of the resident figure is Alloy's program file mapped into memory: file cache the
+kernel can drop and read again, not memory Alloy allocated. Measure Alloy by its working set, never by its resident
+size.
 
 ## Found on the way
 
