@@ -271,7 +271,7 @@ reported daily.
 - [X] T074 [P] Write `docs/proofs/0004-databases.md`: every step, its run link, result and the verify list's answers
 - [X] T075 [P] Update the memory budget, the "Databases" section and the role layout in `pons Infrastructure Repository Build Guide.md` (one role `databases`, project `databases`, Alloy's exporters, password files)
 - [X] T076 [P] Update `README.md` and the "Current state" of `CLAUDE.md`
-- [ ] T077 (owner) After a week, record SC-011 (`postgres` within 1 GB; Alloy within 192 MB, V6) in `docs/proofs/0004-databases.md`
+- [ ] T077 (owner) From 2026-12-30 (explained on 2026-12-23: measure the working set, not the resident size), record SC-011 (`postgres` within 1 GB; Alloy within 192 MB, V6) in `docs/proofs/0004-databases.md`
 - [X] T078 Run `scripts/checks.sh`; open PR 5 titled "Compare the databases with the repository daily, and record their proofs"
 
 ---
