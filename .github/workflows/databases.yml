@@ -209,9 +209,12 @@ jobs:
           printf '[DEFAULT]\nuser=%s\nfingerprint=%s\ntenancy=%s\nregion=%s\nkey_file=%s\n' \
             "$OCI_USER_OCID" "$OCI_FINGERPRINT" "$OCI_TENANCY_OCID" "$OCI_REGION" "$work/oci.pem" > "$work/oci.config"
           unset OCI_PRIVATE_KEY
+          # One value per line: sops --extract ends a value without a newline. --expect counts the files plus the
+          # administrator, so values run together cannot pass as one found nowhere (prod run 51388562997).
+          files="$(find "secrets/$TARGET" -name '*.sops.yaml' | wc -l)"
           {
             find "secrets/$TARGET" -name '*.sops.yaml' -print0 | sort -z \
-              | xargs -0 -n1 sops decrypt --extract '["password"]'
+              | while IFS= read -r -d '' file; do sops decrypt --extract '["password"]' "$file"; echo; done
             OCI_CONFIG_FILE="$work/oci.config" python3 scripts/read_secret.py prod pons-mysql-admin \
               | python3 -c 'import json, sys; print(json.load(sys.stdin)["password"])'
-          } | python3 scripts/search_values.py "$RUNNER_TEMP/logs" . | tee -a "$GITHUB_STEP_SUMMARY"
+          } | python3 scripts/search_values.py --expect "$((files + 1))" "$RUNNER_TEMP/logs" . | tee -a "$GITHUB_STEP_SUMMARY"

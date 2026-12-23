@@ -47,6 +47,19 @@ class SearchValues(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("no value", err)
 
+    def test_expected_count(self):
+        code, out, _ = run(["--expect", "2", str(self.folder)], f"other-value\n{SECRET}\n")
+        self.assertEqual(code, 0)
+        self.assertIn("Values searched: 2", out)
+
+    def test_values_run_together_are_refused(self):
+        # sops --extract prints no newline: six passwords would arrive as one line (prod run 51388562997).
+        code, out, err = run(["--expect", "2", str(self.folder)], f"other-value{SECRET}\n")
+        self.assertEqual(code, 2)
+        self.assertIn("1 values given, 2 expected", err)
+        self.assertEqual(out, "")
+        self.assertNotIn(SECRET, err)
+
     def test_missing_folder(self):
         code, _, _ = run([str(self.folder / "absent")], SECRET)
         self.assertEqual(code, 2)
