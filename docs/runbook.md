@@ -427,8 +427,10 @@ in pons holds it: the next `databases` run reads it again. Run `databases` for `
 
 ## database-unknown-login
 
-A `databases` run reports a login or database marked "unknown": made by hand, not by pons.
+A `databases` run reports a login or database marked "unknown": made by hand, not by pons. Or it reports that
+`metrics` "holds" a server-wide right the repository does not give: the managed MySQL lets pons add such rights but not
+take them away. In a preview, both count as a difference, so `drift` opens an issue each day until they are settled.
 
-1. Find who made it and why. pons never drops it on its own.
-2. Either add it to the model by pull request, or have the owner approve dropping it by hand.
+1. Find who made it and why. pons never drops a login or database on its own.
+2. Either add it to the model by pull request, or have the owner approve dropping it, or revoking the right, by hand.
 3. "kept, not listed" is a product taken off the list: `database-product-remove`.

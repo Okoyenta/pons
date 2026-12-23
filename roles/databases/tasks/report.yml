@@ -30,9 +30,12 @@
   changed_when: false
   when: databases_can_connect and hostvars['localhost'].databases_mysql_admin is defined
 
+# FR-023: in a preview, and so in `drift`, anything unlisted counts as a difference, which opens drift's issue. A real
+# run reports it without counting it as a change, so a second run still reports none (FR-021).
 - name: Report what is there and not in the repository
   ansible.builtin.debug:
     msg: "{{ databases_unlisted if databases_unlisted else 'Every login and database is in the repository.' }}"
+  changed_when: ansible_check_mode and databases_unlisted | length > 0
   vars:
     databases_known_logins:
       mysql: "{{ databases_model.mysql.logins | map(attribute='name') | list + databases_mysql_system_logins }}"

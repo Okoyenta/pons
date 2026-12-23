@@ -112,3 +112,73 @@ class Workflow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def render(expression, variables):
+    """Render one role expression with Jinja and stand-ins for the two Ansible filters it uses. A list comes back as
+    Ansible returns it, read from its text."""
+    import ast
+    import re as regex
+
+    import jinja2
+
+    def regex_search(value, pattern, *groups):
+        found = regex.search(pattern, value)
+        if not found:
+            return None
+        return [found.expand(group) for group in groups] if groups else found.group(0)
+
+    environment = jinja2.Environment(extensions=["jinja2.ext.do"])
+    environment.filters["regex_search"] = regex_search
+    environment.filters["difference"] = lambda a, b: [x for x in a if x not in b]
+    text = environment.from_string(expression).render(**variables)
+    return ast.literal_eval(text) if text.startswith("[") else text
+
+
+class Differences(unittest.TestCase):
+    """FR-022, FR-023: what a run cannot take away, previews and drift still count as a difference."""
+
+    def task(self, path, name):
+        return next(t for t in tasks(load(ROOT / path)) if t["name"] == name)
+
+    def extra(self, lines):
+        task = self.task("roles/databases/tasks/mysql.yml", "Report a server-wide right the repository does not give")
+        item = {
+            "item": {
+                "name": "metrics",
+                "privileges": {"*.*": "PROCESS,REPLICATION CLIENT", "performance_schema.*": "SELECT"},
+            },
+            "query_result": [[{"Grants for metrics@10.10.0.0/255.255.0.0": line} for line in lines]],
+        }
+        found = render(task["vars"]["databases_grants_found"], {"databases_grants_lines": lines})
+        given = render(task["vars"]["databases_grants_given"], {"item": item})
+        self.assertIn("databases_grants_extra | length > 0", task["changed_when"])
+        return [right for right in found if right not in [*given, "*.* USAGE"]]
+
+    def test_the_grants_prod_has_are_not_a_difference(self):
+        # SHOW GRANTS as the prod run printed it (run 50939776210).
+        lines = [
+            "GRANT PROCESS, REPLICATION CLIENT ON *.* TO `metrics`@`10.10.0.0/255.255.0.0`",
+            "GRANT SELECT ON `performance_schema`.* TO `metrics`@`10.10.0.0/255.255.0.0`",
+        ]
+        self.assertEqual(self.extra(lines), [])
+
+    def test_a_right_added_by_hand_is(self):
+        lines = [
+            "GRANT PROCESS, REPLICATION CLIENT, SHOW DATABASES ON *.* TO `metrics`@`10.10.0.0/255.255.0.0`",
+            "GRANT SELECT, INSERT ON `performance_schema`.* TO `metrics`@`10.10.0.0/255.255.0.0` WITH GRANT OPTION",
+            "GRANT SELECT ON `lumen_prod`.* TO `metrics`@`10.10.0.0/255.255.0.0`",
+        ]
+        self.assertEqual(
+            self.extra(lines),
+            [
+                "*.* SHOW DATABASES",
+                "performance_schema.* INSERT",
+                "performance_schema.* GRANT OPTION",
+                "lumen_prod.* SELECT",
+            ],
+        )
+
+    def test_unlisted_logins_count_in_a_preview_only(self):
+        task = self.task("roles/databases/tasks/report.yml", "Report what is there and not in the repository")
+        self.assertEqual(task["changed_when"], "ansible_check_mode and databases_unlisted | length > 0")

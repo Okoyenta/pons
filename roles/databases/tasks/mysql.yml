@@ -156,10 +156,41 @@
       changed_when: false
       when: not ansible_check_mode or item.name in databases_mysql_existing.query_result[0] | map(attribute='name')
 
-    # A grant here beyond those of scripts/databases_model.py was added by hand: runbook database-unknown-login.
-    - name: List them, to compare with the model
+    # FR-022, FR-023: the run cannot take these rights away, so a right beyond scripts/databases_model.py's is reported
+    # as a change, in a real run and in a preview, and `drift` opens its issue. Runbook database-unknown-login.
+    - name: Report a server-wide right the repository does not give
       ansible.builtin.debug:
-        msg: "{{ item.query_result[0] | map('dict2items') | map('first') | map(attribute='value') | list }}"
+        msg: >-
+          {{ item.item.name }} holds {{ databases_grants_extra | join(', ') if databases_grants_extra
+             else 'only the rights the repository gives' }}{{ ': runbook database-unknown-login'
+             if databases_grants_extra else '' }}
       loop: "{{ databases_mysql_global_grants.results | rejectattr('skipped', 'defined') }}"
       loop_control:
         label: "{{ item.item.name }}"
+      vars:
+        databases_grants_lines: "{{ item.query_result[0] | map('dict2items') | map('first') | map(attribute='value') | list }}"
+        databases_grants_found: >-
+          {%- set found = namespace(rights=[]) -%}
+          {%- for line in databases_grants_lines -%}
+          {%- set parts = line | regex_search('^GRANT (.+) ON (\\S+) TO ', '\\1', '\\2') -%}
+          {%- if parts -%}
+          {%- for right in parts[0].split(', ') -%}
+          {%- set found.rights = found.rights + [parts[1] | replace('`', '') ~ ' ' ~ right] -%}
+          {%- endfor -%}
+          {%- if ' WITH GRANT OPTION' in line -%}
+          {%- set found.rights = found.rights + [parts[1] | replace('`', '') ~ ' GRANT OPTION'] -%}
+          {%- endif -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ found.rights }}
+        databases_grants_given: >-
+          {%- set given = namespace(rights=[]) -%}
+          {%- for scope, rights in item.item.privileges.items() -%}
+          {%- for right in rights.split(',') -%}
+          {%- set given.rights = given.rights + [scope ~ ' ' ~ right] -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ given.rights }}
+        # USAGE on *.* is MySQL's word for "no server-wide right".
+        databases_grants_extra: "{{ databases_grants_found | difference(databases_grants_given + ['*.* USAGE']) }}"
+      changed_when: databases_grants_extra | length > 0
