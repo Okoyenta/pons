@@ -9,6 +9,7 @@ No secret is read here.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -21,6 +22,29 @@ MYSQL_BACKUP = "SELECT,SHOW VIEW,TRIGGER,EVENT,LOCK TABLES"
 # research.md R4, R13. Caps per login; the run checks they fit the server's limit.
 MYSQL_CAPS = {"prod": 20, "staging": 5, "keycloak": 15, "backup": 2, "metrics": 3}
 POSTGRES_CAPS = {"prod": 15, "staging": 5, "backup": 2, "metrics": 3}
+
+
+# data-model.md, Product.name: becomes <p>_staging, within MySQL's 32 characters, with no `_` to blur the split.
+PRODUCT_NAME = re.compile(r"[a-z][a-z0-9]{1,19}")
+# Names a product may not take, because its logins would be another login's (data-model.md, Login).
+RESERVED = {"ai", "backup", "metrics", "keycloak", "killbill"}
+
+
+def product_faults(products):
+    """FR-019: what is wrong with the list itself. Empty if every name is valid, unreserved and listed once."""
+    if not isinstance(products, list):
+        return [f"{PRODUCTS_FILE.as_posix()}: products must be a list"]
+    faults = [
+        f"{PRODUCTS_FILE.as_posix()}: {name!r} is not a valid product name (lower-case letters and digits, 2 to 20,"
+        f" starting with a letter, and not one of {', '.join(sorted(RESERVED))})"
+        for name in products
+        if not isinstance(name, str) or not PRODUCT_NAME.fullmatch(name) or name in RESERVED
+    ]
+    faults += [
+        f"{PRODUCTS_FILE.as_posix()}: {name!r} is listed twice"
+        for name in sorted({n for n in products if isinstance(n, str) and products.count(n) > 1})
+    ]
+    return faults
 
 
 def read_products(root=ROOT):

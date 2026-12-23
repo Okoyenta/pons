@@ -26,10 +26,9 @@ import databases_model
 import yaml
 
 PRODUCTS_FILE = Path("environments/products.yml")
-# data-model.md, Product.name: becomes <p>_staging, within MySQL's 32 characters, with no `_` to blur the split.
-PRODUCT_NAME = re.compile(r"[a-z][a-z0-9]{1,19}")
-# Names a product may not take, because its logins would be another login's (data-model.md, Login).
-RESERVED = {"ai", "backup", "metrics", "keycloak", "killbill"}
+# The rules for a name are databases_model's, which the repository checks apply too (FR-019).
+PRODUCT_NAME = databases_model.PRODUCT_NAME
+RESERVED = databases_model.RESERVED
 # data-model.md, Password file.content: 40 characters, nothing to quote in a connection string, a URL, a shell or
 # YAML. At least two of each kind: the managed MySQL's validate_password asks for special characters (terra gives its
 # administrator two), and these four are unreserved in URLs.

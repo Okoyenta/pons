@@ -254,6 +254,36 @@ class CheckSecrets(unittest.TestCase):
         self.assertNotIn("secrets/prod/mysql/lumen_prod.sops.yaml", " ".join(faults))
         self.assertEqual(len([f for f in faults if "missing" in f]), 10)
 
+    def test_product_names_are_refused_by_the_checks(self):
+        # FR-019: a name written into products.yml by hand is checked as passwords.py checks it.
+        for name in (
+            "Peel",
+            "a",
+            "with_underscore",
+            "1st",
+            "x" * 21,
+            "backup",
+            "metrics",
+            "keycloak",
+            "ai",
+            "killbill",
+        ):
+            with self.subTest(name=name):
+                root = Path(tempfile.mkdtemp())
+                (root / "environments").mkdir()
+                (root / "environments/products.yml").write_text(f"products: [lumen, {name}]\n", encoding="utf-8")
+                faults = check_secrets.password_file_faults(root, [])
+                self.assertIn(f"environments/products.yml: {name!r} is not a valid product name", " ".join(faults))
+                self.assertNotIn("missing", " ".join(faults), "a refused list is not turned into file faults")
+
+    def test_a_repeated_product_is_refused(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "environments").mkdir()
+        (root / "environments/products.yml").write_text("products: [lumen, lumen]\n", encoding="utf-8")
+        self.assertIn(
+            "environments/products.yml: 'lumen' is listed twice", check_secrets.password_file_faults(root, [])
+        )
+
     def test_no_product_list_no_file_check(self):
         self.assertEqual(check_secrets.password_file_faults(Path(tempfile.mkdtemp()), ["secrets/x"]), [])
 

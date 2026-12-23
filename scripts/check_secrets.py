@@ -190,7 +190,11 @@ def password_file_faults(root, names):
     """Spec 004, research.md R12: every login of the listed products has its file, and no file lacks a login."""
     if not (root / databases_model.PRODUCTS_FILE).is_file():
         return []
-    built = databases_model.model(databases_model.read_products(root))
+    products = databases_model.read_products(root)
+    # A list with a bad name is reported as such, not as the password files its names would need.
+    if faults := databases_model.product_faults(products):
+        return faults
+    built = databases_model.model(products)
     needed = {login["file"] for engine in ("mysql", "postgres") for login in built[engine]["logins"]}
     present = {name for name in names if PASSWORD_FILE.fullmatch(name.removeprefix("secrets/"))}
     return [

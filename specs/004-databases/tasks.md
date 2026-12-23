@@ -297,3 +297,9 @@ reported daily.
 MVP is US1 on prod (Phase 3 through T066 and T069 for `prod`): each service's login confined to its own database. US3
 ships in the same PR, because the role needs both engines to run once. The alerts (US4), product flow (US5) and
 read-only logins (US6) complete PR 4 before any production run, so the first run is also the one that is proved.
+
+## Phase 11: Convergence
+
+- [X] T079 Make the daily comparison count a login or database the repository does not list ("unknown" or "kept, not listed" in `roles/databases/tasks/report.yml`) as a difference, so `drift` opens its issue, without printing a password; extend `tests/test_databases_playbook.py` per FR-023 (partial)
+- [X] T080 Compare the `metrics` login's server-wide grants (`SHOW GRANTS` in `roles/databases/tasks/mysql.yml`) with `scripts/databases_model.py` and report any extra right as a difference in previews and `drift`, since the managed MySQL's administrator may not revoke rights on `*.*`; say so in runbook `database-unknown-login` per FR-022 (partial)
+- [X] T081 Refuse in the repository checks a product in `environments/products.yml` that is not a valid lower-case name (`scripts/passwords.py`'s PRODUCT_NAME) or is reserved (`ai`, `backup`, `metrics`, `keycloak`, `killbill`), in `scripts/databases_model.py` or `scripts/check_secrets.py`; extend `tests/test_check_secrets.py` per FR-019 (partial)
