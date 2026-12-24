@@ -239,3 +239,8 @@ MVP is US1 plus US2's heartbeat (T027, T029): nightly copies that someone notice
 no-delete test come before the first prod run. Everything ships in PR 3 because the jobs, their alerts and their
 recovery steps are reviewed together. The drill and the restore are tested on uat before merge and proved on prod right
 after.
+
+## Phase 10: Convergence
+
+- [X] T065 Strip quoted values from every client error line `pons-backup` logs (`first_line` in `roles/backups/files/pons-backup`: a MySQL `Duplicate entry '<value>'` or a PostgreSQL `Key (<column>)=(<value>)` must print without the value), since the `backups` workflow's `start` job and the `restore` workflow copy these lines into public run logs; add tests in `tests/test_pons_backup.py` per FR-028 (contradicts)
+- [X] T066 Make every nightly job end before `workers`' 04:30 UTC reboot: a lock wait of 2 hours plus `TimeoutStartSec=4h` lets a 03:00 job run past it; bound the wait and the run (e.g. no start after 04:00, a run cap that ends by 04:20) in `roles/backups/files/pons-backup` and `roles/backups/templates/pons-backup.service.j2`, and test it per FR-007 and SC-007 (partial)

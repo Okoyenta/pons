@@ -16,6 +16,7 @@
            'host': backups_connections[item.engine].host,
            'port': backups_connections[item.engine].port,
            'network': backups_connections[item.engine].network,
+           'reboot': reboot_time,
          } | combine({'store': '/store/' ~ item.store, 'store_mount': backups_uat_store} if target == 'uat' else {})) }}
   loop: "{{ backups_jobs }}"
   loop_control:
@@ -23,7 +24,8 @@
 
 - name: The drill's settings
   ansible.builtin.copy:
-    content: "{{ backups_drill | combine({'credentials': backups_config_folder ~ '/' ~ backups_drill.environment})
+    content: "{{ backups_drill | combine({'credentials': backups_config_folder ~ '/' ~ backups_drill.environment,
+                                         'reboot': reboot_time})
                  | to_nice_json(indent=2) }}\n"
     dest: "{{ backups_config_folder }}/restore-drill.json"
     owner: root

@@ -25,6 +25,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -47,6 +48,10 @@ STAMP = "%Y%m%dT%H%M%SZ"
 NAME = re.compile(r"(mysql|postgres)/([a-z0-9_]+)/(\d{8}T\d{6}Z)\.(sql\.zst|json)")
 DATABASE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 HEARTBEAT_TRIES = (10, 30, 90)
+# FR-007, SC-007: every run ends this long before the server's daily reboot (its reboot_time, in each job's settings),
+# and none starts with less than MIN_RUN left. A stopped run stores nothing half made: a copy is uploaded only whole.
+REBOOT_MARGIN = 10 * 60
+MIN_RUN = 15 * 60
 
 OK, FAILED, USAGE, REFUSED, LOCKED = 0, 1, 2, 3, 4
 
@@ -65,21 +70,84 @@ def log(**fields):
 
 
 ERROR_LINE = re.compile(r"\b(ERROR|CRITICAL|FATAL|error|failed|Failed)\b")
+# FR-028: a client's error may quote a row's value (MySQL's "Duplicate entry 'x'", PostgreSQL's "Key (email)=(x)" or
+# 'invalid input syntax: "x"'). These lines reach the journal and, through the backups and restore workflows, public
+# run logs, so every quoted or bracketed value in a client's output is replaced where it is read (client_error). An
+# unclosed quote hides the rest of the line. This script's own messages are not passed through it.
+# From the first quote to the last on the line, since MySQL prints a value as it is (O'Brien).
+VALUES = (
+    re.compile(r"=\(.*\)"),
+    re.compile(r"'.*'|'.*$"),
+    re.compile(r'".*"|".*$'),
+)
+HIDDEN = ("=(…)", "'…'", '"…"')
+
+
+def hide_values(line):
+    for pattern, hidden in zip(VALUES, HIDDEN, strict=True):
+        line = pattern.sub(hidden, line)
+    return line
 
 
 def first_line(text):
-    """A client's error reduced to one line, so a long message cannot carry more than its cause: the first line that
-    names an error, or else the first line. Notices printed before the error (rclone's) are passed over."""
+    """An error reduced to one line, so a long message cannot carry more than its cause: the first line that names an
+    error, or else the first line. Notices printed before the error (rclone's) are passed over."""
     lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
     errors = [line for line in lines if ERROR_LINE.search(line)]
     return ((errors or lines or ["no message"])[0])[:200]
+
+
+def client_error(stderr):
+    """A client's error output as the one line this script may print: first_line, with every quoted value hidden."""
+    lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
+    errors = [line for line in lines if ERROR_LINE.search(line)]
+    return hide_values((errors or lines or ["no message"])[0])[:200]
+
+
+class Deadline(Exception):  # not a RuntimeError: it ends the whole run, not one database
+    """The run reached REBOOT_MARGIN before the server's reboot."""
+
+
+def seconds_before_reboot(reboot, now):
+    """Seconds from now until REBOOT_MARGIN before the next reboot at `reboot` (HH:MM, UTC); None when none is set."""
+    if not reboot:
+        return None
+    hour, minute = (int(part) for part in reboot.split(":"))
+    at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if at <= now:
+        at += datetime.timedelta(days=1)
+    return (at - now).total_seconds() - REBOOT_MARGIN
+
+
+def reboot_of(folder):
+    """The reboot time in this server's settings (every file holds the same one), or None."""
+    for path in sorted(folder.glob("*.json")):
+        try:
+            reboot = json.loads(path.read_text(encoding="utf-8")).get("reboot")
+        except (OSError, ValueError):
+            continue
+        if reboot:
+            return reboot
+    return None
+
+
+def _deadline(_signal, _frame):
+    raise Deadline("stopped before the server's reboot")
+
+
+def stop_at(seconds):
+    """Raise Deadline in this process after `seconds`; 0 cancels it. Linux only: elsewhere (the tests) it does nothing."""
+    if not hasattr(signal, "SIGALRM"):
+        return
+    signal.signal(signal.SIGALRM, _deadline)
+    signal.alarm(max(int(seconds), 0))
 
 
 class StoreError(RuntimeError):
     """rclone failed. str() is its error line; `missing` says whether the folder asked for does not exist yet."""
 
     def __init__(self, stderr):
-        super().__init__(first_line(stderr))
+        super().__init__(client_error(stderr))
         self.missing = "directory not found" in stderr
 
 
@@ -479,7 +547,7 @@ class Tools:
         process = self._client(command, mounts)
         out, err = process.communicate()
         if process.returncode != 0:
-            raise RuntimeError(first_line(err.decode(errors="replace")))
+            raise RuntimeError(client_error(err.decode(errors="replace")))
         return out.decode(errors="replace").splitlines()
 
     def load(self, source, login, database):
@@ -500,7 +568,7 @@ class Tools:
             client.wait()
             raise RuntimeError("the copy could not be decompressed")
         if client.wait() != 0:
-            raise RuntimeError(first_line(err.decode(errors="replace")))
+            raise RuntimeError(client_error(err.decode(errors="replace")))
 
     def versions(self):
         try:
@@ -621,7 +689,7 @@ def dump_one(config, tools, database, folder, now, rehearse=False):
         handle.close()
     err = client.stderr.read()
     if client.wait() != 0:
-        raise RuntimeError(f"the dump failed: {first_line(err.decode(errors='replace'))}")
+        raise RuntimeError(f"the dump failed: {client_error(err.decode(errors='replace'))}")
     if not compressed_ok:
         raise RuntimeError("compression failed")
     if rehearse:
@@ -673,7 +741,13 @@ def command_dump(config, tools, rehearse=False, now=None, clock=time.time, metri
                 log(job=config["job"], database=database, step="failed", reason=f'"{first_line(str(error))}"')
                 if rehearse:
                     break
+    except Deadline as error:
+        for database in config["databases"]:
+            if database not in results:
+                results[database] = False
+                log(job=config["job"], database=database, step="failed", reason=f'"{error}"')
     finally:
+        stop_at(0)
         shutil.rmtree(folder, ignore_errors=True)
     succeeded = bool(results) and all(results.values()) and len(results) == len(config["databases"])
     try:
@@ -829,11 +903,12 @@ def command_drill(drill, job_configs, make_tools, clock=time.time, metrics=METRI
                 log(job="restore-drill", database=database, step="failed", reason=f'"{first_line(str(error))}"')
             finally:
                 shutil.rmtree(folder, ignore_errors=True)
-    except Refused as error:
+    except (Refused, Deadline) as error:
         log(job="restore-drill", step="refused", reason=f'"{first_line(str(error))}"')
         for _config, _tools, database, _copy in plans:
             results.setdefault(database, False)
     finally:
+        stop_at(0)
         # 6. Every scratch database goes, whatever happened.
         left = []
         for config in job_configs:
@@ -951,8 +1026,18 @@ def main(arguments, config_folder=CONFIG):
         print(__doc__, file=sys.stderr)
         return USAGE
     command, rest = arguments[0], arguments[1:]
+    reboot = reboot_of(config_folder)
+    left = seconds_before_reboot(reboot, datetime.datetime.now(datetime.UTC))
+    if left is not None and left < MIN_RUN:
+        log(step="refused", result=f'"too close to the {reboot} UTC reboot; start it after"')
+        return REFUSED
     try:
-        with lock():
+        with lock(wait=LOCK_WAIT if left is None else min(LOCK_WAIT, left - MIN_RUN)):
+            if reboot:
+                left = seconds_before_reboot(reboot, datetime.datetime.now(datetime.UTC))
+                if left < MIN_RUN:
+                    raise Refused(f"too close to the {reboot} UTC reboot after waiting for another job")
+                stop_at(left)
             if command == "dump":
                 if not rest or rest[1:] not in ([], ["--rehearse-failure"]):
                     raise Usage("dump <job> [--rehearse-failure]")
@@ -991,8 +1076,11 @@ def main(arguments, config_folder=CONFIG):
                 check_only,
             )
     except TimeoutError:
-        log(step="lock", result="another job held it for 2 hours")
+        log(step="lock", result="another job held it for as long as this one could wait")
         return LOCKED
+    except Deadline as error:
+        log(step="failed", result=f'"{error}"')
+        return FAILED
     except Usage as error:
         log(step="usage", result=f'"{error}"')
         return USAGE
@@ -1002,6 +1090,8 @@ def main(arguments, config_folder=CONFIG):
     except RuntimeError as error:
         log(step="failed", result=f'"{first_line(str(error))}"')
         return FAILED
+    finally:
+        stop_at(0)
 
 
 if __name__ == "__main__":

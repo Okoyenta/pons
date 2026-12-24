@@ -73,6 +73,66 @@ class Errors(unittest.TestCase):
         self.assertEqual(pb.first_line("just one line\nsecond"), "just one line")
         self.assertEqual(pb.first_line(""), "no message")
 
+    def test_no_quoted_value_survives(self):
+        # FR-028: these lines reach public run logs.
+        cases = {
+            "ERROR 1062 (23000) at line 52: Duplicate entry 'ann@example.com' for key 'users.email'": "ERROR 1062 (23000) at line 52: Duplicate entry '…'",
+            "ERROR 1062: Duplicate entry 'ann O'Brien' for key 'users.email'": "ERROR 1062: Duplicate entry '…'",
+            'ERROR:  duplicate key value violates unique constraint "users_email_key"\nDETAIL:  Key (email)=(ann@x) exists.': 'ERROR:  duplicate key value violates unique constraint "…"',
+            "DETAIL:  Key (email)=(ann@x (2)) already exists.": "DETAIL:  Key (email)=(…) already exists.",
+            "ERROR 1366: Incorrect string value: 'it\\'s secret' for column": "ERROR 1366: Incorrect string value: '…' for column",
+            'ERROR: invalid input syntax: "secret and more': 'ERROR: invalid input syntax: "…"',
+        }
+        for text, shown in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(pb.client_error(text), shown)
+                self.assertNotIn("ann", pb.client_error(text))
+                self.assertNotIn("secret", pb.client_error(text))
+                self.assertNotIn("ann", str(pb.StoreError(text)))
+        self.assertEqual(pb.first_line("the manifest's SHA-256"), "the manifest's SHA-256", "own messages are kept")
+
+
+class Reboot(unittest.TestCase):
+    """FR-007, SC-007: every run ends 10 minutes before the server's daily reboot."""
+
+    def at(self, hour, minute):
+        return datetime.datetime(2026, 12, 25, hour, minute, tzinfo=datetime.UTC)
+
+    def test_seconds_left(self):
+        self.assertEqual(pb.seconds_before_reboot("04:30", self.at(3, 0)), 80 * 60)
+        self.assertEqual(pb.seconds_before_reboot("04:30", self.at(4, 25)), -5 * 60, "inside the margin: no time left")
+        self.assertEqual(pb.seconds_before_reboot("04:30", self.at(4, 30)), 24 * 3600 - 10 * 60, "the next is tomorrow")
+        self.assertIsNone(pb.seconds_before_reboot(None, self.at(3, 0)))
+
+    def test_every_nightly_job_has_time_before_the_reboot(self):
+        # The timers' starts (scripts/databases_model.py) leave each job MIN_RUN or more before workers' 04:30 reboot.
+        for start in ("02:00", "02:30", "02:45", "03:00"):
+            hour, minute = (int(part) for part in start.split(":"))
+            self.assertGreater(pb.seconds_before_reboot("04:30", self.at(hour, minute)), pb.MIN_RUN, start)
+
+    def test_read_from_the_settings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            self.assertIsNone(pb.reboot_of(folder))
+            (folder / "a.json").write_text("not json", encoding="utf-8")
+            (folder / "b.json").write_text('{"reboot": "04:30"}', encoding="utf-8")
+            self.assertEqual(pb.reboot_of(folder), "04:30")
+
+    def test_no_start_too_close_to_the_reboot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "mysql-prod.json").write_text('{"reboot": "04:30"}', encoding="utf-8")
+            out = io.StringIO()
+            with (
+                mock.patch.object(pb, "seconds_before_reboot", return_value=60),
+                mock.patch.object(pb, "lock") as lock,
+                contextlib.redirect_stdout(out),
+                contextlib.redirect_stderr(out),
+            ):
+                self.assertEqual(pb.main(["dump", "mysql-prod"], folder), pb.REFUSED)
+            lock.assert_not_called()
+            self.assertIn("too close to the 04:30 UTC reboot", out.getvalue())
+
 
 class Names(unittest.TestCase):
     """research.md R4; data-model.md Backup (object pair).Copy, Backup (object pair).Manifest."""
@@ -330,6 +390,28 @@ class Dumps(Base):
         self.assertEqual(self.store["mysql/lumen_prod/20261224T020003Z.sql.zst"], b"older")
         self.assertIn("exists in the store", out)
         self.assertEqual(self.beats, [("mysql_prod", False)])
+
+    def test_a_value_in_a_clients_error_is_not_printed(self):
+        # FR-028
+        self.tools.dump = lambda database: FakeProcess(code=2, err=b"ERROR 1062: Duplicate entry 'ann@x' for key 'k'\n")
+        code, out = self.run_dump(self.config, self.tools)
+        self.assertEqual(code, 1)
+        self.assertNotIn("ann@x", out)
+        self.assertIn("Duplicate entry '…'", out)
+
+    def test_stopped_at_the_deadline_every_database_left_fails(self):
+        # FR-007: the reboot's deadline ends the run; nothing half made is stored, and success is not reported.
+        def stopped(database):
+            raise pb.Deadline("stopped before the server's reboot")
+
+        self.tools.dump = stopped
+        code, out = self.run_dump(self.config, self.tools)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.store, {})
+        self.assertEqual(self.beats, [("mysql_prod", False)])
+        for database in self.config["databases"]:
+            self.assertIn(f"database={database} step=failed", out)
+        self.assertIn("stopped before the server's reboot", out)
 
     def test_rehearsed_failure_stores_nothing(self):
         # research.md R16
