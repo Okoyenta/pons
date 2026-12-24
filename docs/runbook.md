@@ -511,7 +511,24 @@ database that holds a table, so the database is first made again, empty. What is
 2. Run `databases` for its target: the database is in the model, so it is made again, empty, with its login's rights.
 3. Run `restore`: the target (`shared` for `keycloak`), `database` its name, `copy: latest` (or an older one the preview
    lists), `into` the same name. Read the preview, approve. The run checks every table's rows against the copy's.
+   If it stops partway or the rows differ, see `backup-restore-stopped`.
 4. Start the product again and check it.
+
+## backup-restore-stopped
+
+A `restore` ended with exit 1 (a failure, rows that differ, or a run stopped 10 minutes before the server's daily
+reboot, "stopped before the server's reboot"), or exit 3 "too close to the reboot". The copy in the store is untouched.
+
+- **Exit 3, too close to the reboot.** Nothing was done. Every backup command refuses to start in the 25 minutes before
+  the reboot (04:05 to 04:30 UTC on `workers`); run it again after the reboot.
+- **Exit 1.** The database may now hold some tables, and a restore never goes over a database that holds one, so
+  running it again is refused. Do not empty it by hand.
+  1. Follow `backup-restore-damaged` from step 2: give the database the next number in `environments/replaced.yml`
+     by pull request, and run `databases` for its target. It makes the new, empty database; the half-filled one is
+     kept and reported as "replaced, kept".
+  2. Run `restore` again with `into` the new name, at least 25 minutes before the reboot. A large database that took
+     long the first time can start right after the reboot, which leaves the most time.
+  3. Deploy the product so it reads the new name. Drop the half-filled database only when the owner agrees.
 
 ## backup-restore-damaged
 

@@ -208,9 +208,9 @@ workflows and inputs that exist.
 
 ## Phase 9: Polish (PR 4)
 
-- [ ] T060 [P] Add `playbooks/backups.yml` with `scope=all` for production's servers to `scripts/compare.sh` and extend `tests/test_compare.py` (FR-029)
-- [ ] T061 [P] Update the memory budget (a backup jobs row), the "Backups" section (plain SQL, manifests, no Grafana export, the drill in `pons-backup`) and the build order in `pons Infrastructure Repository Build Guide.md`
-- [ ] T062 [P] Update `README.md` and the "Current state" of `CLAUDE.md` (brief 5 built; `backups` and `restore` workflows; the drill timer)
+- [X] T060 [P] Add `playbooks/backups.yml` with `scope=all` for production's servers to `scripts/compare.sh` and extend `tests/test_compare.py` (FR-029)
+- [X] T061 [P] Update the memory budget (a backup jobs row), the "Backups" section (plain SQL, manifests, no Grafana export, the drill in `pons-backup`) and the build order in `pons Infrastructure Repository Build Guide.md`
+- [X] T062 [P] Update `README.md` and the "Current state" of `CLAUDE.md` (brief 5 built; `backups` and `restore` workflows; the drill timer)
 - [ ] T063 Finish `docs/proofs/0005-backups.md` with every step's result and the verify list's outcomes; open PR 4 titled "Compare the backup jobs with the repository daily, and record their proofs"
 - [ ] T064 (owner) A month after the jobs start: record the stores' totals (SC-010), the first timer-started drill and each unit's peak memory (V6) in `docs/proofs/0005-backups.md`, and correct the memory budget if needed (Step 10)
 
@@ -244,3 +244,8 @@ after.
 
 - [X] T065 Strip quoted values from every client error line `pons-backup` logs (`first_line` in `roles/backups/files/pons-backup`: a MySQL `Duplicate entry '<value>'` or a PostgreSQL `Key (<column>)=(<value>)` must print without the value), since the `backups` workflow's `start` job and the `restore` workflow copy these lines into public run logs; add tests in `tests/test_pons_backup.py` per FR-028 (contradicts)
 - [X] T066 Make every nightly job end before `workers`' 04:30 UTC reboot: a lock wait of 2 hours plus `TimeoutStartSec=4h` lets a 03:00 job run past it; bound the wait and the run (e.g. no start after 04:00, a run cap that ends by 04:20) in `roles/backups/files/pons-backup` and `roles/backups/templates/pons-backup.service.j2`, and test it per FR-007 and SC-007 (partial)
+
+## Phase 11: Convergence
+
+- [X] T067 Say in `docs/runbook.md` what to do when a `restore` stops partway (exit 1, including a run stopped at the reboot deadline): the database now holds tables, so another restore into it is refused; follow `backup-restore-damaged` from step 2 (a new name through `environments/replaced.yml`, then restore into it), and do not start a restore or a `start` run in the 25 minutes before the server's reboot (exit 3 "too close to the reboot") per FR-031 (partial)
+- [X] T068 Test in `tests/test_pons_backup.py` that a drill stopped at the reboot deadline still removes every scratch database, reports failure and names what was left unchecked per FR-023 (partial)

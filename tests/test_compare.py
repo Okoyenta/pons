@@ -1,4 +1,5 @@
-"""scripts/compare.sh: the server base, then monitoring and the databases; a playbook that could not be compared wins."""
+"""scripts/compare.sh: the server base, then monitoring, the databases and the backups; a playbook that could not be
+compared wins."""
 
 import os
 import shutil
@@ -52,37 +53,42 @@ class Compare(unittest.TestCase):
     def test_every_playbook_in_order(self):
         code, out, report = self.run_compare()
         self.assertEqual(code, 0)
-        server, monitoring, databases = (
-            out.index(f"ran playbooks/{name}.yml") for name in ("server", "monitoring", "databases")
+        server, monitoring, databases, backups = (
+            out.index(f"ran playbooks/{name}.yml") for name in ("server", "monitoring", "databases", "backups")
         )
         self.assertLess(server, monitoring)
         self.assertLess(monitoring, databases)
-        for name in ("server", "monitoring", "databases"):
+        self.assertLess(databases, backups)
+        for name in ("server", "monitoring", "databases", "backups"):
             self.assertIn(f"report for {name}", report)
 
     def test_databases_preview_every_target_and_only_compares(self):
         _, out, _ = self.run_compare()
-        line = next(line for line in out.splitlines() if line.startswith("ran playbooks/databases.yml"))
-        self.assertIn("--check --diff --extra-vars scope=all drill=none", line)
+        for name in ("databases", "backups"):
+            line = next(line for line in out.splitlines() if line.startswith(f"ran playbooks/{name}.yml"))
+            self.assertIn("--check --diff --extra-vars scope=all drill=none", line)
         for name in ("server", "monitoring"):
             other = next(line for line in out.splitlines() if line.startswith(f"ran playbooks/{name}.yml"))
             self.assertNotIn("scope", other)
 
     def test_uat_has_no_monitoring_or_databases(self):
-        code, out, report = self.run_compare("uat", CODE_MONITORING="1", CODE_DATABASES="1")
+        code, out, report = self.run_compare("uat", CODE_MONITORING="1", CODE_DATABASES="1", CODE_BACKUPS="1")
         self.assertEqual(code, 0)
         self.assertNotIn("monitoring", out + report)
         self.assertNotIn("databases", out + report)
+        self.assertNotIn("backups", out + report)
 
     def test_differences_in_any(self):
         self.assertEqual(self.run_compare(CODE_SERVER="3")[0], 3)
         self.assertEqual(self.run_compare(CODE_MONITORING="3")[0], 3)
         self.assertEqual(self.run_compare(CODE_DATABASES="3")[0], 3)
+        self.assertEqual(self.run_compare(CODE_BACKUPS="3")[0], 3)
 
     def test_could_not_compare_wins(self):
         self.assertEqual(self.run_compare(CODE_SERVER="1", CODE_MONITORING="3")[0], 1)
         self.assertEqual(self.run_compare(CODE_SERVER="3", CODE_MONITORING="1")[0], 1)
         self.assertEqual(self.run_compare(CODE_DATABASES="1", CODE_MONITORING="3")[0], 1)
+        self.assertEqual(self.run_compare(CODE_BACKUPS="1", CODE_DATABASES="3")[0], 1)
         self.assertEqual(self.run_compare(FAIL_RUN="1")[0], 1)
 
 

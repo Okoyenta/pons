@@ -4,15 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-Briefs 1 to 4 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
+Briefs 1 to 5 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
 key-only logins, the `pons-firewall` service, daily security updates with reboots at 04:00 and 04:30 UTC, Docker,
 and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). Since 2026-12-21 the
 `monitoring` workflow runs a collector on both servers and Prometheus, Alertmanager, Loki and Grafana on `workers`,
 with mail alerts and the outside heartbeat (`docs/proofs/0003-monitoring.md`). Since 2026-12-23 the `databases`
 workflow runs the AI database (pgvector, Compose project `databases`) on `workers` and gives `lumen`, Keycloak, the
 backups and the collector their own databases and logins there and on the managed MySQL; the `passwords` workflow
-makes their passwords (`docs/proofs/0004-databases.md`). `drift` compares all three with the repository daily. No
-application runs yet. Other paths, playbooks and workflows named
+makes their passwords (`docs/proofs/0004-databases.md`). Since 2026-12-24 the `backups` workflow runs `pons-backup` on
+`workers`: nightly copies of every prod and staging database to R2 from 02:00 UTC, and the monthly restore drill on
+the 1st; the `restore` workflow puts a copy into an empty database (`docs/proofs/0005-backups.md`). `drift` compares
+all four with the repository daily. No application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
