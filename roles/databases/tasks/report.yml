@@ -1,6 +1,8 @@
 # What the databases hold that the repository does not list (FR-020; data-model.md "States of a login"). Only a report:
-# nothing is ever dropped. `*_prod` and `*_staging` names are a product taken off the list ("kept, not listed");
-# anything else is "unknown". Read-only queries, so a preview runs them as well.
+# nothing is ever dropped. A database replaced by a restore is "replaced, kept" (spec 005, research.md R9); other
+# `*_prod` and `*_staging` names are a product taken off the list ("kept, not listed"); anything else is "unknown".
+# The drill's scratch databases are known: a leftover one is RestoreDrillScratchLeft's to report (spec 005, R11).
+# Read-only queries, so a preview runs them as well.
 - name: Read the AI database's logins and databases
   community.postgresql.postgresql_query:
     login_unix_socket: "{{ databases_socket_folder }}"
@@ -41,8 +43,15 @@
       mysql: "{{ databases_model.mysql.logins | map(attribute='name') | list + databases_mysql_system_logins }}"
       postgres: "{{ databases_model.postgres.logins | map(attribute='name') | list }}"
     databases_known_databases:
-      mysql: "{{ databases_model.mysql.databases | map(attribute='name') | list + databases_mysql_system_databases }}"
-      postgres: "{{ databases_model.postgres.databases | map(attribute='name') | list }}"
+      mysql: >-
+        {{ databases_model.mysql.databases | map(attribute='name') | list
+           + databases_model.mysql.scratch | map(attribute='name') | list + databases_mysql_system_databases }}
+      postgres: >-
+        {{ databases_model.postgres.databases | map(attribute='name') | list
+           + databases_model.postgres.scratch | map(attribute='name') | list }}
+    databases_replaced: >-
+      {{ (databases_model.mysql.databases + databases_model.postgres.databases)
+         | selectattr('replaces', 'defined') | map(attribute='replaces') | list }}
     databases_found:
       postgres_logins: "{{ databases_postgres_found.results[0].query_result | default([]) | map(attribute='name') | list
         if databases_postgres_found.results is defined else [] }}"
@@ -61,6 +70,11 @@
           | map('regex_replace', '^', 'AI database login ') | list)
        + (databases_found.postgres_databases | difference(databases_known_databases.postgres)
           | map('regex_replace', '^', 'AI database ') | list) }}
+    databases_replaced_pattern: "^(MySQL|AI) database ({{ databases_replaced | join('|') if databases_replaced else '(?!)' }})$"
     databases_unlisted: >-
-      {{ (databases_extra | select('search', '_(prod|staging)$') | map('regex_replace', '$', ': kept, not listed') | list)
-       + (databases_extra | reject('search', '_(prod|staging)$') | map('regex_replace', '$', ': unknown') | list) }}
+      {{ (databases_extra | select('search', databases_replaced_pattern)
+          | map('regex_replace', '$', ': replaced, kept') | list)
+       + (databases_extra | reject('search', databases_replaced_pattern) | select('search', '_(prod|staging)$')
+          | map('regex_replace', '$', ': kept, not listed') | list)
+       + (databases_extra | reject('search', databases_replaced_pattern) | reject('search', '_(prod|staging)$')
+          | map('regex_replace', '$', ': unknown') | list) }}

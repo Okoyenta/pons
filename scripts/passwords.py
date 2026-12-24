@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Make every database password the repository still lacks, encrypted with public keys only (spec 004, R3).
 
-usage: scripts/passwords.py [--add <product> | --renew <mysql|postgres>] [repository folder]
+usage: scripts/passwords.py [--add <product> | --renew <mysql|postgres> | --drill-logins] [repository folder]
 
-With --add, first adds the product to environments/products.yml. Then, for every login of
+With --add, first adds the product to environments/products.yml. With --drill-logins, first switches on the restore
+drill's logins in environments/backups.yml (spec 005, research.md R7). Then, for every login of
 specs/004-databases/data-model.md "Login" whose file is missing, generates a password and writes it as
 secrets/<env>/<engine>/<login>.sops.yaml, encrypted by sops for the keys .sops.yaml names for that path.
 With --renew, it makes every file of that engine again, existing or not: only for logins that do not exist on the
@@ -74,12 +75,28 @@ def add_product(root, name):
         raise Refused(f"{PRODUCTS_FILE}: the list did not read back as written")
 
 
-def logins(products):
+def logins(products, drill_logins=False):
     """Every (environment, engine, login) whose password the repository holds: scripts/databases_model.py's."""
-    built = databases_model.model(products)
+    built = databases_model.model(products, drill_logins=drill_logins)
     for engine in ("mysql", "postgres"):
         for login in built[engine]["logins"]:
             yield (login["environment"], engine, login["name"])
+
+
+def switch_on_drill_logins(root):
+    """Set drill_logins: true in environments/backups.yml, keeping the file's comments (spec 005)."""
+    path = root / databases_model.BACKUPS_FILE
+    if not path.is_file():
+        raise Refused(f"{databases_model.BACKUPS_FILE.as_posix()} is missing")
+    if databases_model.read_drill_logins(root):
+        raise Refused("the drill's logins are already switched on")
+    text = path.read_text(encoding="utf-8")
+    line = re.compile(r"^drill_logins:.*$", re.MULTILINE)
+    if len(line.findall(text)) != 1:
+        raise Refused(f"{databases_model.BACKUPS_FILE.as_posix()}: expected one line starting with 'drill_logins:'")
+    path.write_text(line.sub("drill_logins: true", text), encoding="utf-8", newline="\n")
+    if not databases_model.read_drill_logins(root):
+        raise Refused(f"{databases_model.BACKUPS_FILE.as_posix()}: the switch did not read back as written")
 
 
 def password_path(environment, engine, login):
@@ -120,7 +137,10 @@ def encrypt(root, path):
 
 def main(arguments):
     product = renew = None
-    if arguments[:1] == ["--add"]:
+    drill = False
+    if arguments[:1] == ["--drill-logins"]:
+        drill, arguments = True, arguments[1:]
+    elif arguments[:1] == ["--add"]:
         if len(arguments) < 2:
             print(__doc__, file=sys.stderr)
             return 2
@@ -138,10 +158,13 @@ def main(arguments):
         if product is not None:
             add_product(root, product)
             print(f"added {product} to {PRODUCTS_FILE.as_posix()}")
-        listed = list(logins(read_products(root)))
+        if drill:
+            switch_on_drill_logins(root)
+            print(f"switched on the drill's logins in {databases_model.BACKUPS_FILE.as_posix()}")
+        listed = list(logins(read_products(root), databases_model.read_drill_logins(root)))
         wanted = [password_path(*login) for login in listed]
         renewed = {password_path(*login) for login in listed if login[1] == renew}
-    except (Refused, OSError, yaml.YAMLError) as error:
+    except (Refused, OSError, TypeError, yaml.YAMLError) as error:
         print(f"passwords: {error}", file=sys.stderr)
         return 2
 

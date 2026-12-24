@@ -52,7 +52,8 @@
         password: "{{ hostvars['localhost'].databases_passwords['postgres/' ~ item.name] }}"
         no_password_changes: true
         conn_limit: "{{ item.cap }}"
-        role_attr_flags: NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION,NOBYPASSRLS
+        # Only the drill's login may create a database (spec 005, research.md R7); scripts/databases_model.py says which.
+        role_attr_flags: "{{ item.attributes }}"
         state: present
       loop: "{{ databases_postgres_logins }}"
       loop_control:
@@ -132,7 +133,9 @@
         type: default_privs
         objs: "{{ item.1 }}"
         schema: public
-        target_roles: "{{ item.0.databases[0] }}"
+        # The database's owner: its app's login, also when the database was replaced (spec 005, research.md R9).
+        target_roles: >-
+          {{ (databases_postgres_databases | selectattr('name', 'equalto', item.0.databases[0]) | first).owner }}
         roles: "{{ item.0.name }}"
         privs: SELECT
         state: present

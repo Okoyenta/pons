@@ -37,8 +37,13 @@ check "secrets are encrypted" python3 scripts/check_secrets.py
 check "script tests" python3 -m unittest discover --start-directory tests
 
 # Spec 004, SC-008: on a pull request, say which databases and logins it adds. Information, never a failure.
+# Spec 005, data-model.md "Replacement number.Checks": a replacement number may only grow, and a line never goes.
 if [[ -n "${GITHUB_BASE_REF:-}" ]] && git fetch --quiet --depth=1 origin "$GITHUB_BASE_REF"; then
   python3 scripts/databases_diff.py FETCH_HEAD >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
+  replaced_before="$(mktemp)"
+  git show FETCH_HEAD:environments/replaced.yml > "$replaced_before" 2>/dev/null || : > "$replaced_before"
+  check "replacement numbers only grow" python3 scripts/databases_model.py --replaced-since "$replaced_before"
+  rm -f "$replaced_before"
 fi
 
 if ((${#failed[@]})); then
