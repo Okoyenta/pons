@@ -440,13 +440,17 @@ The work is split into 12 briefs in `brainstorm/`, one spec each (14 Dec 2026). 
 | [x] | 3. Monitoring and alerts | 2 |
 | [x] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
 | [ ] | 5. Backups and restore drill (live since 2026-12-24; proofs open) | 3, 4 |
-| [ ] | 6. Shared login (Keycloak) with Google sign-in | 3 to 5; a constitution amendment |
 | [ ] | 7. Release pipeline, proven with a test image | 2 to 4 |
-| [ ] | 8. First real API | 4 to 7; fabrica's first image |
+| [ ] | 8. First real API, without sign-in | 4, 5, 7; fabrica's first image |
 | [ ] | 9. Product analytics and business dashboards | 3, 4, 8 |
-| [ ] | 10. MySQL admin password rotation | 4 |
-| [ ] | 11. Dev server | 1 |
-| [ ] | 12. Billing with Kill Bill, only when a product is about to charge | 3 to 8 |
+| [ ] | 11. Dev server, whenever the owner wants to work from it | 1 |
+| [ ] | 10. MySQL admin password rotation, any time | 4 |
+| [ ] | 6. Shared login (Keycloak) with Google sign-in, when a product needs sign-in | 3 to 5; a constitution amendment |
+| [ ] | 12. Billing with Kill Bill, only when a product is about to charge | 3 to 8, and 6 |
+
+The rows are in working order (24 Dec 2026, the owner's decision): what lets fabrica ship a product comes first, and
+the login and billing services wait until a product needs them. Brief numbers are kept, since specs and notes refer to
+them. Brief 8 no longer includes sign-in: brief 6, when it comes, adds sign-in to every API already live.
 
 Decisions in the briefs that change earlier sections of this guide:
 

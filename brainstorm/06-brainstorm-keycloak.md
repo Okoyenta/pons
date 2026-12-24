@@ -23,6 +23,8 @@ apart even though they share it.
 **In scope:** everything above; nightly backup of its database and a weekly export of realm settings.
 Memory on `app`: 0.75 GB, and about the same again during a rehearsal.
 **Out of scope:** Kill Bill (brief 12); a branded login page (fabrica); Apple and Facebook sign-in.
+**When:** once a product needs sign-in (owner's decision, 24 Dec 2026); it then adds sign-in to every API
+already live (brief 8 ships without it).
 **Waiting on:** briefs 3 to 5; the owner creating the two Google clients. Both addresses are live and the
 outside monitor is paused (terra spec 014); the contract is terra's `docs/pons/auth-addresses.md`. Once
 the health page shows `"UP"`, terra switches the monitor on.
