@@ -1,0 +1,5 @@
+# Databases replaced by a restore (spec 005, research.md R9; runbook backup-restore-damaged). <database>: <number>.
+# A listed database is named <database>_<number>: its login, its backups and its drill's scratch database follow, and
+# the old one keeps its data, loses every right and is reported until the owner agrees to drop it (Constitution VII).
+# A number may only grow, and a line never goes: a name is never used twice (scripts/checks.sh).
+replaced: {}

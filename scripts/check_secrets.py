@@ -187,14 +187,23 @@ def check(root):
 
 
 def password_file_faults(root, names):
-    """Spec 004, research.md R12: every login of the listed products has its file, and no file lacks a login."""
+    """Spec 004, research.md R12: every login of the model has its file, and no file lacks a login. Spec 005: the model
+    includes the drill's logins when switched on, and environments/replaced.yml must be valid."""
     if not (root / databases_model.PRODUCTS_FILE).is_file():
         return []
     products = databases_model.read_products(root)
     # A list with a bad name is reported as such, not as the password files its names would need.
     if faults := databases_model.product_faults(products):
         return faults
-    built = databases_model.model(products)
+    # Spec 005: the drill's logins once switched on, and databases replaced by a restore (their logins keep their files).
+    try:
+        drill_logins = databases_model.read_drill_logins(root)
+    except (TypeError, yaml.YAMLError) as error:
+        return [str(error)]
+    replaced = databases_model.read_replaced(root)
+    if faults := databases_model.replaced_faults(replaced, products):
+        return faults
+    built = databases_model.model(products, replaced, drill_logins)
     needed = {login["file"] for engine in ("mysql", "postgres") for login in built[engine]["logins"]}
     present = {name for name in names if PASSWORD_FILE.fullmatch(name.removeprefix("secrets/"))}
     return [

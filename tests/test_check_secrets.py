@@ -284,6 +284,31 @@ class CheckSecrets(unittest.TestCase):
             "environments/products.yml: 'lumen' is listed twice", check_secrets.password_file_faults(root, [])
         )
 
+    def test_the_drill_logins_need_their_files_once_switched_on(self):
+        # Spec 005, research.md R7.
+        root = Path(tempfile.mkdtemp())
+        (root / "environments").mkdir()
+        (root / "environments/products.yml").write_text("products: [lumen]\n", encoding="utf-8")
+        (root / "environments/backups.yml").write_text("drill_logins: false\n", encoding="utf-8")
+        self.assertNotIn("drill_prod", " ".join(check_secrets.password_file_faults(root, [])))
+        (root / "environments/backups.yml").write_text("drill_logins: true\n", encoding="utf-8")
+        faults = " ".join(check_secrets.password_file_faults(root, []))
+        self.assertIn("secrets/prod/mysql/drill_prod.sops.yaml: missing", faults)
+        self.assertIn("secrets/prod/postgres/drill_prod.sops.yaml: missing", faults)
+        (root / "environments/backups.yml").write_text("drill_logins: maybe\n", encoding="utf-8")
+        self.assertEqual(
+            check_secrets.password_file_faults(root, []),
+            ["environments/backups.yml: drill_logins must be true or false"],
+        )
+
+    def test_a_bad_replacement_is_refused(self):
+        # Spec 005, data-model.md "Replacement number".
+        root = Path(tempfile.mkdtemp())
+        (root / "environments").mkdir()
+        (root / "environments/products.yml").write_text("products: [lumen]\n", encoding="utf-8")
+        (root / "environments/replaced.yml").write_text("replaced:\n  lumen_prod: 1\n", encoding="utf-8")
+        self.assertIn("lumen_prod's number", " ".join(check_secrets.password_file_faults(root, [])))
+
     def test_no_product_list_no_file_check(self):
         self.assertEqual(check_secrets.password_file_faults(Path(tempfile.mkdtemp()), ["secrets/x"]), [])
 

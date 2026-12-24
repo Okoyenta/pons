@@ -30,7 +30,11 @@ class LogSafety(unittest.TestCase):
     def run_play(self, tasks_file, extra):
         folder = Path(tempfile.mkdtemp())
         model = databases_model.model(["lumen"])
-        passwords = {f"{login['engine']}/{login['name']}": SENTINEL for e in model for login in model[e]["logins"]}
+        passwords = {
+            f"{login['engine']}/{login['name']}": SENTINEL
+            for e in ("mysql", "postgres")
+            for login in model[e]["logins"]
+        }
         play = [
             {
                 "name": "Set up what the role reads from localhost",

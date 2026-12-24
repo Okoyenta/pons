@@ -1,0 +1,74 @@
+# Contract: `pons-backup` on `workers`
+
+One Python 3 script (standard library only; Ubuntu 24.04's `python3`), installed by the `backups` role at
+`/usr/local/sbin/pons-backup`, run as root by systemd or by a playbook. Its pure parts (row counting, names, manifest,
+refusal rules) are importable and tested in `tests/test_pons_backup.py`.
+
+## Commands
+
+| Command | Started by | Does |
+|---|---|---|
+| `pons-backup dump <job>` | `pons-backup-<job>.service` | Dumps each database of `/etc/pons/backups/<job>.json`, counts rows, compresses, stores copy and manifest, reports (research.md R3, R4, R6) |
+| `pons-backup dump <job> --rehearse-failure` | `backups` workflow, `start: postgres-staging-failure` | As above, but fails after the first dump and before any upload: nothing stored, `/fail` sent (R16) |
+| `pons-backup drill` | `pons-backup-restore-drill.service`; `backups` workflow `start: restore-drill` | research.md R8 |
+| `pons-backup restore --copy <name\|latest> --database <db> --into <target db>` | `playbooks/restore.yml` | research.md R9; refuses per the rules below |
+| `pons-backup list <job>` | runbook, by `restore` preview | Prints the copies of a job's databases in its store: name, size, age |
+
+Every command takes the lock `/run/pons-backup.lock` (waits up to 2 hours), and works in `/var/lib/pons-backup/work/`,
+which it empties at the end, success or failure.
+
+## Exit codes
+
+`0` success; `1` a database failed (the others were still stored); `2` wrong usage or configuration (nothing done);
+`3` refused (a restore rule, a name that exists, no room); `4` the lock was not free within 2 hours.
+
+## What it prints
+
+To the journal, one line per step: job, database, step, result, bytes, rows in total, seconds. Never a row of data, a
+password, a key, an address, or the store's endpoint with credentials. Errors from a client are passed through a filter
+that keeps the client's error code and first line only (the same rule as spec 004's MySQL errors).
+
+## Restore rules (`restore`)
+
+A restore is refused (exit 3) unless all of these hold:
+
+1. The copy's environment matches the target's side: a copy from the prod store (prod databases and `keycloak`) only into
+   `<db>_drill` or a prod or shared database of the model; a staging copy only into a staging database of the model.
+   Never a prod copy into staging, nor the other way round (FR-018).
+2. The target database is that copy's scratch database, or a model database that holds no table and no view (FR-017).
+3. The copy's SHA-256 matches its manifest, and the restored database then passes the drill's check (tables and row
+   counts equal the manifest's).
+4. There is room (research.md R8 step 3).
+
+## Job configuration (`/etc/pons/backups/<job>.json`)
+
+```json
+{
+  "job": "mysql-prod",
+  "engine": "mysql",
+  "environment": "prod",
+  "credentials": "/etc/pons/backups/prod",
+  "store": "ai-backups-prod",
+  "heartbeat": "mysql_prod",
+  "databases": ["lumen_prod", "keycloak"],
+  "image": "mysql:8.4@sha256:…",
+  "rclone_image": "rclone/rclone:…@sha256:…",
+  "host": "10.10.2.20",
+  "port": 3306
+}
+```
+
+No secret is in this file. The repository check holds that each job's `credentials` folder is its own environment's
+(`keycloak`'s job is prod's).
+
+## Containers it starts
+
+`docker run --rm --memory 256m --network <bridge or databases_default> --env-file <env>/store.env | --volume
+<env>/mysql.cnf:/run/pons/my.cnf:ro ...`. Passwords reach the client through a mounted option file (`mysql
+--defaults-extra-file`) or `PGPASSFILE`, and store keys through `--env-file`: never as arguments.
+
+## Heartbeat calls
+
+`GET <address>` after success; `GET <address>/fail` after a failure; 10-second timeout, 3 tries. The address is read from
+`<env>/heartbeat-<key>` inside the process. On uat there is no file: the job logs "no heartbeat on uat" and succeeds; on
+`prod` and `staging` a missing file is a configuration error (exit 2) before anything is dumped.

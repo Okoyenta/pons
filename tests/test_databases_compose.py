@@ -24,7 +24,9 @@ def variables():
     for name, value in list(defaults.items()):
         if isinstance(value, str) and "{{" in value:
             defaults[name] = environment.from_string(value).render(defaults)
-    return defaults | {"databases_private_address": PRIVATE, "databases_model": databases_model.model(["lumen"])}
+    # The drill's logins switched on (spec 005), so their pg_hba.conf lines are rendered and checked too.
+    built = databases_model.model(["lumen"], drill_logins=True)
+    return defaults | {"databases_private_address": PRIVATE, "databases_model": built}
 
 
 def render(template):
@@ -82,7 +84,7 @@ class Settings(unittest.TestCase):
 
     def test_room_for_every_cap(self):
         defaults = variables()
-        caps = sum(login["cap"] for login in databases_model.model(["lumen"])["postgres"]["logins"])
+        caps = sum(login["cap"] for login in databases_model.model(["lumen"], drill_logins=True)["postgres"]["logins"])
         limit = defaults["databases_postgres_settings"]["max_connections"]
         reserved = defaults["databases_postgres_settings"]["superuser_reserved_connections"]
         self.assertLessEqual(caps, limit - reserved)
@@ -102,7 +104,7 @@ class HostBasedAccess(unittest.TestCase):
         self.assertEqual(self.lines[-2:], [["local", "all", "all", "reject"], ["host", "all", "all", "all", "reject"]])
 
     def test_each_login_only_its_own_database(self):
-        model = databases_model.model(["lumen"])
+        model = databases_model.model(["lumen"], drill_logins=True)
         allowed = {(d, login["name"]) for login in model["postgres"]["logins"] for d in login["databases"]}
         found = {(line[1], line[2]) for line in self.lines[1:-2]}
         self.assertEqual(found, allowed)
@@ -110,6 +112,13 @@ class HostBasedAccess(unittest.TestCase):
             self.assertEqual(line[0], "host")
             self.assertEqual(line[-1], "scram-sha-256")
             self.assertIn(line[3], ["10.10.1.0/24", "172.16.0.0/12"])
+
+    def test_the_drill_reaches_its_scratch_database_and_postgres_only(self):
+        # Spec 005, research.md R7.
+        self.assertEqual({line[1] for line in self.lines if line[2] == "drill_prod"}, {"postgres", "ai_prod_drill"})
+        for line in self.lines:
+            if line[1] == "ai_prod_drill":
+                self.assertEqual(line[2], "drill_prod")
 
     def test_nothing_trusted_over_the_network(self):
         for line in self.lines:

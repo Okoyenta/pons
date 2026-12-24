@@ -7,7 +7,10 @@
     check_hostname: false
     login_user: "{{ item.name }}"
     login_password: "{{ hostvars['localhost'].databases_passwords['mysql/' ~ item.name] }}"
-    login_db: "{{ (item.privileges.keys() | first).split('.')[0] | replace('*', '') | default(omit, true) }}"
+    # The drill's login opens scratch databases only, which exist only during a drill (spec 005): it logs in to none.
+    login_db: >-
+      {{ omit if item.kind == 'drill' else
+         ((item.privileges.keys() | first).split('.')[0] | replace('*', '') | default(omit, true)) }}
     query: SELECT 1
   loop: "{{ databases_model.mysql.logins | selectattr('target', 'in', databases_targets) }}"
   loop_control:

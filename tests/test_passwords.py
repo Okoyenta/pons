@@ -66,6 +66,7 @@ class Passwords(unittest.TestCase):
         (self.root / ".sops.yaml").write_text("\n".join(lines) + "\n")
         (self.root / "environments").mkdir()
         (self.root / "environments/products.yml").write_text("# A note that must survive.\nproducts: []\n")
+        (self.root / "environments/backups.yml").write_text("# A note that must stay.\ndrill_logins: false\n")
 
     def recipients(self, environment):
         return f"{self.keys[environment][1]},{self.keys['recovery'][1]}"
@@ -150,6 +151,25 @@ class Passwords(unittest.TestCase):
                 code, output = self.run_script("--add", name)
                 self.assertEqual(code, 2, output)
         self.assertIn("products: [lumen]", (self.root / "environments/products.yml").read_text())
+
+    def test_the_drill_logins_and_their_files_come_together(self):
+        # Spec 005, research.md R7: the switch and the two passwords in one change, so main never lacks a file.
+        self.run_script("--add", "lumen")
+        code, output = self.run_script("--drill-logins")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(
+            self.files() - EXPECTED_FOR_LUMEN,
+            {"secrets/prod/mysql/drill_prod.sops.yaml", "secrets/prod/postgres/drill_prod.sops.yaml"},
+        )
+        text = (self.root / "environments/backups.yml").read_text()
+        self.assertIn("# A note that must stay.", text)
+        self.assertIn("drill_logins: true", text)
+        for path in ("secrets/prod/mysql/drill_prod.sops.yaml", "secrets/prod/postgres/drill_prod.sops.yaml"):
+            self.assertEqual(self.decrypt(path, "prod").returncode, 0)
+            self.assertNotEqual(self.decrypt(path, "staging").returncode, 0)
+        code, output = self.run_script("--drill-logins")
+        self.assertEqual(code, 2, output)
+        self.assertEqual(self.run_script(), (0, "nothing to add\n"))
 
     def test_a_second_product(self):
         self.run_script("--add", "lumen")
