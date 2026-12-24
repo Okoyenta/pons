@@ -371,7 +371,7 @@ Others:
 ### Out of scope
 
 - Database metrics and alerts (brief 4); backup alerts and their heartbeats (brief 5); application metrics and API
-  health (brief 8); business dashboards (brief 9).
+  health (brief 7); business dashboards (brief 8).
 - terra's cloud alarms and outside site monitors, which keep working when this monitoring is down.
 - Monitoring uat or dev.
 - Any alert channel other than email.

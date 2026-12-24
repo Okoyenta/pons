@@ -12,7 +12,7 @@ month instead of hoping.
 - Each job reports success to its own outside heartbeat, so a job that stops is noticed. There are six:
   MySQL and PostgreSQL for each environment, the weekly settings export, and the monthly drill.
 - A job that covers several databases reports only when all of them were copied and uploaded. The one
-  settings heartbeat covers Grafana's settings and, after brief 6, the login settings too.
+  settings heartbeat covers Grafana's settings and, after brief 11, the login settings too.
 - A restore into a new database, never over a live one.
 - A monthly drill, also startable by hand: restore last night's prod copies into scratch databases on
   the prod side, check them, then remove them. Prod data never goes into staging.

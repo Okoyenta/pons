@@ -18,7 +18,7 @@ its own data and staging can never touch prod.
 
 **In scope:** everything above. Memory on `workers`: 1 GB for PostgreSQL.
 **Out of scope:** backups (brief 5); tables and migrations, which belong to each app (fabrica); admin
-password rotation (brief 10); the dashboard user (brief 9); Kill Bill's database (brief 12).
+password rotation (brief 10); the dashboard user (brief 8); Kill Bill's database (brief 12).
 **Waiting on:** briefs 1 to 3.
 **Open questions:**
 - ~~Whether the AI PostgreSQL is needed now~~ Resolved 2026-12-14: yes, it stays in this brief.

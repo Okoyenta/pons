@@ -17,7 +17,7 @@ throwaway server first, because a mistake here can lock everyone out.
 - A scheduled dry run against prod that reports any difference as drift.
 
 **In scope:** everything above.
-**Out of scope:** metrics and alerts (brief 3); the registry login (brief 7); the dev server (brief 11).
+**Out of scope:** metrics and alerts (brief 3); the registry login (brief 6); the dev server (brief 9).
 **Waiting on:** brief 1. Afterwards, terra unpauses the two site monitors.
 **Open questions:**
 - How the scheduled dry run gets its credentials. Since 2026-12-16 the `prod` environment waits for the

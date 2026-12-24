@@ -103,7 +103,7 @@ docs/
 ```
 
 **Structure Decision**: the build guide's layout and role names. The guide is corrected where this plan differs:
-Caddy and `cloudflared` sources, the firewall's container rules, and the registry login, which is brief 7's.
+Caddy and `cloudflared` sources, the firewall's container rules, and the registry login, which is brief 6's.
 
 **Order within a server**: `base`, `firewall`, new login, `docker`, `caddy`, `cloudflared_upgrade`, new login,
 reboot if asked, checks. The firewall comes before anything that listens.

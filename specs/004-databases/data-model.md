@@ -45,7 +45,7 @@ Never dropped by a run. Dropping one is a separate change agreed with the owner 
 **Rules**
 
 - MySQL logins: host `10.10.0.0/255.255.0.0` (the private network), `caching_sha2_password`, rights set exactly.
-  `REQUIRE SSL` waits for brief 8 (research.md V2).
+  `REQUIRE SSL` waits for brief 7 (research.md V2).
 - PostgreSQL logins: one `pg_hba.conf` line each, for their own database only; `CONNECT` revoked from `PUBLIC`.
 - No login has `GRANT OPTION`, `CREATE USER`, `SUPER`, `CREATEROLE` or `CREATEDB`.
 - No read-only login may open both a prod and a staging app database (`checks` tests the table above).

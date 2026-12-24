@@ -10,7 +10,7 @@ kept fully apart.
 - One Kill Bill for both environments, with a separate tenant each for prod and staging. A staging
   credential never sees or changes prod billing.
 - Only our own APIs can reach it. It has no public address.
-- Upgrades are rehearsed the way brief 6 does it: against a scratch copy on the prod side, with a fresh
+- Upgrades are rehearsed the way brief 11 does it: against a scratch copy on the prod side, with a fresh
   backup right before the real one.
 - Nightly backups to the prod store.
 - Alerts for billing down and for failing payments, each with a runbook entry.
@@ -18,7 +18,7 @@ kept fully apart.
 
 **In scope:** everything above. Memory on `app`: 1 GB, reserved in the memory budget until then.
 **Out of scope:** prices, plans and checkout screens (fabrica); tax and accounting.
-**Waiting on:** briefs 3 to 8 and 6 (customers need accounts), and a product with something to sell.
+**Waiting on:** briefs 3 to 7 and 11 (customers need accounts), and a product with something to sell.
 **Open questions:**
 - **Is Kill Bill still the right choice?** A payment provider's own subscription billing may cover a
   first product with no memory, upgrades or backups to look after. Compare them before specifying.

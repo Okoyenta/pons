@@ -26,7 +26,7 @@ refused on prod data, a second run changes nothing, and the development server c
 | Memory impact | `workers`: 1 GB for the AI database server, already in the memory budget. Database metrics are read by the collector already running there, within its existing limit (plan research R8), so nothing else is added. Planned total stays under 85%. `app`: none. Measured after a week; the budget is corrected if it does not fit. |
 | Monthly cost | 0 USD. The managed MySQL is terra's free system; the AI database uses the existing 50 GB disk of `workers`. |
 | uat run required | Yes, because the host firewall on `workers` changes and a new long-running service is added. uat runs the AI database server with throwaway logins of its own, never prod or staging ones (Constitution IV). uat cannot reach the managed MySQL, so the MySQL part is first run against prod after a preview. |
-| Linked changes | None needed in terra: the MySQL system, its address, its admin secret `pons-mysql-admin`, its network rule (only `app` and `workers`) and the private network between `app` and `workers` exist. terra's MySQL alarms (`mysql-unreachable`, `prod-mysql-storage`) keep working alongside these alerts. fabrica, informational: each app receives its connection settings from its environment's encrypted file (brief 8). |
+| Linked changes | None needed in terra: the MySQL system, its address, its admin secret `pons-mysql-admin`, its network rule (only `app` and `workers`) and the private network between `app` and `workers` exist. terra's MySQL alarms (`mysql-unreachable`, `prod-mysql-storage`) keep working alongside these alerts. fabrica, informational: each app receives its connection settings from its environment's encrypted file (brief 7). |
 | Needs the owner | Reviewing each password pull request the workflow opens. Approving the uat run and each production run (staging, prod, shared), naming what will change. Approving the deliberate refusal and alert tests in the success criteria. |
 
 ## User Scenarios & Testing *(mandatory)*
@@ -376,7 +376,7 @@ Others:
 - **Encryption in transit**: the managed MySQL connections use its built-in encryption. The AI database is reached only
   over the private network between the two production servers, inside the firewall; encrypting those connections is
   not required in this work.
-- **Tables and migrations** belong to each app (fabrica, brief 8). This work creates empty databases.
+- **Tables and migrations** belong to each app (fabrica, brief 7). This work creates empty databases.
 - **Hand-made logins** that the repository does not know are reported, not deleted: deleting a login can stop a
   service, so it is a deliberate change.
 
@@ -389,6 +389,6 @@ Others:
 ### Out of scope
 
 - Backups and restore drills (brief 5); tables and migrations (fabrica); the administrator password rotation
-  (brief 10); the business dashboard login `analytics_ro` (brief 9); Kill Bill's database (brief 12).
+  (brief 10); the business dashboard login `analytics_ro` (brief 8); Kill Bill's database (brief 12).
 - Any database on uat or dev other than uat's throwaway test of the AI database server.
 - Encrypted connections inside the private network for the AI database.

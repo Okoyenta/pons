@@ -193,7 +193,7 @@ matches. Review the other two procedures against the drill and the server setup;
   scratch database older than a day raises an alert, so prod data does not linger.
 - **Restoring would fill the managed MySQL or the disk of `workers`**: the drill checks free space first and stops with a
   clear message if it would not fit.
-- **The login service's database is empty** (Keycloak arrives with brief 6): it is copied and restored all the same.
+- **The login service's database is empty** (Keycloak arrives with brief 11): it is copied and restored all the same.
 - **A copy would show personal data in a log or job summary**: jobs log names, sizes, counts and durations only.
 
 ## Requirements *(mandatory)*
@@ -243,7 +243,7 @@ matches. Review the other two procedures against the drill and the server setup;
 
 - **FR-016**: No settings export is built here. Grafana keeps nothing of its own: its database lives in memory and is
   rebuilt from the repository at every start (spec 003, research.md). The settings check (`settings_export`) stays
-  paused until brief 6 adds the login service's realm export, which reports to it.
+  paused until brief 11 adds the login service's realm export, which reports to it.
 
 **Restore**
 
@@ -343,7 +343,7 @@ Others:
 - **Acceptable data loss**: up to a day, since copies are nightly. Copying more often needs new outside checks (a terra
   change) and more storage; not now.
 - **What proves a restore**: the same tables and row counts as the original at the moment it was copied, plus the copy's
-  integrity check. Comparing content row by row is not required; brief 6 may add a check that Keycloak starts on a
+  integrity check. Comparing content row by row is not required; brief 11 may add a check that Keycloak starts on a
   restored copy.
 - **Scratch databases** are made in advance by the database setup, with a drill-only login, because the constitution
   keeps the administrator login for the setup and rotation only (V). Their names end in `_drill` (for example
@@ -353,7 +353,7 @@ Others:
 - **Times**: the MySQL jobs at about 02:00 (prod) and 02:30 UTC (staging) as the build guide says, the AI database jobs
   after them, all before the 04:00 UTC reboots. Exact times are a planning matter within the checks' grace.
 - **Settings export**: none for now. Spec 003 made Grafana keep nothing of its own, so there is nothing to export;
-  the settings check waits for brief 6's realm export. This corrects brief 5, written before spec 003.
+  the settings check waits for brief 11's realm export. This corrects brief 5, written before spec 003.
 - **Recovery switch**: an app is pointed at a restored database by a reviewed change to its connection settings, not by
   renaming databases.
 - **Kill Bill's database** (brief 12) joins the prod MySQL job when it exists, through the same lists.
@@ -368,7 +368,7 @@ Others:
 ### Out of scope
 
 - Media files (terra's bucket versioning covers them); copies of backups with a second provider.
-- Any settings export, Keycloak's realm exports included (brief 6); Kill Bill's database (brief 12), beyond joining the
+- Any settings export, Keycloak's realm exports included (brief 11); Kill Bill's database (brief 12), beyond joining the
   same jobs when it exists.
 - Copying more often than nightly; point-in-time recovery.
 - Deleting or pruning backups.

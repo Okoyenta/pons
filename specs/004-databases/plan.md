@@ -66,7 +66,7 @@ approved on 2026-12-21.*
 | 4 | Staging and prod apart (IV) | Pass. Separate databases and logins per environment on both engines; separate password files and keys; each run holds one key; the staging run creates staging logins without anything that opens prod (no PostgreSQL superuser password, R5). Proved by the refusal proofs (R10) |
 | 5 | Secrets; least privilege (V) | Pass with an amendment. Passwords generated in CI and encrypted with public keys only; every task `no_log`; admin login read from the vault at run time and never written; each login has rights on its own database only; the read-only logins are named and never cross environments; the admin password used only by `databases.yml`. **Amendment**: secrets in `secrets/<env>/**/*.sops.yaml` as well as `secrets/<env>.sops.yaml` (R2) |
 | 6 | Nothing public; `cloudflared` untouched (VI) | Pass. PostgreSQL on `127.0.0.1` and `workers`' private address only; the firewall admits `app` only. MySQL is terra's private endpoint. `cloudflared` not touched |
-| 7 | Data durability (VII) | Pass for this work, with backups in brief 5. Nothing is dropped by a run; removal is a separate change with a fresh dump. The backup logins exist for brief 5. Until brief 5, the databases are empty (no app connects yet, brief 8) |
+| 7 | Data durability (VII) | Pass for this work, with backups in brief 5. Nothing is dropped by a run; removal is a separate change with a fresh dump. The backup logins exist for brief 5. Until brief 5, the databases are empty (no app connects yet, brief 7) |
 | 8 | Memory and cost (VIII) | Pass. `postgres` `mem_limit: 1g` with buffers set to fit (R5), already in the budget. No exporter container: Alloy's built-in ones, within its 192 MB (V6). 0 USD |
 | 9 | Observability (IX) | Pass. Metrics through Alloy; container logs already collected; seven rules, each with severity, runbook entry and a `promtool` test; one dashboard; labels bounded by the product list |
 | 10 | Nothing that is terra's (X) | Pass. MySQL, its admin secret, the network rules and the private network exist. `server_private_ips` is copied by PR into `inventory/group_vars/all.yml` for the dev and uat proof. No terra or fabrica PR needed |
@@ -164,7 +164,7 @@ each production run (`server`, then `databases` for `prod` and `shared`), each n
 **Rollback**: revert the PR and run the workflow again. Reverting PR 4 does not remove the databases, logins or the
 AI database server: removing any is a change that says so, after a fresh dump (Constitution VII). A login's rights can
 be put back by reverting and re-running, since rights are set exactly. If PR 1's firewall line cuts anything, revert
-and run `server` (tested on uat first). No app connects yet (brief 8), so a broken run harms no service; terra's
+and run `server` (tested on uat first). No app connects yet (brief 7), so a broken run harms no service; terra's
 `mysql-unreachable` and storage alarms keep reporting.
 
 ## Complexity Tracking
