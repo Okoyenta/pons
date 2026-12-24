@@ -56,8 +56,8 @@ Phase 2; PR 3 is Phases 3 to 7; Phase 8 ships and proves it; PR 4 is Phase 9. Ch
 
 ### PR 2: the drill's passwords
 
-- [ ] T012 (owner) Run `passwords` from `main` with `drill_logins: true`; open its pull request, which switches on `drill_logins` in `environments/backups.yml` and adds `secrets/prod/mysql/drill_prod.sops.yaml` and `secrets/prod/postgres/drill_prod.sops.yaml` only (quickstart Step 3.1); review and merge it
-- [ ] T013 (owner) Run `databases` for prod from `main` after reading the preview (two logins, two `pg_hba.conf` lines); run it again and confirm 0 changes (Step 3.2)
+- [X] T012 (owner) Run `passwords` from `main` with `drill_logins: true`; open its pull request, which switches on `drill_logins` in `environments/backups.yml` and adds `secrets/prod/mysql/drill_prod.sops.yaml` and `secrets/prod/postgres/drill_prod.sops.yaml` only (quickstart Step 3.1); review and merge it
+- [X] T013 (owner) Run `databases` for prod from `main` after reading the preview (two logins, two `pg_hba.conf` lines); run it again and confirm 0 changes (Step 3.2)
 
 **Checkpoint**: `drill_prod` exists on both engines and can log in; the model lists every job; `drift` still reports no difference.
 
