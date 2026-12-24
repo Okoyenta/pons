@@ -299,6 +299,7 @@ A multi-database failure (SC-006) is shown on uat, where a listed database is ma
 | V2 | `mysqldump` 8.4 dumps the managed MySQL with `backup_prod`'s rights (`--no-tablespaces`, `--set-gtid-purged=OFF`, `--events`) | first prod run |
 | V3 | A restore of `--skip-extended-insert` dumps fits the drill's hour | first prod drill |
 | V4 | Removing `DEFINER=` lets `drill_prod` restore views, triggers and events | uat for PostgreSQL; first prod drill for MySQL |
+| V4a | `drill_prod` can restore an AI database copy: settled 2026-12-24 by reading pgvector's `vector.control` (0.8.1, 0.8.7): not `trusted`, so only a superuser creates it. The databases role installs it in `template1`; scratch databases inherit it, and a copy's `COMMENT ON EXTENSION` line is dropped on the way in | uat |
 | V5 | `CREATE EXTENSION vector` succeeds as the scratch database's owner | uat |
 | V6 | Each job's peak memory under 256 MB, host and container | first week's metrics |
 | V7 | `pons_backup_*` reaches Prometheus through the textfile collector | first prod run |

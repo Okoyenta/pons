@@ -59,6 +59,21 @@ class Counting(unittest.TestCase):
         self.assertEqual(pb.prepare_line("postgres", b"1\tCOMMENT ON EXTENSION\n"), b"1\tCOMMENT ON EXTENSION\n")
 
 
+class Errors(unittest.TestCase):
+    """contracts/jobs.md "What it prints": one line, the one that names the error."""
+
+    def test_the_error_line_not_a_notice_before_it(self):
+        stderr = (
+            '2026/12/24 10:03:28 NOTICE: Config file "/config/rclone/rclone.conf" not found - using defaults\n'
+            "2026/12/24 10:03:28 ERROR : : error listing: directory not found\n"
+            "2026/12/24 10:03:28 Failed to lsf with 2 errors: last error was: directory not found\n"
+        )
+        self.assertEqual(pb.first_line(stderr), "2026/12/24 10:03:28 ERROR : : error listing: directory not found")
+        self.assertTrue(pb.StoreError(stderr).missing)
+        self.assertEqual(pb.first_line("just one line\nsecond"), "just one line")
+        self.assertEqual(pb.first_line(""), "no message")
+
+
 class Names(unittest.TestCase):
     """research.md R4; data-model.md Backup (object pair).Copy, Backup (object pair).Manifest."""
 
