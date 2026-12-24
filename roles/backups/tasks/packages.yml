@@ -33,7 +33,8 @@
     group: root
     mode: "0755"
 
-- name: uat's store, a folder on uat itself (research.md R14)
+# research.md R14: uat's store is a folder on uat itself.
+- name: The store on uat
   ansible.builtin.file:
     path: "{{ backups_uat_store }}"
     state: directory

@@ -197,7 +197,7 @@
       when: not ansible_check_mode
 
 - name: Install the jobs on the server
-  hosts: "{{ 'role_uat' if target == 'uat' else 'role_workers' }}"
+  hosts: "{{ 'role_uat' if target | default('') == 'uat' else 'role_workers' }}"
   become: true
   any_errors_fatal: true
   roles:

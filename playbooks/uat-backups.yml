@@ -129,7 +129,7 @@
             prefix: pons-restore.
           register: uat_folder
 
-        - name: ai_staging's throwaway password, as `databases` made it for this test
+        - name: The throwaway password of ai_staging, as `databases` made it for this test
           ansible.builtin.copy:
             content: "postgres:5432:*:ai_staging:{{ uat_password }}\n"
             dest: "{{ uat_folder.path }}/login"
