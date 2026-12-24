@@ -270,7 +270,8 @@ Each server has 6 GB, so every container gets a `mem_limit`. These are starting 
 | PostgreSQL (pgvector) for AI data, Compose project `databases` | 1 GB (37 MB on 2026-12-23, before any app) |
 | Alloy | 192 MB |
 | cloudflared, OS | 0.4 GB |
-| `<app>-worker` containers, prod and staging | the rest, about 2.8 GB |
+| Backup jobs and the drill (`pons-backup-*` units, one at a time: 02:00 to 04:20 UTC, and the 1st of the month) | 256 MB, while one runs |
+| `<app>-worker` containers, prod and staging | the rest, about 2.55 GB |
 
 ## Databases
 
@@ -303,6 +304,20 @@ pons generates each user's password and stores it in the matching SOPS file. App
 **Growth watch:** the free MySQL cannot grow beyond 50 GB, and `workers` holds PostgreSQL on a 50 GB disk that cannot grow without cost. Grafana has a panel for both.
 
 ## Backups
+
+**As built (spec 005, `docs/proofs/0005-backups.md`).** One standard-library script, `pons-backup` (role `backups`),
+run by systemd timers on `workers`, one job at a time under a 256 MB cap. The jobs come from the same model as the
+databases (`scripts/databases_model.py`), so adding a product adds its copies. Four nightly jobs, each with its own
+outside heartbeat: prod MySQL 02:00, staging MySQL 02:30, prod AI database 02:45, staging AI database 03:00. Every
+copy is plain SQL (`mysqldump --single-transaction` or `pg_dump`), compressed with zstd, stored as
+`<engine>/<db>/<UTC timestamp>.sql.zst` with a manifest `.json` beside it: its SHA-256, and every table's row count
+from the same moment. A run ends 10 minutes before the server's daily reboot. Each environment's store key, logins
+and heartbeat addresses are in their own folder, readable by root only. The monthly drill (`pons-backup drill`, the
+1st of each month, also from the `backups` workflow) restores last night's prod copies into `<db>_drill` databases as
+`drill_prod`, checks every table's rows against the manifest, and drops them. `restore` puts a chosen copy into an
+empty database made by `databases`. There is no Grafana export: Grafana keeps nothing of its own. The Keycloak realm
+export and its heartbeat wait for brief 6. The rest of this section is the original design; where they differ, the
+role wins.
 
 | What | When | Where | Name |
 | --- | --- | --- | --- |
@@ -423,8 +438,8 @@ The work is split into 12 briefs in `brainstorm/`, one spec each (14 Dec 2026). 
 | [x] | 1. Repository, checks and reaching the servers | nothing |
 | [x] | 2. Server base, on uat then prod | 1 |
 | [x] | 3. Monitoring and alerts | 2 |
-| [ ] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
-| [ ] | 5. Backups and restore drill | 3, 4 |
+| [x] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
+| [ ] | 5. Backups and restore drill (live since 2026-12-24; proofs open) | 3, 4 |
 | [ ] | 6. Shared login (Keycloak) with Google sign-in | 3 to 5; a constitution amendment |
 | [ ] | 7. Release pipeline, proven with a test image | 2 to 4 |
 | [ ] | 8. First real API | 4 to 7; fabrica's first image |

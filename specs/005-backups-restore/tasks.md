@@ -208,9 +208,9 @@ workflows and inputs that exist.
 
 ## Phase 9: Polish (PR 4)
 
-- [ ] T060 [P] Add `playbooks/backups.yml` with `scope=all` for production's servers to `scripts/compare.sh` and extend `tests/test_compare.py` (FR-029)
-- [ ] T061 [P] Update the memory budget (a backup jobs row), the "Backups" section (plain SQL, manifests, no Grafana export, the drill in `pons-backup`) and the build order in `pons Infrastructure Repository Build Guide.md`
-- [ ] T062 [P] Update `README.md` and the "Current state" of `CLAUDE.md` (brief 5 built; `backups` and `restore` workflows; the drill timer)
+- [X] T060 [P] Add `playbooks/backups.yml` with `scope=all` for production's servers to `scripts/compare.sh` and extend `tests/test_compare.py` (FR-029)
+- [X] T061 [P] Update the memory budget (a backup jobs row), the "Backups" section (plain SQL, manifests, no Grafana export, the drill in `pons-backup`) and the build order in `pons Infrastructure Repository Build Guide.md`
+- [X] T062 [P] Update `README.md` and the "Current state" of `CLAUDE.md` (brief 5 built; `backups` and `restore` workflows; the drill timer)
 - [ ] T063 Finish `docs/proofs/0005-backups.md` with every step's result and the verify list's outcomes; open PR 4 titled "Compare the backup jobs with the repository daily, and record their proofs"
 - [ ] T064 (owner) A month after the jobs start: record the stores' totals (SC-010), the first timer-started drill and each unit's peak memory (V6) in `docs/proofs/0005-backups.md`, and correct the memory budget if needed (Step 10)
 

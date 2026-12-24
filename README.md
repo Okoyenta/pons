@@ -66,10 +66,18 @@ Changing the servers:
 - **`passwords`** makes the database passwords the repository lacks, with public keys only, and pushes a branch for
   a pull request. `product` adds a product; `renew` makes one engine's passwords again, only before its logins
   exist ([runbook](docs/runbook.md#database-product-add)).
+- **`backups`** installs the nightly copies for one `target` (`prod` or `staging`) from `playbooks/backups.yml`:
+  `pons-backup` and its timers on `workers`, which copy every database of the target to its R2 store from 02:00 UTC
+  and report to their outside checks; prod's also run the restore drill on the 1st of each month. It shows a preview
+  and waits for approval for `prod`. `start` runs a job now (`mysql`, `postgres`, `restore-drill`, or on staging
+  `postgres-staging-failure`, a rehearsed failure); `proof` shows the stores refuse an overwrite, a delete and the
+  other target's key; `drill: skip-postgres-staging` stops staging's AI database job to test the missed-copy alert.
+- **`restore`** puts one copy (`copy`: `latest` or a name its preview lists) of one `database` into `into`, an empty
+  database the `databases` workflow made, and checks every table's rows. Its preview lists the copies; prod and
+  shared wait for approval ([runbook](docs/runbook.md#backup-restore-lost)).
 
-Every day at 08:23 UTC, **`drift`** compares production with the repository, the server base, the monitoring and the
-databases,
-and opens an issue labelled
+Every day at 08:23 UTC, **`drift`** compares production with the repository, the server base, the monitoring, the
+databases and the backup jobs, and opens an issue labelled
 `drift` for the owner if they differ ([runbook](docs/runbook.md#servers-differ)).
 
 ## Versions

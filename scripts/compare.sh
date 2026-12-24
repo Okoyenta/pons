@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Compare a target's servers with the repository: the server base, then on production's servers monitoring (spec 003,
-# research.md R15) and every target's databases and logins (spec 004, playbooks/databases.yml with scope=all).
+# research.md R15), every target's databases and logins (spec 004, playbooks/databases.yml with scope=all) and the
+# backup jobs, their keys' files and the drill (spec 005 FR-029, playbooks/backups.yml with scope=all).
 # Changes nothing. Writes the result to the run's summary.
 #
 #   usage: scripts/compare.sh <target> [ansible options]
@@ -17,7 +18,7 @@ trap 'rm -rf "$work"' EXIT
 # Monitoring runs on production's servers only: uat and dev have none to compare.
 playbooks=(playbooks/server.yml)
 if [[ "$(python3 scripts/targets.py "$target")" == prod ]]; then
-  playbooks+=(playbooks/monitoring.yml playbooks/databases.yml)
+  playbooks+=(playbooks/monitoring.yml playbooks/databases.yml playbooks/backups.yml)
 fi
 
 code=0
@@ -29,6 +30,8 @@ for playbook in "${playbooks[@]}"; do
   extra=()
   # One preview covers prod's, staging's and shared's databases; it reads no password (playbooks/databases.yml).
   if [[ "$name" == databases ]]; then extra=(--extra-vars "scope=all drill=none"); fi
+  # One preview covers prod's and staging's jobs and the drill; it reads no secret (playbooks/backups.yml).
+  if [[ "$name" == backups ]]; then extra=(--extra-vars "scope=all drill=none"); fi
   scripts/run-playbook.sh "$target" "$playbook" --check --diff "${extra[@]}" "$@" 2>&1 | tee "$log" || ran=$?
 
   found=0

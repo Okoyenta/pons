@@ -4,7 +4,9 @@
 #
 # Targets: prod (the prod jobs and the drill, with prod's store key), staging (staging's), uat (the AI database's jobs
 # into a folder on uat, with throwaway logins and no heartbeat: research.md R14). `drill`: none, or
-# skip-postgres-staging with target staging (research.md R16).
+# skip-postgres-staging with target staging (research.md R16). `scope: all`, in a preview only (scripts/compare.sh,
+# FR-029): every job of production's servers and the drill, whichever of prod or staging is the target. A preview
+# reads no secret, so this needs none.
 - name: Check the server list
   ansible.builtin.import_playbook: expected-servers.yml
 
@@ -15,7 +17,8 @@
   any_errors_fatal: true
   vars:
     backups_root: "{{ playbook_dir }}/.."
-    backups_environments: "{{ ['prod', 'staging'] if target == 'uat' else [target] }}"
+    backups_all: "{{ scope | default(target) == 'all' }}"
+    backups_environments: "{{ ['prod', 'staging'] if target == 'uat' or backups_all else [target] }}"
   tasks:
     - name: Refuse any other target or drill
       ansible.builtin.assert:
@@ -23,9 +26,12 @@
           - target in ['prod', 'staging', 'uat']
           - drill | default('none') in ['none', 'skip-postgres-staging']
           - drill | default('none') == 'none' or target == 'staging'
+          - scope | default(target) in [target, 'all']
+          - not backups_all or (ansible_check_mode and target in ['prod', 'staging'])
         fail_msg: >-
-          target: {{ target }}, drill: {{ drill | default('none') }} is not allowed. Use prod, staging or uat; drill
-          skip-postgres-staging only with target staging.
+          target: {{ target }}, drill: {{ drill | default('none') }}, scope: {{ scope | default(target) }} is not
+          allowed. Use prod, staging or uat; drill skip-postgres-staging only with target staging; scope all only in a
+          preview for prod or staging.
         quiet: true
 
     - name: Know the model
@@ -48,7 +54,7 @@
       loop: "{{ backups_model.backups.jobs }}"
       loop_control:
         label: "{{ item.job }}"
-      when: item.target == target or (target == 'uat' and item.engine == 'postgres')
+      when: item.target == target or (target == 'uat' and item.engine == 'postgres') or backups_all
 
     - name: The drill, for prod (and uat's test, on its AI database only)
       ansible.builtin.set_fact:
@@ -57,7 +63,7 @@
           drill: >-
             {{ (backups_model.backups.drill | combine({'environment': 'prod'})
                 | combine({'heartbeat': none, 'jobs': ['postgres-prod']} if target == 'uat' else {}))
-               if target in ['prod', 'uat'] else none }}
+               if target in ['prod', 'uat'] or backups_all else none }}
           environments: "{{ backups_environments }}"
 
     # The drill logs in as drill_prod (spec 005, research.md R7), which `passwords` switches on with drill_logins.
@@ -70,7 +76,7 @@
           The drill's logins are not in the model. Run passwords with drill_logins and merge its pull request, then
           databases for prod (runbook database-password-missing).
         quiet: true
-      when: target in ['prod', 'uat']
+      when: target in ['prod', 'uat'] or backups_all
 
     # The logins whose passwords this run writes to the server: each environment's backup login, and prod's drill's.
     - name: The logins this run writes

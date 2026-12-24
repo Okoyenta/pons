@@ -56,6 +56,9 @@ class Playbooks(unittest.TestCase):
         text = (ROOT / "playbooks/backups.yml").read_text(encoding="utf-8")
         self.assertIn("target in ['prod', 'staging', 'uat']", text)
         self.assertIn("drill | default('none') == 'none' or target == 'staging'", text)
+        # FR-029: every job, only in a preview (scripts/compare.sh).
+        self.assertIn("not backups_all or (ansible_check_mode and target in ['prod', 'staging'])", text)
+        self.assertIn("or backups_all", text)
         start = (ROOT / "playbooks/backups-start.yml").read_text(encoding="utf-8")
         self.assertIn("start != 'restore-drill' or target == 'prod'", start)
         self.assertIn("start != 'postgres-staging-failure' or target == 'staging'", start)
