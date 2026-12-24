@@ -73,7 +73,7 @@ Date: 2026-12-16. Facts were read from the source code or official documentation
 
 | Option | Staging waits for | Cost |
 |---|---|---|
-| A. Keep it. Approve or cancel promptly; brief 7 settles it before staging deploys by itself | a forgotten approval, for as long as 30 days | the spec's edge case is changed to say so |
+| A. Keep it. Approve or cancel promptly; brief 6 settles it before staging deploys by itself | a forgotten approval, for as long as 30 days | the spec's edge case is changed to say so |
 | B. A separate approval job outside the queue, then the real job | a second approval, because GitHub asks again for every job that uses the environment (expected, not tested) | two approvals per run |
 | C. No GitHub queue; the job takes our own lock after the approval | nothing | our own lock code guards production, and a fault in it lets two runs overlap |
 

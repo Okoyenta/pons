@@ -19,7 +19,7 @@ the services that matter.
 - Dashboards and alert rules are files here. Edits made in the web interface do not last.
 
 **In scope:** everything above. Memory on `workers`: about 1.35 GB for the stack, plus the collector.
-**Out of scope:** database metrics (brief 4); business dashboards (brief 9); the cloud alarms and site
+**Out of scope:** database metrics (brief 4); business dashboards (brief 8); the cloud alarms and site
 monitors, which are terra's and keep working when this stack is down.
 **Waiting on:** brief 2 only. The mail service is live (terra spec 012, Oracle's own, 0 USD); its
 contract is terra's `docs/pons/alert-mail.md`. Before planning, the owner checks that terra's three test

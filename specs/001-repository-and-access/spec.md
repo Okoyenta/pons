@@ -175,7 +175,7 @@ from their times that the second began work only after the first ended.
   them by itself. They must be hidden before anything else can print them.
 - **A file in the secrets folder with an unexpected name** fails the checks, rather than being skipped.
 - **A run waiting for approval** holds its place in the queue, so staging waits too. Accepted by the owner on
-  2026-12-16, because every run is started by hand today. The owner approves or cancels promptly. Brief 7 must
+  2026-12-16, because every run is started by hand today. The owner approves or cancels promptly. Brief 6 must
   solve it before staging deploys by itself.
 - **The recovery key is lost** but the environment keys are not: the owner makes a new one and every
   secrets file is re-encrypted. The runbook covers this.
@@ -297,5 +297,5 @@ from their times that the second began work only after the first ended.
 ### Out of scope
 
 - Any change on a server, the uat-required check and the scheduled drift check (brief 2).
-- Image version and promotion checks, and automatic merging (brief 7).
+- Image version and promotion checks, and automatic merging (brief 6).
 - Real application secrets: each later brief adds its own.

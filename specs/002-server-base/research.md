@@ -39,7 +39,7 @@ Date: 2026-12-16. Facts come from package repositories, source code or official 
   `prod` and waits for the owner. So the owner approves after reading the preview (FR-007).
 - One play with `serial: 1`, `order: sorted` (`prod-app` before `prod-workers`) and `any_errors_fatal`. The
   checks and the optional reboot are part of each server's turn, so `workers` starts only after `app` is proven.
-- While `apply` waits for approval it holds the production queue (spec 001, R5). Accepted until brief 7.
+- While `apply` waits for approval it holds the production queue (spec 001, R5). Accepted until brief 6.
 
 ## R4. Firewall
 

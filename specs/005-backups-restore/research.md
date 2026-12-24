@@ -120,7 +120,7 @@ process list (contract step 1). On success: one `GET <address>` after everything
 A missing address file stops the job before it dumps anything, except on uat (R14), which has none by design.
 
 **Why**: contract steps 1 to 3. The staging run reads only `mysql_staging` and `postgres_staging`; the prod run reads
-`mysql_prod`, `postgres_prod` and `restore_drill`. `settings_export` is read by nobody until brief 6 (spec FR-016).
+`mysql_prod`, `postgres_prod` and `restore_drill`. `settings_export` is read by nobody until brief 11 (spec FR-016).
 
 ## R7. The drill's login and scratch databases (FR-022)
 
@@ -193,8 +193,8 @@ a new file, `environments/replaced.yml` (`lumen_prod: 2`), and the model then na
 and moves the login's rights to it; `restore` fills it; the damaged one keeps its data, loses every login's rights, and
 is reported as unknown until the owner agrees to drop it, after a fresh dump (Constitution VII).
 
-**Consequence for briefs 6 and 8**: apps and Keycloak must take their database's name from the model, not write
-`lumen_prod`; brief 8's connection settings and brief 6's Keycloak settings read it. No fabrica change: the name comes
+**Consequence for briefs 7 and 11**: apps and Keycloak must take their database's name from the model, not write
+`lumen_prod`; brief 7's connection settings and brief 11's Keycloak settings read it. No fabrica change: the name comes
 through the environment file pons writes.
 
 **Why**: US5, FR-017, FR-018. A switch "by a reviewed change" needs the new name to be in the repository; one optional
@@ -239,7 +239,7 @@ The databases dashboard gains a "Backups" row: last success per job, its size, t
 
 ## R12. Storage within the free allowance (FR-026)
 
-**Estimate**: today's databases are almost empty (no app writes yet; `keycloak` waits for brief 6). Compressed copies
+**Estimate**: today's databases are almost empty (no app writes yet; `keycloak` waits for brief 11). Compressed copies
 are a few kilobytes each. Steady state: `30 × (prod copies per night) + 7 × (staging copies per night)`. For the free
 10 GB with terra's 8 GB warning and our 7 GiB alert, a night's prod copies must stay under about 230 MB compressed.
 SQL dumps of this kind compress about 5 to 10 times with zstd, so prod databases of roughly 1 to 2 GB in total fit. The

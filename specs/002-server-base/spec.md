@@ -338,6 +338,6 @@ Others:
 
 ### Out of scope
 
-- Metrics, log collection and alerts (brief 3); the image registry login (brief 7); the dev server (brief 11).
+- Metrics, log collection and alerts (brief 3); the image registry login (brief 6); the dev server (brief 9).
 - Any API, database or shared service, and the real sites.
-- Solving the queue that an unapproved production run blocks (brief 7).
+- Solving the queue that an unapproved production run blocks (brief 6).

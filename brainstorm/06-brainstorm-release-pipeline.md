@@ -1,4 +1,4 @@
-# Brief 7: Release pipeline
+# Brief 6: Release pipeline
 
 ## Goal
 Prove the whole release path (deploy, promote, roll back) with a small test image, so the first real
@@ -20,7 +20,7 @@ product meets a pipeline that already works.
 
 **In scope:** everything above; drills for rollback, a failed database change, and a version that never
 becomes healthy; removing the test app afterwards.
-**Out of scope:** a real product (brief 8); building images (fabrica); releases without a few seconds
+**Out of scope:** a real product (brief 7); building images (fabrica); releases without a few seconds
 of restart, which the guide accepts for now.
 **Waiting on:** briefs 2 to 4. The registry is live (terra spec 015); the contract is terra's
 `docs/pons/image-registry.md`. Before planning, terra's registry proofs need running: none of the 16 in

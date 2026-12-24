@@ -28,7 +28,7 @@ each server through Cloudflare with credentials that keep unmerged branches away
 
 **In scope:** everything above; the README and the first `docs/runbook.md` entries; correcting the
 build guide where it allows a migration that is not backward compatible (constitution VII forbids it).
-**Out of scope:** changing anything on a server (brief 2); version and promotion checks (brief 7);
+**Out of scope:** changing anything on a server (brief 2); version and promotion checks (brief 6);
 empty folders or placeholder files for later briefs (constitution XI).
 **Waiting on:** nothing. The linked terra change (a second pons cloud identity limited to uat and dev,
 the existing one narrowed to prod, a second SSH key for uat and dev) is applied and proved, terra spec

@@ -9,7 +9,7 @@
 | dev, uat | no | separate networks with no path to prod (terra); proved by `connect` (research.md R10) |
 
 Inside MySQL: every login's host part is `10.10.0.0/255.255.0.0` (the private network; `app` is 10.10.1.137, `workers` 10.10.2.35). `REQUIRE SSL` waits for
-brief 8 (research.md V2).
+brief 7 (research.md V2).
 
 ## The AI database on `workers`
 

@@ -23,7 +23,7 @@ one holding data. A damaged database is replaced through a new `environments/rep
 dashboard row and eleven runbook entries cover failures, lateness, leftovers, size and the three recovery procedures.
 
 The planning found one correction to the spec. Grafana keeps no state (spec 003), so no settings export is built, and the
-`settings_export` check waits for brief 6.
+`settings_export` check waits for brief 11.
 
 ## Technical Context
 
@@ -73,7 +73,7 @@ rest. Eight points need a real run (research.md, verify list).
 | 7 | Data durability (VII) | Pass. This is the principle's implementation: nightly, unique names, heartbeats, monthly drill into scratch databases, never over a live database, no deletes (tested). Replacing a damaged database keeps the old one until the owner agrees, after a fresh dump |
 | 8 | Memory and cost (VIII) | Pass. `MemoryMax=256M` per job and `--memory 256m` per container, one job at a time; peak ~0.5 GB for minutes at night from `workers`' worker share; the budget gains a row. R2 within the free tier: 0 USD (R12) |
 | 9 | Observability (IX) | Pass. Textfile metrics with bounded labels; journals to Loki; five rules with severity, runbook and `promtool` tests; timers in the expected units; a dashboard row; runbook entries for every rule and procedure |
-| 10 | Nothing that is terra's (X) | Pass. Stores, locks, expiry, keys and heartbeats exist (terra specs 008, 013). The only terra action is switching on each check after its first report (contract step 5), not a change in terra's code. No fabrica change; briefs 6 and 8 must take database names from the model (R9) |
+| 10 | Nothing that is terra's (X) | Pass. Stores, locks, expiry, keys and heartbeats exist (terra specs 008, 013). The only terra action is switching on each check after its first report (contract step 5), not a change in terra's code. No fabrica change; briefs 7 and 11 must take database names from the model (R9) |
 | 11 | Smallest solution (XI) | Pass. One role, one script, no scheduler container, no new database tool beyond the clients, no settings export (nothing to export). Each choice names its problem in research.md |
 
 ## Project Structure

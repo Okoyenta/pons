@@ -24,7 +24,7 @@ queue, and a `prod` or `shared` run holds its place **while it waits for the own
 started after it waits too, automatic staging deploys included.
 
 Open the Actions page, find the run marked "waiting", and approve it or cancel it. Do not leave one waiting.
-Brief 7 must remove this before staging deploys by itself (spec 001, research.md R5).
+Brief 6 must remove this before staging deploys by itself (spec 001, research.md R5).
 
 ## uat-test
 
@@ -133,7 +133,7 @@ now and do not wait for a quiet moment.**
 
 For an exposed key that cannot wait for uat, remove it by hand in an SSH session first, then do the steps above.
 
-The dev server is not set up by these runs (brief 11). Replace its key as terra's `credentials.md` says, with dev
+The dev server is not set up by these runs (brief 9). Replace its key as terra's `credentials.md` says, with dev
 started.
 
 ## encryption-key-lost-or-exposed

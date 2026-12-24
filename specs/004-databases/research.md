@@ -255,7 +255,7 @@ firewall rule.
 - **V2**: `REQUIRE SSL` for every login. Decided at implementation (2026-12-21) to leave it out of PR 4: the MySQL
   modules turn TLS on only when given a CA certificate, and the managed MySQL's CA is not in the repository, so the
   run's own login checks would be refused. pons's own connections still use TLS, without checking the certificate
-  (the modules' `check_hostname: false`; the exporter's `tls=skip-verify`), and stay inside the private network. Revisit with brief 8, when
+  (the modules' `check_hostname: false`; the exporter's `tls=skip-verify`), and stay inside the private network. Revisit with brief 7, when
   apps connect: read the server's CA, then require TLS per login.
 - **V3**: the source address PostgreSQL sees for connections from containers on `workers` and from the collector,
   so `pg_hba.conf` lists exactly the networks needed.

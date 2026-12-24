@@ -94,10 +94,10 @@ terra's outputs (`server_private_ips`, `mysql_endpoint`, `media_buckets`, `media
 | Two credential sets, prod apart from uat and dev | `credentials.md` | 1 |
 | A mail login for alerts | `alert-mail.md` | 3 |
 | Six backup heartbeats | `backup-heartbeats.md` | 5 |
-| `auth` and `auth-admin`, and the sign-in monitor | `auth-addresses.md` | 6 |
-| The private image registry and a fetch-only login | `image-registry.md` | 7 |
-| API addresses per product (first: `lumen`) and the API monitor | `product-addresses.md` | 8 |
-| The dev server and its two addresses | `dev-role.md` | 11 |
+| `auth` and `auth-admin`, and the sign-in monitor | `auth-addresses.md` | 11 |
+| The private image registry and a fetch-only login | `image-registry.md` | 6 |
+| API addresses per product (first: `lumen`) and the API monitor | `product-addresses.md` | 7 |
+| The dev server and its two addresses | `dev-role.md` | 9 |
 
 ## Accounts and prerequisites
 
@@ -316,7 +316,7 @@ and heartbeat addresses are in their own folder, readable by root only. The mont
 1st of each month, also from the `backups` workflow) restores last night's prod copies into `<db>_drill` databases as
 `drill_prod`, checks every table's rows against the manifest, and drops them. `restore` puts a chosen copy into an
 empty database made by `databases`. There is no Grafana export: Grafana keeps nothing of its own. The Keycloak realm
-export and its heartbeat wait for brief 6. The rest of this section is the original design; where they differ, the
+export and its heartbeat wait for brief 11. The rest of this section is the original design; where they differ, the
 role wins.
 
 | What | When | Where | Name |
@@ -381,7 +381,7 @@ Alerts go by email at first. The OCI alarms (server down, CPU, memory) and Cloud
 `server.yml` runs these roles:
 
 - **base:** the list of login keys, SSH (key only, no root, no passwords), unattended security upgrades with a reboot window (04:00 UTC on `app`, 04:30 on `workers`), journald limits, time sync, a 2 GB swap file.
-- **docker:** Docker Engine and the Compose plugin from Docker's arm64 apt repository, exact versions; log rotation; ports without an address published on `127.0.0.1` only. The registry login comes with brief 7.
+- **docker:** Docker Engine and the Compose plugin from Docker's arm64 apt repository, exact versions; log rotation; ports without an address published on `127.0.0.1` only. The registry login comes with brief 6.
 - **caddy:** on `app`, bound to `127.0.0.1:80`, from Caddy's own apt repository. It runs on the server, not in a container, so that it joins neither staging's nor prod's network.
 - **firewall:** nftables, in a table of its own. Incoming: allow loopback, established connections, Oracle's link-local services and SSH from the VCN (terra's bastion); drop everything else. Containers: no connections from other machines unless a rule allows the port, and no access to the server's cloud identity, which could read the tunnel token.
 - **cloudflared_upgrade:** package upgrades only, from the GitHub release with its SHA-256, because Cloudflare's apt repository keeps only the newest version. Never a downgrade.
@@ -394,7 +394,7 @@ A server-level change can lock everyone out, so it is tested first:
 4. Destroy uat (or let terra's reaper do it after 3 hours). Link both runs in the PR.
 5. Merge, then run `server.yml` for prod: `app` first, then `workers`.
 
-`main` requires the status `uat-tested`. `uat-required.yml` turns it red on a PR that touches a path in `scripts/server-level-paths.txt`, until `server.yml` has passed on a new uat from that commit. Brief 6 decides about `environments/shared/versions.yml`.
+`main` requires the status `uat-tested`. `uat-required.yml` turns it red on a PR that touches a path in `scripts/server-level-paths.txt`, until `server.yml` has passed on a new uat from that commit. Brief 11 decides about `environments/shared/versions.yml`.
 
 ## CI/CD
 
@@ -440,24 +440,26 @@ The work is split into 12 briefs in `brainstorm/`, one spec each (14 Dec 2026). 
 | [x] | 3. Monitoring and alerts | 2 |
 | [x] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
 | [ ] | 5. Backups and restore drill (live since 2026-12-24; proofs open) | 3, 4 |
-| [ ] | 7. Release pipeline, proven with a test image | 2 to 4 |
-| [ ] | 8. First real API, without sign-in | 4, 5, 7; fabrica's first image |
-| [ ] | 9. Product analytics and business dashboards | 3, 4, 8 |
-| [ ] | 11. Dev server, whenever the owner wants to work from it | 1 |
+| [ ] | 6. Release pipeline, proven with a test image | 2 to 4 |
+| [ ] | 7. First real API, without sign-in | 4 to 6; fabrica's first image |
+| [ ] | 8. Product analytics and business dashboards | 3, 4, 7 |
+| [ ] | 9. Dev server, whenever the owner wants to work from it | 1 |
 | [ ] | 10. MySQL admin password rotation, any time | 4 |
-| [ ] | 6. Shared login (Keycloak) with Google sign-in, when a product needs sign-in | 3 to 5; a constitution amendment |
-| [ ] | 12. Billing with Kill Bill, only when a product is about to charge | 3 to 8, and 6 |
+| [ ] | 11. Shared login (Keycloak) with Google sign-in, when a product needs sign-in | 3 to 5; a constitution amendment |
+| [ ] | 12. Billing with Kill Bill, only when a product is about to charge | 3 to 7, and 11 |
 
-The rows are in working order (24 Dec 2026, the owner's decision): what lets fabrica ship a product comes first, and
-the login and billing services wait until a product needs them. Brief numbers are kept, since specs and notes refer to
-them. Brief 8 no longer includes sign-in: brief 6, when it comes, adds sign-in to every API already live.
+The briefs are numbered in working order (renumbered 24 Dec 2026, the owner's decision): what lets fabrica ship a
+product comes first, and the login and billing services wait until a product needs them. Old numbers, which terra's
+briefs and anything written before that date may still use: Keycloak was 6, the release pipeline 7, the first API 8,
+analytics 9 and the dev server 11. Brief 7 no longer includes sign-in: brief 11, when it comes, adds sign-in to every
+API already live.
 
 Decisions in the briefs that change earlier sections of this guide:
 
 - pons has two credential sets, one for prod servers and one for uat and dev, not one shared set (brief 1).
-- Keycloak and Kill Bill are separate pieces of work, and Kill Bill waits (briefs 6 and 12).
-- Users sign in with Google only for now (brief 6).
-- Shared-service upgrades are rehearsed on a scratch copy on the prod side, not on uat, once the constitution is amended (brief 6).
+- Keycloak and Kill Bill are separate pieces of work, and Kill Bill waits (briefs 11 and 12).
+- Users sign in with Google only for now (brief 11).
+- Shared-service upgrades are rehearsed on a scratch copy on the prod side, not on uat, once the constitution is amended (brief 11).
 
 ## Risks and open questions
 

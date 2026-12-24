@@ -26,7 +26,7 @@ production's servers only.
 - **V1**: MySQL.Free allows 200 connections (`mysql_global_variables_max_connections`); the caps and the
   administrator's reserve need 57. `dbadmin` may grant `PROCESS`, `REPLICATION CLIENT` and `SELECT` on
   `performance_schema` (`SHOW GRANTS` in run 50939776210), but may not revoke rights on `*.*`: see pull request 32.
-- **V2**: `REQUIRE SSL` stays deferred to brief 8; pons's connections use TLS without checking the certificate.
+- **V2**: `REQUIRE SSL` stays deferred to brief 7; pons's connections use TLS without checking the certificate.
 - **V3**: the proofs pass from `app` (10.10.1.0/24) and from `workers` (the collector over 127.0.0.1); `pg_hba.conf`'s
   two networks are enough.
 - **V4**: the pgvector image runs on `workers` (arm64).
