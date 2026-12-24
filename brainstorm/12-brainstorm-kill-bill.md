@@ -18,7 +18,7 @@ kept fully apart.
 
 **In scope:** everything above. Memory on `app`: 1 GB, reserved in the memory budget until then.
 **Out of scope:** prices, plans and checkout screens (fabrica); tax and accounting.
-**Waiting on:** briefs 3 to 8, and a product with something to sell.
+**Waiting on:** briefs 3 to 8 and 6 (customers need accounts), and a product with something to sell.
 **Open questions:**
 - **Is Kill Bill still the right choice?** A payment provider's own subscription billing may cover a
   first product with no memory, upgrades or backups to look after. Compare them before specifying.
