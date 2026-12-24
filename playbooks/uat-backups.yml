@@ -1,0 +1,175 @@
+# The backups' part of a uat test (spec 005, research.md R14), after `backups` with target uat. Started by
+# scripts/uat-test.sh, twice: `step=copies` and, after `databases` has made ai_staging again, `step=restore`.
+#
+# copies: rows in ai_staging; both PostgreSQL jobs store a copy and its manifest; a job with one database missing exits 1
+# and still stores the other (SC-006); the drill restores ai_prod into ai_prod_drill, checks and removes it (SC-002,
+# SC-008); then ai_staging is dropped, the "one lost database" of runbook backup-restore-lost.
+# restore: the runbook's restore, as ai_staging's own login, into the empty ai_staging; its rows are checked (SC-011).
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Test the backups on uat
+  hosts: role_uat
+  become: true
+  any_errors_fatal: true
+  vars:
+    uat_psql: >-
+      docker compose --project-directory /opt/pons/databases exec -T postgres
+      psql -U postgres -h /var/run/postgresql -X -A -t -v ON_ERROR_STOP=1
+  tasks:
+    - name: Refuse any other step
+      ansible.builtin.assert:
+        that: step in ['copies', 'restore']
+        quiet: true
+
+    - name: The copies, the failure and the drill
+      when: step == 'copies'
+      block:
+        - name: Rows in ai_staging, as its own login, with a vector column
+          ansible.builtin.command:
+            cmd: >-
+              {{ uat_psql }} --dbname ai_staging -c "SET ROLE ai_staging; CREATE TABLE IF NOT EXISTS uat_rows
+              (id integer PRIMARY KEY, note text, embedding public.vector(3)); INSERT INTO uat_rows SELECT i,
+              'row ' || i, '[1,2,3]' FROM generate_series(1, 1000) i ON CONFLICT DO NOTHING"
+          changed_when: true
+
+        - name: Each PostgreSQL job stores its copy
+          ansible.builtin.command:
+            argv: [/usr/local/sbin/pons-backup, dump, "{{ item }}"]
+          loop: [postgres-staging, postgres-prod]
+          register: uat_dumps
+          changed_when: true
+
+        - name: Their lines
+          ansible.builtin.debug:
+            msg: "{{ uat_dumps.results | map(attribute='stdout_lines') | flatten }}"
+
+        - name: Each store holds a copy with its manifest
+          ansible.builtin.find:
+            paths: "{{ backups_uat_store }}/ai-backups-{{ item }}/postgres/ai_{{ item }}"
+            patterns: ["*.sql.zst", "*.json"]
+          loop: [staging, prod]
+          register: uat_objects
+          vars:
+            backups_uat_store: /var/lib/pons-backup/uat-store
+
+        - name: Check each holds both
+          ansible.builtin.assert:
+            that: item.files | map(attribute='path') | map('regex_replace', '^.*\.', '') | unique | sort == ['json', 'zst']
+            fail_msg: "{{ item.item }}'s store does not hold a copy and its manifest"
+            quiet: true
+          loop: "{{ uat_objects.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+
+        # SC-006: the same job with a database that does not exist.
+        - name: Read postgres-prod's settings
+          ansible.builtin.slurp:
+            src: /etc/pons/backups/postgres-prod.json
+          register: uat_settings
+
+        - name: A job of two databases, one missing
+          ansible.builtin.copy:
+            content: >-
+              {{ uat_settings.content | b64decode | from_json
+                 | combine({'job': 'uat-missing', 'databases': ['ai_prod', 'uat_missing']}) | to_nice_json }}
+            dest: /etc/pons/backups/uat-missing.json
+            mode: "0644"
+
+        - name: It fails, and still stores the other
+          ansible.builtin.command:
+            argv: [/usr/local/sbin/pons-backup, dump, uat-missing]
+          register: uat_missing
+          changed_when: true
+          failed_when: >-
+            uat_missing.rc != 1
+            or uat_missing.stdout_lines | select('search', 'database=ai_prod step=stored') | list | length != 1
+            or uat_missing.stdout_lines | select('search', 'database=uat_missing step=failed') | list | length != 1
+            or uat_missing.stdout_lines | select('search', 'step=done result=failure') | list | length != 1
+
+        - name: Its result for monitoring is a failure
+          ansible.builtin.command:
+            argv: [grep, -x, 'pons_backup_last_result{backup="uat-missing"} 0', /var/lib/pons/metrics/backup-uat-missing.prom]
+          changed_when: false
+
+        - name: The test job goes
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: [/etc/pons/backups/uat-missing.json, /var/lib/pons/metrics/backup-uat-missing.prom]
+
+        - name: The drill
+          ansible.builtin.command:
+            argv: [/usr/local/sbin/pons-backup, drill]
+          register: uat_drill
+          changed_when: true
+
+        - name: Its lines
+          ansible.builtin.debug:
+            msg: "{{ uat_drill.stdout_lines }}"
+
+        - name: No scratch database is left
+          ansible.builtin.command:
+            cmd: "{{ uat_psql }} --dbname postgres -c \"SELECT count(*) FROM pg_database WHERE datname LIKE '%\\_drill'\""
+          register: uat_scratch
+          changed_when: false
+          failed_when: uat_scratch.stdout | trim != '0'
+
+        - name: Lose ai_staging (runbook backup-restore-lost)
+          ansible.builtin.command:
+            cmd: "{{ uat_psql }} --dbname postgres -c \"DROP DATABASE ai_staging WITH (FORCE)\""
+          changed_when: true
+
+    - name: The restore into the empty database, as its own login
+      when: step == 'restore'
+      block:
+        - name: A run folder for the login's file
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: pons-restore.
+          register: uat_folder
+
+        - name: ai_staging's throwaway password, as `databases` made it for this test
+          ansible.builtin.copy:
+            content: "postgres:5432:*:ai_staging:{{ uat_password }}\n"
+            dest: "{{ uat_folder.path }}/login"
+            mode: "0600"
+          vars:
+            uat_password: >-
+              {{ lookup('ansible.builtin.password',
+                        lookup('ansible.builtin.env', 'RUNNER_TEMP', default='/tmp') ~ '/pons-uat-passwords/postgres-ai_staging',
+                        length=40, chars=['ascii_letters', 'digits']) }}
+          no_log: true
+          diff: false
+
+        - name: Restore the latest copy, and check its rows
+          ansible.builtin.command:
+            argv: [/usr/local/sbin/pons-backup, restore, --database, ai_staging, --into, ai_staging, --copy, latest,
+                   --login, ai_staging, --login-file, "{{ uat_folder.path }}/login"]
+          register: uat_restore
+          changed_when: true
+
+        - name: Its lines
+          ansible.builtin.debug:
+            msg: "{{ uat_restore.stdout_lines }}"
+
+        - name: The rows are back
+          ansible.builtin.command:
+            cmd: "{{ uat_psql }} --dbname ai_staging -c \"SELECT count(*) FROM uat_rows\""
+          register: uat_rows
+          changed_when: false
+          failed_when: uat_rows.stdout | trim != '1000'
+
+        - name: A restore over a database that holds a table is refused
+          ansible.builtin.command:
+            argv: [/usr/local/sbin/pons-backup, restore, --database, ai_staging, --into, ai_staging, --copy, latest,
+                   --login, ai_staging, --login-file, "{{ uat_folder.path }}/login"]
+          register: uat_refused
+          changed_when: false
+          failed_when: uat_refused.rc != 3
+      always:
+        - name: Remove the run folder
+          ansible.builtin.file:
+            path: "{{ uat_folder.path }}"
+            state: absent
+          when: uat_folder.path is defined

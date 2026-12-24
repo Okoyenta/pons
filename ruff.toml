@@ -2,6 +2,8 @@
 target-version = "py313"
 line-length = 120
 extend-exclude = [".claude", ".specify"]
+# Python scripts installed on servers without the .py extension.
+extend-include = ["roles/backups/files/pons-backup"]
 
 [lint]
 # Beyond the defaults: import order, likely bugs, and security, because these scripts handle credentials.

@@ -1,0 +1,45 @@
+# Nightly database copies and the restore drill on one server (spec 005, contracts/workflows.md "Playbooks"). Runs on
+# workers, and on uat for its test. Order: packages, the script, the images, each environment's credentials, the jobs'
+# settings, their units and timers.
+#
+# From playbooks/backups.yml, on localhost: backups_run (the jobs, the drill and the environments this run writes) and
+# backups_secrets (no_log; absent in a preview, which reads no secret and compares the credential files' presence,
+# owner and mode only: data-model.md "Files on workers").
+- name: Know what this run covers
+  ansible.builtin.set_fact:
+    backups_jobs: "{{ hostvars['localhost'].backups_run.jobs }}"
+    backups_drill: "{{ hostvars['localhost'].backups_run.drill }}"
+    backups_environments: "{{ hostvars['localhost'].backups_run.environments }}"
+    backups_skip: "{{ drill | default('none') == 'skip-postgres-staging' }}"
+
+# data-model.md "Backup job": the times come from the model.
+- name: Their units
+  ansible.builtin.set_fact:
+    backups_units: >-
+      {{ backups_units | default([]) + [{
+           'job': item.job,
+           'description': item.description | default('Copy the ' ~ item.environment ~ ' ' ~ item.engine ~ ' databases'),
+           'command': item.command | default('dump ' ~ item.job),
+           'calendar': item.calendar | default('*-*-* ' ~ item.time ~ ':00 UTC'),
+         }] }}
+  loop: >-
+    {{ backups_jobs + ([backups_drill | combine({
+         'description': 'Restore last night\'s prod copies into scratch databases, check and remove them',
+         'command': 'drill', 'calendar': backups_drill.time})] if backups_drill else []) }}
+  loop_control:
+    label: "{{ item.job }}"
+
+- name: Packages
+  ansible.builtin.import_tasks: packages.yml
+
+- name: The images, by digest
+  ansible.builtin.import_tasks: images.yml
+
+- name: Each environment's credentials
+  ansible.builtin.include_tasks: credentials.yml
+  loop: "{{ backups_environments }}"
+  loop_control:
+    loop_var: backups_environment
+
+- name: The jobs' settings, units and timers
+  ansible.builtin.import_tasks: jobs.yml

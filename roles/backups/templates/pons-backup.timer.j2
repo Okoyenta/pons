@@ -1,0 +1,12 @@
+# Written by pons (spec 005, data-model.md "Backup job"). Persistent: a night missed while workers was off runs when it
+# starts again.
+[Unit]
+Description={{ unit.description }}, on schedule (pons)
+
+[Timer]
+OnCalendar={{ unit.calendar }}
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

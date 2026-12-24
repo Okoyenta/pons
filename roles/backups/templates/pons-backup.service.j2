@@ -1,0 +1,14 @@
+# Written by pons (spec 005, data-model.md "Backup job"). Started by its timer, or by the backups workflow's `start`.
+[Unit]
+Description={{ unit.description }} (pons)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pons-backup {{ unit.command }}
+MemoryMax={{ backups_memory }}
+TimeoutStartSec={{ backups_timeout }}
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true

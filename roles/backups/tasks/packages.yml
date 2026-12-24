@@ -1,0 +1,43 @@
+# research.md R2: compression on the host, from Ubuntu's main archive (covered by the daily security updates).
+- name: Compression
+  ansible.builtin.apt:
+    name: zstd
+    state: present
+
+- name: The script
+  ansible.builtin.copy:
+    src: pons-backup
+    dest: /usr/local/sbin/pons-backup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Its folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ backups_config_folder | dirname }}"
+    - "{{ backups_work_folder | dirname }}"
+    - "{{ backups_work_folder }}"
+
+# Readable, so the jobs' settings (no secret) can be shown by the runbook's steps without root.
+- name: The jobs' settings folder
+  ansible.builtin.file:
+    path: "{{ backups_config_folder }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: uat's store, a folder on uat itself (research.md R14)
+  ansible.builtin.file:
+    path: "{{ backups_uat_store }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: target == 'uat'

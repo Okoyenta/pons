@@ -11,8 +11,8 @@ refusal rules) are importable and tested in `tests/test_pons_backup.py`.
 | `pons-backup dump <job>` | `pons-backup-<job>.service` | Dumps each database of `/etc/pons/backups/<job>.json`, counts rows, compresses, stores copy and manifest, reports (research.md R3, R4, R6) |
 | `pons-backup dump <job> --rehearse-failure` | `backups` workflow, `start: postgres-staging-failure` | As above, but fails after the first dump and before any upload: nothing stored, `/fail` sent (R16) |
 | `pons-backup drill` | `pons-backup-restore-drill.service`; `backups` workflow `start: restore-drill` | research.md R8 |
-| `pons-backup restore --copy <name\|latest> --database <db> --into <target db>` | `playbooks/restore.yml` | research.md R9; refuses per the rules below |
-| `pons-backup list <job>` | runbook, by `restore` preview | Prints the copies of a job's databases in its store: name, size, age |
+| `pons-backup restore --database <db> --into <target db> [--copy <name\|latest>] [--login <name> --login-file <path>] [--check-only]` | `playbooks/restore.yml` | research.md R9; refuses per the rules below. Into a database of the model, as its own login from the file the playbook wrote; `--check-only` (the preview) prints the copy's manifest and the rules' answer, and restores nothing |
+| `pons-backup list <job>` | runbook, by `restore` preview | Prints the copies of a job's databases in its store: name and age |
 
 Every command takes the lock `/run/pons-backup.lock` (waits up to 2 hours), and works in `/var/lib/pons-backup/work/`,
 which it empties at the end, success or failure.
@@ -54,9 +54,15 @@ A restore is refused (exit 3) unless all of these hold:
   "image": "mysql:8.4@sha256:…",
   "rclone_image": "rclone/rclone:…@sha256:…",
   "host": "10.10.2.20",
-  "port": 3306
+  "port": 3306,
+  "network": "bridge",
+  "restorable": ["lumen_prod", "keycloak"]
 }
 ```
+
+`restorable`: the model's databases of the copy's side that a restore may fill (contracts "Restore rules", rule 1).
+`network`: the PostgreSQL jobs' is `databases_default`, the AI database's own, with `host` `postgres`. On uat, `store` is
+a path and `store_mount` the folder that holds it.
 
 No secret is in this file. The repository check holds that each job's `credentials` folder is its own environment's
 (`keycloak`'s job is prod's).

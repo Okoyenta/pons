@@ -1,0 +1,3 @@
+{% for login in backups_postgres %}
+{{ backups_connections.postgres.host }}:{{ backups_connections.postgres.port }}:*:{{ login.user }}:{{ login.password | replace('\\', '\\\\') | replace(':', '\\:') }}
+{% endfor %}

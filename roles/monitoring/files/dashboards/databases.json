@@ -1,7 +1,7 @@
 {
   "uid": "databases",
   "title": "Databases",
-  "description": "The managed MySQL and the AI database (spec 004): up or down, connections against the limit, size.",
+  "description": "The managed MySQL and the AI database (spec 004): up or down, connections against the limit, size; the backups and the drill (spec 005).",
   "editable": false,
   "tags": [
     "pons"
@@ -223,6 +223,159 @@
         },
         "overrides": []
       }
+    },
+    {
+      "title": "Backups: hours since each job's last success",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Spec 005. BackupLate fires past 26 hours (the drill: 32 days).",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "(time() - pons_backup_last_success_timestamp_seconds) / 3600",
+          "legendFormat": "{{backup}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "id": 6
+    },
+    {
+      "title": "Backups: last drill, per database",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "pons_backup_database_ok{backup=\"restore-drill\"}",
+          "legendFormat": "{{database}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "failed",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "restored and checked",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 7
+    },
+    {
+      "title": "Backups: bytes each job stored",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "pons_backup_stored_bytes{backup!=\"restore-drill\"}",
+          "legendFormat": "{{backup}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "id": 8
+    },
+    {
+      "title": "Backups: the stores' totals, against 7 GiB of the free 10 GB",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "pons_backup_store_bytes",
+          "legendFormat": "{{store}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "vector(7 * 1024 * 1024 * 1024)",
+          "legendFormat": "alert line",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "id": 9
     }
   ]
 }

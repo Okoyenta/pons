@@ -1,0 +1,116 @@
+# Restore one copy into a scratch database or an empty database of the model (spec 005, contracts/workflows.md,
+# research.md R9). Shows the copy and whether the rules accept the target, waits for the owner where the target's
+# environment asks for it, then restores and checks. Runbook: backup-restore-*, backup-recover-*.
+name: restore
+run-name: restore ${{ inputs.database }} into ${{ inputs.into }} (${{ inputs.target }}, ${{ inputs.copy }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Whose login the database restored into has: prod, staging, or shared for keycloak"
+        type: choice
+        required: true
+        options: [prod, staging, shared]
+      database:
+        description: The copied database, as the model names it (lumen_prod)
+        type: string
+        required: true
+      copy:
+        description: "latest, or engine/database/timestamp (mysql/lumen_prod/20261224T020003Z)"
+        type: string
+        required: true
+        default: latest
+      into:
+        description: "Its scratch database (lumen_prod_drill), or an empty database of the model (lumen_prod, lumen_prod_2)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Show the copy, and whether the rules accept the target
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          TARGET: ${{ inputs.target }}
+          DATABASE: ${{ inputs.database }}
+          COPY: ${{ inputs.copy }}
+          INTO: ${{ inputs.into }}
+        run: |
+          set -o pipefail
+          ran=0
+          # As JSON: a free-text input cannot add a variable of its own. The playbook checks each name's form.
+          vars="$(python3 -c 'import json, os, sys; print(json.dumps({k.lower(): os.environ[k] for k in sys.argv[1:]}))' \
+            TARGET DATABASE COPY INTO)"
+          scripts/run-playbook.sh staging playbooks/restore.yml --check --extra-vars "$vars" 2>&1 \
+            | tee "$RUNNER_TEMP/preview.log" || ran=$?
+          { echo "### Restore $DATABASE into $INTO"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/preview.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+  apply:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    environment: ${{ inputs.target }}
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+
+      - name: Restore and check
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          # Opens secrets/<target>/ for this run only: the login of the database restored into.
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          TARGET: ${{ inputs.target }}
+          DATABASE: ${{ inputs.database }}
+          COPY: ${{ inputs.copy }}
+          INTO: ${{ inputs.into }}
+        run: |
+          set -o pipefail
+          ran=0
+          vars="$(python3 -c 'import json, os, sys; print(json.dumps({k.lower(): os.environ[k] for k in sys.argv[1:]}))' \
+            DATABASE COPY INTO)"
+          scripts/run-playbook.sh "$TARGET" playbooks/restore.yml --extra-vars "$vars" 2>&1 \
+            | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          { echo "### Restored $DATABASE into $INTO"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"

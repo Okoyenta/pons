@@ -107,7 +107,7 @@ replaced: {}
 | `/etc/pons/backups/<job>.json` | 0644 root | the job's databases, engine, store name, image digests, which `<env>` folder | the job's target |
 | `/etc/pons/backups/<env>/` | 0700 root | that environment's credentials | the env's target |
 | `.../<env>/store.env` | 0600 | rclone's R2 settings: key id, secret, endpoint, bucket | the env's target, from `pons-r2-backup-<env>` |
-| `.../<env>/mysql.cnf` | 0600 | `[client]` user and password of `backup_<env>` (and, prod, a `[drill]` group for `drill_prod`) | the env's target |
+| `.../<env>/mysql.cnf` | 0600 | `[client]` user and password of `backup_<env>` (and, prod, a `[client_drill]` group for `drill_prod`, read with `--defaults-group-suffix=_drill`) | the env's target |
 | `.../<env>/postgres.pgpass` | 0600 | the same for PostgreSQL | the env's target |
 | `.../<env>/heartbeat-<key>` | 0600 | one address | the env's target |
 | `/var/lib/pons-backup/work/` | 0700 root | a dump or a download, only while a job runs; removed at its end | `pons-backup` |
@@ -118,5 +118,5 @@ secret (as spec 004's preview).
 
 ## Metrics
 
-See [contracts/alerts.md](contracts/alerts.md). Labels: `job` ∈ the five jobs, `database` ∈ the model's names, `store` ∈
+See [contracts/alerts.md](contracts/alerts.md). Labels: `backup` ∈ the five jobs, `database` ∈ the model's names, `store` ∈
 {`prod`, `staging`}.
