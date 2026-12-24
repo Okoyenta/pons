@@ -1,0 +1,204 @@
+# Nightly database copies and the restore drill for one target (spec 005, contracts/workflows.md "Playbooks"). Started by
+# the backups workflow: a preview in staging, then this run in the target's environment (prod after the owner's
+# approval); also by scripts/uat-test.sh with target uat. Runbook entries: backup-*, restore-*.
+#
+# Targets: prod (the prod jobs and the drill, with prod's store key), staging (staging's), uat (the AI database's jobs
+# into a folder on uat, with throwaway logins and no heartbeat: research.md R14). `drill`: none, or
+# skip-postgres-staging with target staging (research.md R16).
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target, and read what the run needs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    backups_root: "{{ playbook_dir }}/.."
+    backups_environments: "{{ ['prod', 'staging'] if target == 'uat' else [target] }}"
+  tasks:
+    - name: Refuse any other target or drill
+      ansible.builtin.assert:
+        that:
+          - target in ['prod', 'staging', 'uat']
+          - drill | default('none') in ['none', 'skip-postgres-staging']
+          - drill | default('none') == 'none' or target == 'staging'
+        fail_msg: >-
+          target: {{ target }}, drill: {{ drill | default('none') }} is not allowed. Use prod, staging or uat; drill
+          skip-postgres-staging only with target staging.
+        quiet: true
+
+    - name: Know the model
+      ansible.builtin.set_fact:
+        backups_model: >-
+          {{ lookup('ansible.builtin.pipe', 'python3 ' ~ backups_root ~ '/scripts/databases_model.py ' ~ backups_root)
+             | from_json }}
+
+    # contracts/jobs.md "Restore rules": a prod copy may go into a prod or shared database, a staging copy into a
+    # staging one. uat's test copies prod's and staging's AI database, with no heartbeat.
+    - name: The jobs of this target, each with the databases a copy of it may be restored into
+      ansible.builtin.set_fact:
+        backups_jobs: >-
+          {{ backups_jobs | default([]) + [item | combine({
+               'restorable': backups_model[item.engine].databases
+                             | selectattr('environment', 'in', ['prod', 'shared'] if item.environment == 'prod'
+                                                                else ['staging'])
+                             | map(attribute='name') | list,
+             }) | combine({'heartbeat': none} if target == 'uat' else {})] }}
+      loop: "{{ backups_model.backups.jobs }}"
+      loop_control:
+        label: "{{ item.job }}"
+      when: item.target == target or (target == 'uat' and item.engine == 'postgres')
+
+    - name: The drill, for prod (and uat's test, on its AI database only)
+      ansible.builtin.set_fact:
+        backups_run:
+          jobs: "{{ backups_jobs }}"
+          drill: >-
+            {{ (backups_model.backups.drill | combine({'environment': 'prod'})
+                | combine({'heartbeat': none, 'jobs': ['postgres-prod']} if target == 'uat' else {}))
+               if target in ['prod', 'uat'] else none }}
+          environments: "{{ backups_environments }}"
+
+    # The drill logs in as drill_prod (spec 005, research.md R7), which `passwords` switches on with drill_logins.
+    - name: Stop if the drill's logins are not switched on
+      ansible.builtin.assert:
+        that: >-
+          (backups_model.mysql.logins + backups_model.postgres.logins) | selectattr('name', '==', 'drill_prod')
+          | list | length == 2
+        fail_msg: >-
+          The drill's logins are not in the model. Run passwords with drill_logins and merge its pull request, then
+          databases for prod (runbook database-password-missing).
+        quiet: true
+      when: target in ['prod', 'uat']
+
+    # The logins whose passwords this run writes to the server: each environment's backup login, and prod's drill's.
+    - name: The logins this run writes
+      ansible.builtin.set_fact:
+        backups_logins: >-
+          {{ ((backups_model.mysql.logins if target != 'uat' else []) + backups_model.postgres.logins)
+             | selectattr('kind', 'in', ['backup', 'drill'])
+             | selectattr('target', 'in', backups_environments) | list }}
+        # terra's docs/pons/backup-heartbeats.md: each job's key and its secret.
+        backups_heartbeats: >-
+          {{ (backups_run.jobs + ([backups_run.drill] if backups_run.drill else []))
+             | map(attribute='heartbeat') | select | list }}
+
+    # Never in a log: each task is no_log, and the values stay in this run's memory (contracts/workflows.md, "Secret
+    # handling"). A preview reads none of them. The heartbeat secrets are in the production vault for both targets.
+    - name: Read the store key from the vault
+      ansible.builtin.command:
+        argv: [python3, "{{ backups_root }}/scripts/read_secret.py", prod, "pons-r2-backup-{{ target }}"]
+      register: backups_store_read
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when: target != 'uat' and not ansible_check_mode
+
+    - name: Read the heartbeat addresses from the vault
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ backups_root }}/scripts/read_secret.py"
+          - prod
+          - >-
+            pons-betterstack-{{ 'restore-drill' if item == 'restore_drill'
+                                else 'backup-' ~ item | replace('_', '-') }}
+      register: backups_heartbeat_read
+      changed_when: false
+      failed_when: false
+      no_log: true
+      loop: "{{ backups_heartbeats }}"
+      when: target != 'uat' and not ansible_check_mode
+
+    # Their error lines name the secret and the cloud's status, never a value (scripts/read_secret.py). no_log hides
+    # the reader's error with its output, so this shows only stderr, never stdout.
+    - name: Stop if the store key could not be read
+      ansible.builtin.fail:
+        msg: "{{ backups_store_read.stderr_lines[-3:] | join(' / ') }}"
+      when: target != 'uat' and not ansible_check_mode and backups_store_read.rc != 0
+
+    - name: Stop if a heartbeat address could not be read
+      ansible.builtin.fail:
+        msg: >-
+          {{ backups_heartbeat_read.results | rejectattr('rc', '==', 0) | map(attribute='stderr_lines')
+             | map('last') | join(' / ') }}
+      when: >-
+        target != 'uat' and not ansible_check_mode
+        and backups_heartbeat_read.results | rejectattr('rc', '==', 0) | list | length > 0
+
+    - name: Keep the store key and the addresses
+      ansible.builtin.set_fact:
+        backups_store: "{{ backups_store_read.stdout | from_json }}"
+        backups_addresses: >-
+          {{ dict(backups_heartbeats | zip(backups_heartbeat_read.results | map(attribute='stdout')
+                                           | map('from_json') | map(attribute='url'))) }}
+      no_log: true
+      when: target != 'uat' and not ansible_check_mode
+
+    - name: Check the store key is for this target's store, and each address is one
+      ansible.builtin.assert:
+        that:
+          - backups_store.access_key_id is string and backups_store.access_key_id | length > 0
+          - backups_store.secret_access_key is string and backups_store.secret_access_key | length > 0
+          - backups_store.endpoint is match('^https://')
+          - backups_store.bucket == 'ai-backups-' ~ target
+          - backups_addresses.values() | reject('match', '^https://[^\s]+$') | list | length == 0
+        fail_msg: >-
+          pons-r2-backup-{{ target }} is missing a field or names another store than ai-backups-{{ target }}, or a
+          heartbeat secret holds no https address; values are not shown
+        quiet: true
+      no_log: true
+      when: target != 'uat' and not ansible_check_mode
+
+    - name: Open this target's backup and drill passwords (only its own age key is in this run)
+      ansible.builtin.set_fact:
+        backups_passwords: >-
+          {{ backups_passwords | default({}) | combine({item.engine ~ '/' ~ item.name:
+             (lookup('community.sops.sops', backups_root ~ '/' ~ item.file) | from_yaml).password}) }}
+      loop: "{{ backups_logins }}"
+      loop_control:
+        label: "{{ item.file }}"
+      no_log: true
+      when: target != 'uat' and not ansible_check_mode
+
+    # The same throwaway passwords scripts/uat-test.sh's databases runs made, kept on the runner for the job.
+    - name: Read uat's throwaway passwords
+      ansible.builtin.set_fact:
+        backups_passwords: >-
+          {{ backups_passwords | default({}) | combine({item.engine ~ '/' ~ item.name:
+             lookup('ansible.builtin.password', backups_uat_folder ~ '/' ~ item.engine ~ '-' ~ item.name,
+                    length=40, chars=['ascii_letters', 'digits'])}) }}
+      vars:
+        backups_uat_folder: "{{ lookup('ansible.builtin.env', 'RUNNER_TEMP', default='/tmp') }}/pons-uat-passwords"
+      loop: "{{ backups_logins }}"
+      loop_control:
+        label: "{{ item.engine }}/{{ item.name }}"
+      no_log: true
+      when: target == 'uat' and not ansible_check_mode
+
+    # data-model.md "Files on workers": one folder per environment, each with only its own.
+    - name: Put each environment's credentials together
+      ansible.builtin.set_fact:
+        backups_secrets: >-
+          {{ backups_secrets | default({}) | combine({item: {
+               'store': backups_store | default(none),
+               'heartbeats': backups_addresses | default({}),
+               'mysql': {'backup': {'user': 'backup_' ~ item,
+                                    'password': backups_passwords['mysql/backup_' ~ item] | default('')}}
+                        | combine({'drill': {'user': 'drill_prod', 'password': backups_passwords['mysql/drill_prod']}}
+                                  if 'mysql/drill_prod' in backups_passwords and item == 'prod' else {}),
+               'postgres': [{'user': 'backup_' ~ item, 'password': backups_passwords['postgres/backup_' ~ item]}]
+                           + ([{'user': 'drill_prod', 'password': backups_passwords['postgres/drill_prod']}]
+                              if item == 'prod' else []),
+             }}) }}
+      loop: "{{ backups_environments }}"
+      no_log: true
+      when: not ansible_check_mode
+
+- name: Install the jobs on the server
+  hosts: "{{ 'role_uat' if target | default('') == 'uat' else 'role_workers' }}"
+  become: true
+  any_errors_fatal: true
+  roles:
+    - backups

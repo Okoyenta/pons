@@ -212,9 +212,30 @@ jobs:
           # One value per line: sops --extract ends a value without a newline. --expect counts the files plus the
           # administrator, so values run together cannot pass as one found nowhere (prod run 51388562997).
           files="$(find "secrets/$TARGET" -name '*.sops.yaml' | wc -l)"
+          # Spec 005 (SC-009): this target's store key (its id and secret) and its jobs' heartbeat addresses too.
+          case "$TARGET" in
+            prod)
+              backup_secrets="pons-betterstack-backup-mysql-prod pons-betterstack-backup-postgres-prod"
+              backup_secrets+=" pons-betterstack-restore-drill"
+              ;;
+            staging) backup_secrets="pons-betterstack-backup-mysql-staging pons-betterstack-backup-postgres-staging" ;;
+            *) backup_secrets="" ;;
+          esac
+          store=0
+          if [[ "$TARGET" != shared ]]; then store=2; fi
+          extra="$(( store + $(wc -w <<< "$backup_secrets") ))"
           {
             find "secrets/$TARGET" -name '*.sops.yaml' -print0 | sort -z \
               | while IFS= read -r -d '' file; do sops decrypt --extract '["password"]' "$file"; echo; done
             OCI_CONFIG_FILE="$work/oci.config" python3 scripts/read_secret.py prod pons-mysql-admin \
               | python3 -c 'import json, sys; print(json.load(sys.stdin)["password"])'
-          } | python3 scripts/search_values.py --expect "$((files + 1))" "$RUNNER_TEMP/logs" . | tee -a "$GITHUB_STEP_SUMMARY"
+            if ((store)); then
+              OCI_CONFIG_FILE="$work/oci.config" python3 scripts/read_secret.py prod "pons-r2-backup-$TARGET" \
+                | python3 -c 'import json, sys; k = json.load(sys.stdin); print(k["access_key_id"]); print(k["secret_access_key"])'
+            fi
+            for name in $backup_secrets; do
+              OCI_CONFIG_FILE="$work/oci.config" python3 scripts/read_secret.py prod "$name" \
+                | python3 -c 'import json, sys; print(json.load(sys.stdin)["url"])'
+            done
+          } | python3 scripts/search_values.py --expect "$((files + 1 + extra))" "$RUNNER_TEMP/logs" . \
+            | tee -a "$GITHUB_STEP_SUMMARY"

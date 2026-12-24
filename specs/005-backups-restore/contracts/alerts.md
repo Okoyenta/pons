@@ -4,23 +4,24 @@
 
 | Metric | Labels | Meaning |
 |---|---|---|
-| `pons_backup_last_run_timestamp_seconds` | `job` | end of the last run, any result |
-| `pons_backup_last_success_timestamp_seconds` | `job` | end of the last fully successful run |
-| `pons_backup_last_result` | `job` | 1 success, 0 failure |
-| `pons_backup_duration_seconds` | `job` | the last run's time |
-| `pons_backup_stored_bytes` | `job` | compressed bytes the last run stored (0 for the drill) |
-| `pons_backup_database_ok` | `job`, `database` | 1 if that database was stored (or, for the drill, restored and checked) |
+| `pons_backup_last_run_timestamp_seconds` | `backup` | end of the last run, any result |
+| `pons_backup_last_success_timestamp_seconds` | `backup` | end of the last fully successful run |
+| `pons_backup_last_result` | `backup` | 1 success, 0 failure |
+| `pons_backup_duration_seconds` | `backup` | the last run's time |
+| `pons_backup_stored_bytes` | `backup` | compressed bytes the last run stored (0 for the drill) |
+| `pons_backup_database_ok` | `backup`, `database` | 1 if that database was stored (or, for the drill, restored and checked) |
 | `pons_backup_store_bytes` | `store` | the store's total after the last upload to it |
 | `pons_restore_drill_scratch_since_seconds` | none | when scratch databases were made; 0 when none exist |
 
-The collector adds `server`; no other label.
+The collector adds `server`; no other label. The job's label is `backup`, not `job`: the collector sets `job` on
+every host metric itself (`job="host"`), which would replace it.
 
 ## Rules (`roles/monitoring/files/rules/backups.yml`)
 
 | Alert | Expression (sketch) | For | Severity | Runbook |
 |---|---|---|---|---|
 | `BackupFailed` | `pons_backup_last_result == 0` | 0m | critical | `backup-failed` |
-| `BackupLate` | `time() - pons_backup_last_success_timestamp_seconds{job!="restore-drill"} > 26*3600` or `{job="restore-drill"} > 32*86400` | 15m | warning | `backup-late` |
+| `BackupLate` | `time() - pons_backup_last_success_timestamp_seconds{backup!="restore-drill"} > 26*3600` or `{backup="restore-drill"} > 32*86400` | 15m | warning | `backup-late` |
 | `RestoreDrillScratchLeft` | `pons_restore_drill_scratch_since_seconds > 0 and time() - pons_restore_drill_scratch_since_seconds > 86400` | 15m | warning | `restore-scratch-left` |
 | `BackupStoreLarge` | `sum(pons_backup_store_bytes) > 7 * 1024^3` | 1h | warning | `backup-store-large` |
 | `BackupGrewSharply` | `pons_backup_stored_bytes > 2 * avg_over_time(pons_backup_stored_bytes[7d]) and pons_backup_stored_bytes > 50e6` | 0m | warning | `backup-grew` |
@@ -33,7 +34,7 @@ A timer that stops: the five `pons-backup-*.timer` units join `monitoring_expect
 
 ## Dashboard
 
-`roles/monitoring/files/dashboards/databases.json` gains a "Backups" row: last success per job (age), stored bytes per
+`roles/monitoring/files/dashboards/databases.json` gains four panels titled "Backups: ...": last success per job (age), stored bytes per
 job over 30 days, the two stores' totals against 7 GiB, the last drill's result per database.
 
 ## Runbook entries (`docs/runbook.md`)

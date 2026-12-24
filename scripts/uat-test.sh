@@ -51,6 +51,23 @@ if ! python3 scripts/run_report.py "$work/databases-reboot.log"; then
   exit 1
 fi
 
+# Spec 005 (research.md R14): the AI database's jobs into a folder on uat, twice; the second run may change nothing.
+step "The backups"
+scripts/run-playbook.sh uat playbooks/backups.yml
+scripts/run-playbook.sh uat playbooks/backups.yml | tee "$work/backups.log"
+if ! python3 scripts/run_report.py "$work/backups.log"; then
+  echo "::error::The second backups run changed something. The backups role is not idempotent."
+  exit 1
+fi
+
+# Copies, a job with a database missing (SC-006), the drill, then runbook backup-restore-lost on ai_staging: lost,
+# made again empty by databases, filled by a restore.
+step "Copies, a failure and the drill"
+scripts/run-playbook.sh uat playbooks/uat-backups.yml --extra-vars step=copies
+step "One lost database, made again and restored"
+scripts/run-playbook.sh uat playbooks/databases.yml
+scripts/run-playbook.sh uat playbooks/uat-backups.yml --extra-vars step=restore
+
 step "Containers and the firewall"
 scripts/run-playbook.sh uat playbooks/uat-after.yml
 

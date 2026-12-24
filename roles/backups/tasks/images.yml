@@ -1,0 +1,8 @@
+# research.md R2. The PostgreSQL client is the AI database's own image, which spec 004's run pulls already.
+- name: The MySQL client and rclone
+  community.docker.docker_image_pull:
+    name: "{{ item }}"
+    pull: not_present
+  loop: >-
+    {{ ([backups_images.mysql] if backups_jobs | selectattr('engine', '==', 'mysql') | list else [])
+       + [backups_images.rclone] }}

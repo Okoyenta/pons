@@ -20,3 +20,5 @@ scripts/server_level.py
 scripts/server-level-paths.txt
 .github/workflows/server.yml
 .github/workflows/uat-required.yml
+roles/backups/
+playbooks/backups.yml

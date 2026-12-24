@@ -10,8 +10,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 FILES = ROOT / "roles/monitoring/files"
 SEVERITIES = {"critical", "warning"}
-# Labels a summary may use: data-model.md, Label set.
-LABELS = {"server", "env", "project", "service", "unit", "job", "engine"}
+# Labels a summary may use: data-model.md, Label set; `backup`, one of five jobs (spec 005, contracts/alerts.md).
+LABELS = {"server", "env", "project", "service", "unit", "job", "engine", "backup"}
 
 
 def rules():

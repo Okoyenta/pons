@@ -1,0 +1,174 @@
+# Restore one copy into a scratch database or an empty database of the model (spec 005, research.md R9, contracts/jobs.md
+# "Restore rules"). Started by the restore workflow: a preview in staging, then this run in the target's environment
+# (prod and shared after the owner's approval). Runbook entries: backup-restore-lost, backup-restore-damaged,
+# backup-recover-workers, backup-recover-mysql.
+#
+# `database`: the copied database (lumen_prod). `copy`: latest, or <engine>/<database>/<timestamp>. `into`: that
+# database's scratch database (lumen_prod_drill, as the drill's login, kept for inspection), or an empty database of the
+# model on the copy's side, as its own login, whose password only the target's age key opens.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the inputs, and read the login the restore needs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    restore_root: "{{ playbook_dir }}/.."
+  tasks:
+    - name: Refuse any other target, or a name that is not one
+      ansible.builtin.assert:
+        that:
+          - target in ['prod', 'staging', 'shared']
+          - database is match('^[a-z][a-z0-9_]{0,63}$')
+          - into is match('^[a-z][a-z0-9_]{0,63}$')
+          - copy | default('latest') is match('^(latest|(mysql|postgres)/[a-z0-9_]+/[0-9]{8}T[0-9]{6}Z)$')
+        fail_msg: >-
+          target {{ target }}, database {{ database }}, copy {{ copy | default('latest') }}, into {{ into }}: use
+          prod, staging or shared; names of letters, digits and _; a copy as latest or engine/database/timestamp.
+        quiet: true
+
+    - name: Know the model
+      ansible.builtin.set_fact:
+        restore_model: >-
+          {{ lookup('ansible.builtin.pipe', 'python3 ' ~ restore_root ~ '/scripts/databases_model.py ' ~ restore_root)
+             | from_json }}
+
+    - name: The job that copies it
+      ansible.builtin.set_fact:
+        restore_job: "{{ restore_model.backups.jobs | selectattr('databases', 'contains', database) | first | default(none) }}"
+
+    # contracts/workflows.md: keycloak's copy is prod's, restored with target shared, whose login it is.
+    - name: Refuse a database no job copies, or the wrong target for it
+      ansible.builtin.assert:
+        that:
+          - restore_job is not none
+          - target == ('shared' if database == 'keycloak' else restore_job.environment)
+        fail_msg: >-
+          {{ database }} is {{ 'not copied by any job' if restore_job is none else 'copied by ' ~ restore_job.job }};
+          use target {{ 'shared' if database == 'keycloak' else (restore_job.environment | default('?')) }}.
+        quiet: true
+
+    # The scratch database needs no password here: the drill's login is on workers already.
+    - name: The login of the database restored into
+      ansible.builtin.set_fact:
+        restore_login: >-
+          {{ none if into == database ~ '_drill' else
+             (restore_model[restore_job.engine].logins | selectattr('kind', 'in', ['app', 'service'])
+              | selectattr('target', '==', target)
+              | selectattr(restore_job.engine == 'mysql' and 'privileges' or 'databases', 'contains',
+                           restore_job.engine == 'mysql' and into ~ '.*' or into)
+              | first | default(none)) }}
+
+    - name: Refuse a database of the model with no login of this target
+      ansible.builtin.assert:
+        that: into == database ~ '_drill' or restore_login is not none
+        fail_msg: >-
+          {{ into }} is not {{ database }}_drill nor a database of the model whose login is {{ target }}'s
+          (contracts/jobs.md "Restore rules").
+        quiet: true
+
+    - name: Open that login's password (only this target's age key is in this run)
+      ansible.builtin.set_fact:
+        restore_password: "{{ (lookup('community.sops.sops', restore_root ~ '/' ~ restore_login.file) | from_yaml).password }}"
+      no_log: true
+      when: restore_login is not none and not ansible_check_mode
+
+- name: Restore on workers
+  hosts: role_workers
+  become: true
+  any_errors_fatal: true
+  vars:
+    restore_job: "{{ hostvars['localhost'].restore_job }}"
+    restore_login: "{{ hostvars['localhost'].restore_login }}"
+    restore_arguments:
+      - /usr/local/sbin/pons-backup
+      - restore
+      - --database
+      - "{{ database }}"
+      - --into
+      - "{{ into }}"
+      - --copy
+      - "{{ copy | default('latest') }}"
+  tasks:
+    # A preview changes nothing: the job's copies, and what this restore would take.
+    - name: The copies in the store
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/pons-backup, list, "{{ restore_job.job }}"]
+      register: restore_list
+      changed_when: false
+      check_mode: false
+      when: ansible_check_mode
+
+    - name: What would be restored, and whether the rules accept it
+      ansible.builtin.command:
+        argv: "{{ restore_arguments + ['--check-only'] }}"
+      register: restore_check
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: ansible_check_mode
+
+    - name: Show them
+      ansible.builtin.debug:
+        msg: "{{ restore_list.stdout_lines[-10:] + restore_check.stdout_lines }}"
+      when: ansible_check_mode
+
+    - name: Stop if the rules refuse it
+      ansible.builtin.fail:
+        msg: "pons-backup refused it (exit {{ restore_check.rc }}); see its lines above"
+      when: ansible_check_mode and restore_check.rc != 0
+
+    - name: Restore
+      when: not ansible_check_mode
+      block:
+        - name: A run folder for the login's file
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: pons-restore.
+          register: restore_folder
+
+        - name: The login's file (MySQL option file or PostgreSQL password line)
+          ansible.builtin.copy:
+            content: >-
+              {{ '[client]\nuser=' ~ restore_login.name ~ '\npassword="'
+                 ~ restore_password | replace('\\', '\\\\') | replace('"', '\\"') ~ '"\n'
+                 if restore_job.engine == 'mysql' else
+                 'postgres:5432:*:' ~ restore_login.name ~ ':'
+                 ~ restore_password | replace('\\', '\\\\') | replace(':', '\\:') ~ '\n' }}
+            dest: "{{ restore_folder.path }}/login"
+            owner: root
+            group: root
+            mode: "0600"
+          vars:
+            restore_password: "{{ hostvars['localhost'].restore_password }}"
+          no_log: true
+          diff: false
+          when: not ansible_check_mode and restore_login is not none
+
+        - name: Restore, check and show the result
+          ansible.builtin.command:
+            argv: >-
+              {{ restore_arguments + (['--login', restore_login.name, '--login-file', restore_folder.path ~ '/login']
+                                      if restore_login is not none else []) }}
+          register: restore_ran
+          changed_when: restore_ran.rc == 0
+          failed_when: false
+
+        - name: Its lines
+          ansible.builtin.debug:
+            msg: "{{ restore_ran.stdout_lines }}"
+
+        - name: Stop if it was refused or failed
+          ansible.builtin.fail:
+            msg: >-
+              The restore ended with exit {{ restore_ran.rc }} (2 usage, 3 refused, 1 failed): see its lines above.
+              Nothing was written over a live database.
+          when: restore_ran.rc != 0
+      always:
+        - name: Remove the run folder
+          ansible.builtin.file:
+            path: "{{ restore_folder.path }}"
+            state: absent
+          when: restore_folder.path is defined

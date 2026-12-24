@@ -40,7 +40,7 @@ on:
 | Job | Environment | Does |
 |---|---|---|
 | `preview` | `staging` | lists the chosen copy, its manifest's tables and counts, and whether `into` would be accepted (contracts/jobs.md "Restore rules"); changes nothing |
-| `apply` | the target (prod and shared: owner's approval) | writes the `into` database's own password to a run folder on `workers` (0600, removed at the end, `no_log`), runs `pons-backup restore`, shows the check's result |
+| `apply` | the target (prod and shared: owner's approval) | inputs reach the playbook as JSON, so free text cannot add a variable; writes the `into` database's own password to a run folder on `workers` (0600, removed at the end, `no_log`), runs `pons-backup restore`, shows the check's result |
 
 A `keycloak` restore is target `shared` (its login's password is shared's); the copy is read with the prod store key
 already on `workers`.
@@ -51,6 +51,8 @@ already on `workers`.
 |---|---|---|
 | `playbooks/backups.yml` (new) | `role_workers`; `role_uat` with target `uat` | role `backups`; `target ∈ {prod, staging, uat}`; a preview may use `scope=all` for `drift`. Reads from the vault: `pons-r2-backup-<target>`, `pons-betterstack-backup-*` and (prod) `pons-betterstack-restore-drill`, each `no_log`. Every task that writes a credential file is `no_log` |
 | `playbooks/backups-proof.yml` (new) | `role_workers` | research.md R15 |
+| `playbooks/backups-start.yml` (new) | `role_workers` | the `backups` workflow's `start`: one job now, its journal lines |
+| `playbooks/uat-backups.yml` (new) | `role_uat` | research.md R14: copies, a missing database, the drill, a lost database restored |
 | `playbooks/restore.yml` (new) | `role_workers` | research.md R9 |
 | `playbooks/databases.yml` (changed) | as before | `drill_prod` logins and their `pg_hba.conf` lines; scratch names known to the report; `environments/replaced.yml` through the model |
 

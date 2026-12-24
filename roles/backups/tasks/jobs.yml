@@ -1,0 +1,58 @@
+# Each job of this target: its settings (no secret), its service and its timer (data-model.md "Backup job"); the drill's
+# for target prod (and uat's test). A target touches only its own jobs, so a staging run never changes prod's.
+- name: Each job's settings
+  ansible.builtin.template:
+    src: job.json.j2
+    dest: "{{ backups_config_folder }}/{{ item.job }}.json"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    backups_job_config: >-
+      {{ item | combine({
+           'credentials': backups_config_folder ~ '/' ~ item.environment,
+           'image': backups_images.mysql if item.engine == 'mysql' else backups_postgres_image,
+           'rclone_image': backups_images.rclone,
+           'host': backups_connections[item.engine].host,
+           'port': backups_connections[item.engine].port,
+           'network': backups_connections[item.engine].network,
+         } | combine({'store': '/store/' ~ item.store, 'store_mount': backups_uat_store} if target == 'uat' else {})) }}
+  loop: "{{ backups_jobs }}"
+  loop_control:
+    label: "{{ item.job }}"
+
+- name: The drill's settings
+  ansible.builtin.copy:
+    content: "{{ backups_drill | combine({'credentials': backups_config_folder ~ '/' ~ backups_drill.environment})
+                 | to_nice_json(indent=2) }}\n"
+    dest: "{{ backups_config_folder }}/restore-drill.json"
+    owner: root
+    group: root
+    mode: "0644"
+  when: backups_drill is not none
+
+- name: The units
+  ansible.builtin.template:
+    src: "pons-backup.{{ item.1 }}.j2"
+    dest: "/etc/systemd/system/pons-backup-{{ item.0.job }}.{{ item.1 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ backups_units | product(['service', 'timer']) | list }}"
+  loop_control:
+    label: "pons-backup-{{ item.0.job }}.{{ item.1 }}"
+  vars:
+    unit: "{{ item.0 }}"
+  register: backups_unit_files
+
+# research.md R16: `drill` skip-postgres-staging stops that one until a run with `drill` none.
+- name: The timers run
+  ansible.builtin.systemd_service:
+    name: "pons-backup-{{ item.job }}.timer"
+    daemon_reload: "{{ backups_unit_files is changed }}"
+    enabled: "{{ not (backups_skip and item.job == 'postgres-staging') }}"
+    state: "{{ 'stopped' if backups_skip and item.job == 'postgres-staging' else 'started' }}"
+  loop: "{{ backups_units }}"
+  loop_control:
+    label: "pons-backup-{{ item.job }}.timer"
+  when: not (ansible_check_mode and backups_unit_files is changed)

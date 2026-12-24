@@ -1,0 +1,31 @@
+# Nightly database copies and the monthly restore drill on workers (spec 005). Which jobs, databases and logins is not
+# here: scripts/databases_model.py says it, and playbooks/backups.yml hands its jobs to this role as `backups_jobs`.
+
+# research.md R2, V1. Pinned by the digest of each multi-architecture index, both of which list linux/arm64 (checked
+# 2026-12-24). The PostgreSQL client is the AI database's own image, databases_image (spec 004).
+backups_images:
+  # mysql:8.4, which was 8.4.13 that day: the LTS client, for the managed MySQL's 8.4 and 9.x servers.
+  mysql: mysql@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+  # rclone/rclone:1.76.1
+  rclone: rclone/rclone@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+
+# The PostgreSQL client: the AI database's own image (research.md R2), read from spec 004's role so the digest is kept in
+# one place.
+backups_postgres_image: >-
+  {{ (lookup('ansible.builtin.file', role_path ~ '/../databases/defaults/main.yml') | from_yaml).databases_image }}
+
+backups_config_folder: /etc/pons/backups
+backups_work_folder: /var/lib/pons-backup/work
+# research.md R14: uat's store, a folder on uat itself. uat holds no store key.
+backups_uat_store: /var/lib/pons-backup/uat-store
+
+# research.md R13: each unit, and each container it starts.
+backups_memory: 256M
+# A job that runs longer than this is stopped, and its silence is the alert.
+backups_timeout: 4h
+
+# contracts/jobs.md "Job configuration": where each engine's client connects from its container.
+backups_connections:
+  mysql: {host: "{{ mysql_address }}", port: 3306, network: bridge}
+  # The AI database's own network (Compose project `databases`), inside 172.16.0.0/12, which its pg_hba.conf admits.
+  postgres: {host: postgres, port: 5432, network: databases_default}

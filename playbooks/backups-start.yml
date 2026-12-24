@@ -1,0 +1,75 @@
+# Start one backup job now, wait for it and show its journal lines (spec 005, contracts/workflows.md, the backups
+# workflow's `start`). The lines hold names, sizes, counts and results only (contracts/jobs.md "What it prints").
+#
+# `start`: mysql or postgres (that engine's job of the target), restore-drill (target prod), postgres-staging-failure
+# (target staging: the job once with --rehearse-failure, which stores nothing and reports a failure; research.md R16).
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check what to start
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Refuse any other target or job
+      ansible.builtin.assert:
+        that:
+          - target in ['prod', 'staging']
+          - start in ['mysql', 'postgres', 'restore-drill', 'postgres-staging-failure']
+          - start != 'restore-drill' or target == 'prod'
+          - start != 'postgres-staging-failure' or target == 'staging'
+        fail_msg: >-
+          start: {{ start }} with target: {{ target }} is not allowed. restore-drill is prod's,
+          postgres-staging-failure staging's.
+        quiet: true
+
+- name: Start it on workers
+  hosts: role_workers
+  become: true
+  any_errors_fatal: true
+  vars:
+    backups_unit: >-
+      {{ 'pons-backup-restore-drill' if start == 'restore-drill'
+         else 'pons-backup-rehearse' if start == 'postgres-staging-failure'
+         else 'pons-backup-' ~ start ~ '-' ~ target }}
+  tasks:
+    - name: Note the time, for the journal
+      ansible.builtin.command: date -u +%Y-%m-%dT%H:%M:%SZ
+      register: backups_started
+      changed_when: false
+
+    - name: Run the job and wait for it
+      ansible.builtin.command:
+        argv: "{{ backups_command }}"
+      vars:
+        # The rehearsal runs as its own unit with the same limit, so the timer's unit keeps its last result.
+        backups_command: >-
+          {{ ['systemd-run', '--wait', '--collect', '--unit', backups_unit, '--property=MemoryMax=256M',
+              '/usr/local/sbin/pons-backup', 'dump', 'postgres-staging', '--rehearse-failure']
+             if start == 'postgres-staging-failure' else ['systemctl', 'start', backups_unit ~ '.service'] }}
+      register: backups_ran
+      changed_when: true
+      failed_when: false
+
+    - name: Its journal lines
+      ansible.builtin.command:
+        argv: [journalctl, --unit, "{{ backups_unit }}", --since, "{{ backups_started.stdout }}", --output, cat,
+               --no-pager]
+      register: backups_journal
+      changed_when: false
+
+    - name: Show them
+      ansible.builtin.debug:
+        msg: "JOURNAL | {{ item }}"
+      loop: "{{ backups_journal.stdout_lines }}"
+
+    - name: Stop if the job failed (expected for postgres-staging-failure)
+      ansible.builtin.fail:
+        msg: "{{ backups_unit }} ended with exit {{ backups_ran.rc }}: see its lines above and runbook backup-failed"
+      when: backups_ran.rc != 0 and start != 'postgres-staging-failure'
+
+    - name: Stop if the rehearsal did not fail
+      ansible.builtin.fail:
+        msg: The rehearsal succeeded, which it must not; nothing was proved (research.md R16).
+      when: backups_ran.rc == 0 and start == 'postgres-staging-failure'

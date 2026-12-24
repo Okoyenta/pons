@@ -1,0 +1,1008 @@
+#!/usr/bin/env python3
+"""Nightly database copies, the restore drill and restores, on workers (spec 005, contracts/jobs.md).
+
+usage: pons-backup dump <job> [--rehearse-failure]
+       pons-backup drill
+       pons-backup restore --database <db> --into <db> [--copy <name>|latest] [--login <name> --login-file <path>]
+                           [--check-only]
+       pons-backup list <job>
+
+Written by pons (roles/backups). Standard library only. Every command takes /run/pons-backup.lock, so two never run
+at once, and works in /var/lib/pons-backup/work/, which it empties at the end.
+
+What it prints (the journal): names, steps, results, sizes, counts and seconds. Never a row of data, a password, a
+store key or a heartbeat address: passwords and keys reach the clients through files mounted into their containers,
+and a heartbeat address is read from its file inside this process.
+
+exit 0 success; 1 a database failed (the others were still stored); 2 wrong usage or configuration; 3 refused (a
+restore rule, a name that exists, no room); 4 the lock was not free within 2 hours.
+"""
+
+import contextlib
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+CONFIG = Path("/etc/pons/backups")
+WORK = Path("/var/lib/pons-backup/work")
+METRICS = Path("/var/lib/pons/metrics")
+LOCK = Path("/run/pons-backup.lock")
+LOCK_WAIT = 2 * 3600
+MEMORY = "256m"
+# research.md R8: a drill restores copies younger than this.
+DRILL_MAX_AGE = 26 * 3600
+# The managed MySQL holds 50 GiB (terra's MySQL.Free).
+MYSQL_SPACE = 50 * 1024**3
+PROMETHEUS = "http://127.0.0.1:9090/api/v1/query"
+STAMP = "%Y%m%dT%H%M%SZ"
+NAME = re.compile(r"(mysql|postgres)/([a-z0-9_]+)/(\d{8}T\d{6}Z)\.(sql\.zst|json)")
+DATABASE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+HEARTBEAT_TRIES = (10, 30, 90)
+
+OK, FAILED, USAGE, REFUSED, LOCKED = 0, 1, 2, 3, 4
+
+
+class Refused(Exception):
+    """A rule says no: exit 3."""
+
+
+class Usage(Exception):
+    """Wrong usage or configuration: exit 2."""
+
+
+def log(**fields):
+    """One journal line of key=value pairs. Values are names, counts and results only."""
+    print(" ".join(f"{key}={value}" for key, value in fields.items()), flush=True)
+
+
+ERROR_LINE = re.compile(r"\b(ERROR|CRITICAL|FATAL|error|failed|Failed)\b")
+
+
+def first_line(text):
+    """A client's error reduced to one line, so a long message cannot carry more than its cause: the first line that
+    names an error, or else the first line. Notices printed before the error (rclone's) are passed over."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    errors = [line for line in lines if ERROR_LINE.search(line)]
+    return ((errors or lines or ["no message"])[0])[:200]
+
+
+class StoreError(RuntimeError):
+    """rclone failed. str() is its error line; `missing` says whether the folder asked for does not exist yet."""
+
+    def __init__(self, stderr):
+        super().__init__(first_line(stderr))
+        self.missing = "directory not found" in stderr
+
+
+# Row counting (research.md R3). A dump is read line by line as it streams past; the counts are the dump's own, so
+# they describe the database at the one moment the dump saw.
+
+
+def _unquote_mysql(name):
+    return name.replace("``", "`")
+
+
+class MysqlCounter:
+    """Counts rows of a `mysqldump --skip-extended-insert` dump: one `INSERT INTO` line per row."""
+
+    TABLE = re.compile(rb"^CREATE TABLE `((?:[^`]|``)+)` \(")
+    INSERT = re.compile(rb"^INSERT INTO `((?:[^`]|``)+)` VALUES ")
+    VIEW_COMMENT = re.compile(rb"^-- (?:Temporary|Final) view structure for view `((?:[^`]|``)+)`")
+    VIEW = re.compile(rb"^/\*!50001 CREATE .*VIEW `((?:[^`]|``)+)`")
+
+    def __init__(self):
+        self.tables = {}
+        self.views = set()
+
+    def feed(self, line):
+        if line.startswith(b"INSERT INTO "):
+            match = self.INSERT.match(line)
+            if match:
+                name = _unquote_mysql(match.group(1).decode())
+                self.tables[name] = self.tables.get(name, 0) + 1
+            return
+        for pattern in (self.VIEW_COMMENT, self.VIEW):
+            match = pattern.match(line)
+            if match:
+                name = _unquote_mysql(match.group(1).decode())
+                self.views.add(name)
+                self.tables.pop(name, None)
+                return
+        match = self.TABLE.match(line)
+        if match:
+            name = _unquote_mysql(match.group(1).decode())
+            if name not in self.views:
+                self.tables.setdefault(name, 0)
+
+
+class PostgresCounter:
+    """Counts rows of a plain `pg_dump`: one line per row inside each `COPY ... FROM stdin;` block, up to `\\.`."""
+
+    _IDENT = rb'(?:"(?:[^"]|"")+"|[^\s."(]+)'
+    TABLE = re.compile(rb"^CREATE (?:UNLOGGED )?TABLE (" + _IDENT + rb"\." + _IDENT + rb")")
+    VIEW = re.compile(rb"^CREATE (?:MATERIALIZED )?VIEW (" + _IDENT + rb"\." + _IDENT + rb")")
+    COPY = re.compile(rb"^COPY (" + _IDENT + rb"\." + _IDENT + rb")(?: \([^)]*\))? FROM stdin;")
+
+    def __init__(self):
+        self.tables = {}
+        self.views = set()
+        self._copying = None
+
+    def feed(self, line):
+        if self._copying is not None:
+            if line.rstrip(b"\r\n") == b"\\.":
+                self._copying = None
+            else:
+                self.tables[self._copying] = self.tables.get(self._copying, 0) + 1
+            return
+        match = self.COPY.match(line)
+        if match:
+            self._copying = match.group(1).decode()
+            self.tables.setdefault(self._copying, 0)
+            return
+        match = self.TABLE.match(line)
+        if match:
+            self.tables.setdefault(match.group(1).decode(), 0)
+            return
+        match = self.VIEW.match(line)
+        if match:
+            self.views.add(match.group(1).decode())
+
+
+COUNTERS = {"mysql": MysqlCounter, "postgres": PostgresCounter}
+
+# research.md R8: a restoring login may not act as another, so a MySQL dump's DEFINER clauses are dropped on the way.
+DEFINER = re.compile(rb"DEFINER=`(?:[^`]|``)*`@`(?:[^`]|``)*`\s?")
+
+
+def strip_definer(line):
+    return DEFINER.sub(b"", line) if b"DEFINER=" in line else line
+
+
+def prepare_line(engine, line):
+    """A line of a copy as it is fed to a restore: MySQL's without DEFINER; PostgreSQL's without the extension's comment,
+    which only the extension's owner may set, and which a restoring login is not."""
+    if engine == "mysql":
+        return strip_definer(line)
+    return b"" if line.startswith(b"COMMENT ON EXTENSION ") else line
+
+
+# Names and manifests (research.md R4, data-model.md "Backup (object pair)", "Manifest").
+
+
+def object_names(engine, database, taken_at):
+    stamp = taken_at.strftime(STAMP)
+    base = f"{engine}/{database}/{stamp}"
+    return f"{base}.sql.zst", f"{base}.json"
+
+
+def parse_name(name):
+    """(engine, database, taken_at, kind) of an object name, or None."""
+    match = NAME.fullmatch(name)
+    if not match:
+        return None
+    taken = datetime.datetime.strptime(match.group(3), STAMP).replace(tzinfo=datetime.UTC)
+    return match.group(1), match.group(2), taken, match.group(4)
+
+
+def newest_copy(names, engine, database):
+    """The name of the newest copy of a database that has its manifest beside it, or None."""
+    copies, manifests = {}, set()
+    for name in names:
+        parsed = parse_name(name)
+        if parsed is None or parsed[:2] != (engine, database):
+            continue
+        if parsed[3] == "json":
+            manifests.add(parsed[2])
+        else:
+            copies[parsed[2]] = name
+    complete = [taken for taken in copies if taken in manifests]
+    return copies[max(complete)] if complete else None
+
+
+def manifest(job, database, taken_at, object_name, digest, compressed, plain, counter, collation, versions, seconds):
+    return {
+        "format": 1,
+        "engine": job["engine"],
+        "database": database,
+        "environment": "shared" if database == "keycloak" or database.startswith("keycloak_") else job["environment"],
+        "taken_at": taken_at.strftime(STAMP),
+        "object": object_name,
+        "sha256": digest,
+        "compressed_bytes": compressed,
+        "plain_bytes": plain,
+        "collation": collation,
+        "tables": dict(sorted(counter.tables.items())),
+        "views": sorted(counter.views),
+        "client": versions.get("client", ""),
+        "server": versions.get("server", ""),
+        "duration_seconds": round(seconds, 1),
+    }
+
+
+def compare(manifest_tables, found_tables):
+    """The differences between a manifest's tables and a restored database's, as readable lines; [] when equal."""
+    lines = []
+    for table in sorted(set(manifest_tables) | set(found_tables)):
+        want, got = manifest_tables.get(table), found_tables.get(table)
+        if want is None:
+            lines.append(f"{table}: not in the copy")
+        elif got is None:
+            lines.append(f"{table}: missing after the restore")
+        elif want != got:
+            lines.append(f"{table}: {got} rows, the copy had {want}")
+    return lines
+
+
+# Restore rules (contracts/jobs.md "Restore rules").
+
+
+def scratch_name(database):
+    return f"{database}_drill"
+
+
+def check_restore_target(job, database, into):
+    """Which login a restore into `into` uses: "drill" for the copy's scratch database, "own" for an empty database
+    of the model on the copy's side. Anything else is refused. Emptiness is checked later, on the server."""
+    if database not in job["databases"]:
+        raise Refused(f"{database} is not copied by {job['job']}")
+    if not DATABASE.fullmatch(into):
+        raise Refused(f"{into!r} is not a database name")
+    if into == scratch_name(database):
+        if job["environment"] != "prod":
+            raise Refused("only prod copies have scratch databases")
+        return "drill"
+    if into in job.get("restorable", []):
+        return "own"
+    side = "the prod side" if job["environment"] == "prod" else "staging"
+    raise Refused(f"{into} is not {scratch_name(database)} or a database of {side} in the repository")
+
+
+# Metrics (contracts/alerts.md "Metrics").
+
+LAST_SUCCESS = re.compile(
+    r'^pons_backup_last_success_timestamp_seconds\{backup="[^"]+"\} (\d+(?:\.\d+)?)$', re.MULTILINE
+)
+
+
+def previous_success(path):
+    try:
+        match = LAST_SUCCESS.search(path.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+    return float(match.group(1)) if match else None
+
+
+def metrics_text(job_name, ended, succeeded, seconds, stored, databases_ok, last_success):
+    lines = [
+        "# Written by pons-backup (spec 005, contracts/alerts.md).",
+        "# TYPE pons_backup_last_run_timestamp_seconds gauge",
+        f'pons_backup_last_run_timestamp_seconds{{backup="{job_name}"}} {int(ended)}',
+        "# TYPE pons_backup_last_result gauge",
+        f'pons_backup_last_result{{backup="{job_name}"}} {1 if succeeded else 0}',
+        "# TYPE pons_backup_duration_seconds gauge",
+        f'pons_backup_duration_seconds{{backup="{job_name}"}} {round(seconds, 1)}',
+        "# TYPE pons_backup_stored_bytes gauge",
+        f'pons_backup_stored_bytes{{backup="{job_name}"}} {stored}',
+    ]
+    if last_success is not None:
+        lines += [
+            "# TYPE pons_backup_last_success_timestamp_seconds gauge",
+            f'pons_backup_last_success_timestamp_seconds{{backup="{job_name}"}} {int(last_success)}',
+        ]
+    lines.append("# TYPE pons_backup_database_ok gauge")
+    lines += [
+        f'pons_backup_database_ok{{backup="{job_name}",database="{name}"}} {1 if ok else 0}'
+        for name, ok in sorted(databases_ok.items())
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write_metrics(name, text, folder=METRICS):
+    """Atomically, so the collector never reads half a file."""
+    folder.mkdir(parents=True, exist_ok=True)
+    temporary = folder / f".{name}.prom.tmp"
+    temporary.write_text(text, encoding="utf-8")
+    temporary.chmod(0o644)
+    temporary.replace(folder / f"{name}.prom")
+
+
+# Configuration (data-model.md "Files on workers").
+
+REQUIRED = {"job", "engine", "environment", "credentials", "store", "databases", "image", "rclone_image"}
+
+
+def read_config(name, folder=CONFIG):
+    path = folder / f"{name}.json"
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise Usage(f"{path}: {first_line(str(error))}") from error
+    missing = REQUIRED - set(config) if name != "restore-drill" else {"jobs", "credentials"} - set(config)
+    if missing:
+        raise Usage(f"{path}: missing {', '.join(sorted(missing))}")
+    bad = [name for name in config.get("databases", []) if not DATABASE.fullmatch(name)]
+    if bad:
+        raise Usage(f"{path}: {', '.join(bad)} is not a database name")
+    return config
+
+
+@contextlib.contextmanager
+def lock(path=LOCK, wait=LOCK_WAIT, sleep=time.sleep, clock=time.monotonic):
+    import fcntl  # Linux only; imported here so the tests can load this file anywhere.
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = path.open("w")
+    started = clock()
+    try:
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if clock() - started > wait:
+                    raise TimeoutError from None
+                sleep(30)
+        yield
+    finally:
+        handle.close()
+
+
+# Heartbeats (research.md R6). The address never leaves this process.
+
+
+def heartbeat(config, succeeded, opener=urllib.request.urlopen, sleep=time.sleep):
+    key = config.get("heartbeat")
+    if not key:
+        log(step="heartbeat", result="none on uat")
+        return True
+    path = Path(config["credentials"]) / f"heartbeat-{key}"
+    address = path.read_text(encoding="utf-8").strip()
+    if not address.startswith("https://"):
+        log(step="heartbeat", result="the address file does not hold an https address")
+        return False
+    target = address if succeeded else address.rstrip("/") + "/fail"
+    for attempt, pause in enumerate((0, *HEARTBEAT_TRIES)):
+        if pause:
+            sleep(pause)
+        try:
+            with opener(target, timeout=10) as answer:
+                if 200 <= answer.status < 300:
+                    log(step="heartbeat", result="success" if succeeded else "failure", tries=attempt + 1)
+                    return True
+        except OSError:
+            pass
+    log(step="heartbeat", result="not answered", tries=len(HEARTBEAT_TRIES) + 1)
+    return False
+
+
+def check_heartbeat_file(config):
+    key = config.get("heartbeat")
+    if key and not (Path(config["credentials"]) / f"heartbeat-{key}").is_file():
+        raise Usage(f"no heartbeat address for {key}: run the backups workflow for {config['environment']}")
+
+
+# The tools on the server: Docker for the clients and rclone, zstd on the host.
+
+
+class Tools:
+    """Every outside action goes through here, so the tests can replace it."""
+
+    def __init__(self, config):
+        self.config = config
+        self.credentials = Path(config["credentials"])
+
+    # Clients.
+    def _client(self, arguments, mounts, stdin=None, stdout=None, interactive=False, network=None):
+        command = ["docker", "run", "--rm", "--memory", MEMORY]
+        if interactive:
+            command.append("-i")
+        command += ["--network", network or self.config.get("network", "bridge")]
+        for source, target in mounts:
+            command += ["--volume", f"{source}:{target}:ro"]
+        if self.config["engine"] == "postgres":
+            command += ["--env", "PGPASSFILE=/run/pons/pgpass", "--env", "PGSSLMODE=disable"]
+        command += [self.config["image"], *arguments]
+        return subprocess.Popen(  # noqa: S603 - fixed words and names checked against the model
+            command, stdin=stdin, stdout=stdout or subprocess.PIPE, stderr=subprocess.PIPE
+        )
+
+    def _login(self, login):
+        """The mount and the arguments that log a client in. `login` is ("backup",), ("drill",), or ("own", file, name)
+        for a restore into a database of the model as its own login, whose file the restore playbook wrote."""
+        kind = login[0]
+        if self.config["engine"] == "mysql":
+            source = login[1] if kind == "own" else self.credentials / "mysql.cnf"
+            arguments = ["--defaults-extra-file=/run/pons/my.cnf"]
+            if kind == "drill":
+                # The [client_drill] group of the same file (data-model.md "Files on workers").
+                arguments.append("--defaults-group-suffix=_drill")
+            return [(source, "/run/pons/my.cnf")], arguments
+        source = login[1] if kind == "own" else self.credentials / "postgres.pgpass"
+        user = {"backup": self.config.get("login"), "drill": "drill_prod"}.get(kind) or login[2]
+        return [(source, "/run/pons/pgpass")], ["--username", user]
+
+    def _connection(self):
+        if self.config["engine"] == "mysql":
+            return ["--host", self.config["host"], "--port", str(self.config["port"]), "--ssl-mode=REQUIRED"]
+        return ["--host", self.config.get("host", "postgres"), "--port", str(self.config.get("port", 5432))]
+
+    def dump(self, database):
+        mounts, login = self._login(("backup",))
+        if self.config["engine"] == "mysql":
+            arguments = [
+                "mysqldump",
+                *login,
+                *self._connection(),
+                "--single-transaction",
+                "--skip-extended-insert",
+                "--no-tablespaces",
+                "--set-gtid-purged=OFF",
+                "--events",
+                "--triggers",
+                "--hex-blob",
+                "--default-character-set=utf8mb4",
+                database,
+            ]
+        else:
+            arguments = [
+                "pg_dump",
+                *self._connection(),
+                *login,
+                "--format=plain",
+                "--no-owner",
+                "--no-privileges",
+                "--dbname",
+                database,
+            ]
+        return self._client(arguments, mounts)
+
+    def query(self, sql, login, database=None):
+        """Run SQL as a login; return its output lines. Raises RuntimeError with the client's first error line."""
+        mounts, arguments = self._login(login)
+        if self.config["engine"] == "mysql":
+            command = ["mysql", *arguments, *self._connection(), "--batch", "--skip-column-names", "-e", sql]
+            if database:
+                command.append(database)
+        else:
+            command = ["psql", *self._connection(), *arguments, "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-c", sql]
+            command += ["--dbname", database or "postgres"]
+        process = self._client(command, mounts)
+        out, err = process.communicate()
+        if process.returncode != 0:
+            raise RuntimeError(first_line(err.decode(errors="replace")))
+        return out.decode(errors="replace").splitlines()
+
+    def load(self, source, login, database):
+        """Feed a compressed copy into a database, removing DEFINER clauses from MySQL's."""
+        mounts, arguments = self._login(login)
+        if self.config["engine"] == "mysql":
+            command = ["mysql", *arguments, *self._connection(), database]
+        else:
+            command = ["psql", *self._connection(), *arguments, "-X", "-q", "-v", "ON_ERROR_STOP=1"]
+            command += ["--single-transaction", "--dbname", database]
+        client = self._client(command, mounts, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, interactive=True)
+        reader = subprocess.Popen(["zstd", "-q", "-d", "-c", str(source)], stdout=subprocess.PIPE)  # noqa: S603, S607
+        for line in reader.stdout:
+            client.stdin.write(prepare_line(self.config["engine"], line))
+        client.stdin.close()
+        err = client.stderr.read()
+        if reader.wait() != 0:
+            client.wait()
+            raise RuntimeError("the copy could not be decompressed")
+        if client.wait() != 0:
+            raise RuntimeError(first_line(err.decode(errors="replace")))
+
+    def versions(self):
+        try:
+            if self.config["engine"] == "mysql":
+                server = self.query("SELECT VERSION()", ("backup",))
+            else:
+                server = self.query("SHOW server_version", ("backup",), self.config["databases"][0])
+        except RuntimeError:
+            server = [""]
+        return {"client": self.config["image"].split("@")[0], "server": (server or [""])[0]}
+
+    def collation(self, database):
+        if self.config["engine"] != "mysql":
+            return None
+        # The name is one of the configuration's, checked against DATABASE when it was read.
+        sql = f"SELECT default_collation_name FROM information_schema.schemata WHERE schema_name = '{database}'"  # noqa: S608
+        rows = self.query(sql, ("backup",))
+        return rows[0] if rows else None
+
+    # The store.
+    def _rclone(self, arguments, mounts=()):
+        command = ["docker", "run", "--rm", "--memory", MEMORY, "--env-file", str(self.credentials / "store.env")]
+        for source, target, mode in mounts:
+            command += ["--volume", f"{source}:{target}:{mode}"]
+        if self.config.get("store_mount"):
+            command += ["--volume", f"{self.config['store_mount']}:/store:rw"]
+        # -q: errors only, so its notices (no settings file: they come from the environment) never hide the cause.
+        command += [self.config["rclone_image"], arguments[0], "-q", *arguments[1:]]
+        done = subprocess.run(command, capture_output=True, check=False)  # noqa: S603
+        if done.returncode != 0:
+            raise StoreError(done.stderr.decode(errors="replace"))
+        return done.stdout.decode(errors="replace")
+
+    def _remote(self, name=""):
+        return f"store:{self.config['store']}/{name}"
+
+    def list(self, folder):
+        """The object names in a folder of the store; [] when the folder holds none yet."""
+        try:
+            output = self._rclone(["lsf", "--files-only", self._remote(folder + "/")])
+        except StoreError as error:
+            if error.missing:
+                return []
+            raise
+        return [f"{folder}/{line}" for line in output.splitlines() if line]
+
+    def exists(self, name):
+        folder, _, base = name.rpartition("/")
+        return f"{folder}/{base}" in self.list(folder)
+
+    def upload(self, path, name):
+        # --immutable: never replace an object that exists (research.md R4); the prod store's lock refuses it too.
+        mounts = [(path.parent, "/work", "ro")]
+        self._rclone(["copyto", "--immutable", f"/work/{path.name}", self._remote(name)], mounts)
+
+    def download(self, name, path):
+        mounts = [(path.parent, "/work", "rw")]
+        self._rclone(["copyto", self._remote(name), f"/work/{path.name}"], mounts)
+
+    def store_bytes(self):
+        return int(json.loads(self._rclone(["size", "--json", self._remote()]))["bytes"])
+
+    # The host.
+    def compressor(self, path):
+        handle = path.open("wb")
+        return subprocess.Popen(["zstd", "-q", "-6", "-c"], stdin=subprocess.PIPE, stdout=handle), handle  # noqa: S607
+
+    def free_disk(self):
+        return shutil.disk_usage("/var/lib/docker").free
+
+    def mysql_used(self):
+        query = urllib.parse.urlencode({"query": "sum(mysql_info_schema_innodb_tablespace_file_size_bytes)"})
+        with urllib.request.urlopen(f"{PROMETHEUS}?{query}", timeout=10) as answer:  # noqa: S310 - fixed local address
+            result = json.loads(answer.read())["data"]["result"]
+        if not result:
+            raise RuntimeError("Prometheus has no MySQL size")
+        return float(result[0]["value"][1])
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def work_folder(name):
+    folder = WORK / f"{name}-{os.getpid()}"
+    folder.mkdir(parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    return folder
+
+
+# The commands.
+
+
+def dump_one(config, tools, database, folder, now, rehearse=False):
+    """Copy one database to the store. Returns the stored bytes; raises RuntimeError or Refused."""
+    started = time.monotonic()
+    taken_at = now()
+    copy_name, manifest_name = object_names(config["engine"], database, taken_at)
+    if tools.exists(copy_name) or tools.exists(manifest_name):
+        raise Refused(f"{copy_name} exists in the store; nothing is replaced")
+    path = folder / Path(copy_name).name
+    counter = COUNTERS[config["engine"]]()
+    client = tools.dump(database)
+    compressor, handle = tools.compressor(path)
+    plain = 0
+    try:
+        for line in client.stdout:
+            counter.feed(line)
+            plain += len(line)
+            compressor.stdin.write(line)
+    finally:
+        compressor.stdin.close()
+        compressed_ok = compressor.wait() == 0
+        handle.close()
+    err = client.stderr.read()
+    if client.wait() != 0:
+        raise RuntimeError(f"the dump failed: {first_line(err.decode(errors='replace'))}")
+    if not compressed_ok:
+        raise RuntimeError("compression failed")
+    if rehearse:
+        raise RuntimeError("rehearsed failure: the dump was made and is not uploaded")
+    body = manifest(
+        config,
+        database,
+        taken_at,
+        copy_name,
+        sha256(path),
+        path.stat().st_size,
+        plain,
+        counter,
+        tools.collation(database),
+        tools.versions(),
+        time.monotonic() - started,
+    )
+    manifest_path = folder / Path(manifest_name).name
+    manifest_path.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+    tools.upload(path, copy_name)
+    tools.upload(manifest_path, manifest_name)
+    log(
+        job=config["job"],
+        database=database,
+        step="stored",
+        bytes=body["compressed_bytes"],
+        rows=sum(counter.tables.values()),
+        tables=len(counter.tables),
+        seconds=round(time.monotonic() - started, 1),
+    )
+    path.unlink()
+    manifest_path.unlink()
+    return body["compressed_bytes"]
+
+
+def command_dump(config, tools, rehearse=False, now=None, clock=time.time, metrics=METRICS, beat=heartbeat):
+    now = now or (lambda: datetime.datetime.now(datetime.UTC))
+    check_heartbeat_file(config)
+    started = time.monotonic()
+    folder = work_folder(config["job"])
+    results, stored = {}, 0
+    try:
+        for database in config["databases"]:
+            try:
+                stored += dump_one(config, tools, database, folder, now, rehearse)
+                results[database] = True
+            except (RuntimeError, Refused, OSError) as error:
+                results[database] = False
+                log(job=config["job"], database=database, step="failed", reason=f'"{first_line(str(error))}"')
+                if rehearse:
+                    break
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    succeeded = bool(results) and all(results.values()) and len(results) == len(config["databases"])
+    try:
+        write_metrics(f"backup-store-{config['environment']}", store_metrics(config, tools), metrics)
+    except (RuntimeError, OSError, ValueError, KeyError) as error:
+        log(job=config["job"], step="store size", result=f'"{first_line(str(error))}"')
+    path = metrics / f"backup-{config['job']}.prom"
+    last = clock() if succeeded else previous_success(path)
+    text = metrics_text(config["job"], clock(), succeeded, time.monotonic() - started, stored, results, last)
+    write_metrics(f"backup-{config['job']}", text, metrics)
+    beat(config, succeeded)
+    log(job=config["job"], step="done", result="success" if succeeded else "failure", bytes=stored)
+    return OK if succeeded else FAILED
+
+
+def store_metrics(config, tools):
+    store = config["environment"]
+    return (
+        "# Written by pons-backup (spec 005).\n# TYPE pons_backup_store_bytes gauge\n"
+        f'pons_backup_store_bytes{{store="{store}"}} {tools.store_bytes()}\n'
+    )
+
+
+def restore_into(config, tools, copy_name, into, login, folder):
+    """Download, check, create (scratch only), load and check one copy. Returns the manifest. Raises on any fault."""
+    manifest_name = copy_name.removesuffix(".sql.zst") + ".json"
+    path, manifest_path = folder / Path(copy_name).name, folder / Path(manifest_name).name
+    tools.download(manifest_name, manifest_path)
+    body = json.loads(manifest_path.read_text(encoding="utf-8"))
+    tools.download(copy_name, path)
+    if sha256(path) != body["sha256"]:
+        raise RuntimeError("the downloaded copy does not match its manifest's SHA-256")
+    engine = config["engine"]
+    if login[0] == "drill":
+        if engine == "mysql":
+            collation = body.get("collation") or "utf8mb4_0900_ai_ci"
+            if not re.fullmatch(r"[a-z0-9_]+", collation):
+                raise RuntimeError("the manifest's collation is not a collation name")
+            tools.query(f"CREATE DATABASE `{into}` CHARACTER SET utf8mb4 COLLATE {collation}", login)
+        else:
+            tools.query(f'CREATE DATABASE "{into}"', login)
+            tools.query(f'REVOKE CONNECT, TEMPORARY ON DATABASE "{into}" FROM PUBLIC', login)
+    else:
+        found = tables_in(tools, login, into)
+        if found:
+            raise Refused(f"{into} holds {len(found)} tables or views; a restore never goes over a live database")
+    tools.load(path, login, into)
+    differences = compare(body["tables"], counts_in(tools, login, into))
+    path.unlink()
+    manifest_path.unlink()
+    if differences:
+        raise RuntimeError("; ".join(differences[:5]) + (" and more" if len(differences) > 5 else ""))
+    return body
+
+
+def tables_in(tools, login, database):
+    if tools.config["engine"] == "mysql":
+        sql = "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()"
+        return tools.query(sql, login, database)
+    sql = (
+        "SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) FROM pg_class c"
+        " JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p','v','m','f')"
+        " AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'"
+        " AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')"
+    )
+    return tools.query(sql, login, database)
+
+
+def counts_in(tools, login, database):
+    """{table: rows} of a restored database's base tables."""
+    if tools.config["engine"] == "mysql":
+        sql = (
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()"
+            " AND table_type = 'BASE TABLE'"
+        )
+        tables = tools.query(sql, login, database)
+        quoted = ["`" + t.replace("`", "``") + "`" for t in tables]
+    else:
+        sql = (
+            "SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname) FROM pg_class c"
+            " JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p')"
+            " AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%'"
+            " AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')"
+        )
+        tables = tools.query(sql, login, database)
+        quoted = tables
+    if not tables:
+        return {}
+    only = "" if tools.config["engine"] == "mysql" else "ONLY "
+    # Table names as the server listed them, each quoted as an identifier.
+    union = " UNION ALL ".join(f"SELECT {i}, COUNT(*) FROM {only}{q}" for i, q in enumerate(quoted))  # noqa: S608
+    rows = tools.query(f"SELECT * FROM ({union}) AS counts ORDER BY 1", login, database)  # noqa: S608
+    counts = [int(row.replace("|", "\t").split("\t")[1]) for row in rows]
+    return dict(zip(tables, counts, strict=True))
+
+
+def drop_scratch(tools, name):
+    if tools.config["engine"] == "mysql":
+        tools.query(f"DROP DATABASE IF EXISTS `{name}`", ("drill",))
+    else:
+        tools.query(f'DROP DATABASE IF EXISTS "{name}"', ("drill",))
+
+
+def scratch_metric(since, metrics=METRICS):
+    text = (
+        "# Written by pons-backup (spec 005).\n# TYPE pons_restore_drill_scratch_since_seconds gauge\n"
+        f"pons_restore_drill_scratch_since_seconds {int(since)}\n"
+    )
+    write_metrics("backup-restore-drill-scratch", text, metrics)
+
+
+def command_drill(drill, job_configs, make_tools, clock=time.time, metrics=METRICS, beat=heartbeat):
+    """research.md R8, steps 1 to 7."""
+    check_heartbeat_file(drill)
+    started = time.monotonic()
+    results = {}
+    scratch_metric(clock(), metrics)
+    plans = []
+    try:
+        # 1. Leftovers first; 2. the newest copy of each database.
+        for config in job_configs:
+            tools = make_tools(config)
+            for database in config["databases"]:
+                drop_scratch(tools, scratch_name(database))
+                folder = config["engine"] + "/" + database
+                copy = newest_copy(tools.list(folder), config["engine"], database)
+                age = clock() - parse_name(copy)[2].timestamp() if copy else None
+                if copy is None or age > DRILL_MAX_AGE:
+                    results[database] = False
+                    log(job="restore-drill", database=database, step="failed", reason='"no copy from last night"')
+                else:
+                    plans.append((config, tools, database, copy))
+        # 3. Room, from the manifests' plain sizes.
+        if plans:
+            check_room(plans)
+        # 4 and 5. Restore and check each.
+        for config, tools, database, copy in plans:
+            folder = work_folder("restore-drill")
+            begun = time.monotonic()
+            try:
+                body = restore_into(config, tools, copy, scratch_name(database), ("drill",), folder)
+                results[database] = True
+                log(
+                    job="restore-drill",
+                    database=database,
+                    step="checked",
+                    tables=len(body["tables"]),
+                    rows=sum(body["tables"].values()),
+                    seconds=round(time.monotonic() - begun, 1),
+                )
+            except (RuntimeError, Refused, OSError, ValueError, KeyError) as error:
+                results[database] = False
+                log(job="restore-drill", database=database, step="failed", reason=f'"{first_line(str(error))}"')
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+    except Refused as error:
+        log(job="restore-drill", step="refused", reason=f'"{first_line(str(error))}"')
+        for _config, _tools, database, _copy in plans:
+            results.setdefault(database, False)
+    finally:
+        # 6. Every scratch database goes, whatever happened.
+        left = []
+        for config in job_configs:
+            tools = make_tools(config)
+            for database in config["databases"]:
+                try:
+                    drop_scratch(tools, scratch_name(database))
+                except RuntimeError as error:
+                    left.append(database)
+                    log(
+                        job="restore-drill", database=database, step="not removed", reason=f'"{first_line(str(error))}"'
+                    )
+        if not left:
+            scratch_metric(0, metrics)
+    # 7. Report only when every database passed and nothing is left.
+    expected = [d for config in job_configs for d in config["databases"]]
+    succeeded = bool(expected) and all(results.get(d) for d in expected) and not left
+    path = metrics / "backup-restore-drill.prom"
+    last = clock() if succeeded else previous_success(path)
+    text = metrics_text("restore-drill", clock(), succeeded, time.monotonic() - started, 0, results, last)
+    write_metrics("backup-restore-drill", text, metrics)
+    beat(drill, succeeded)
+    log(job="restore-drill", step="done", result="success" if succeeded else "failure")
+    return OK if succeeded else FAILED
+
+
+def check_room(plans):
+    """research.md R8 step 3: twice the plain sizes must fit MySQL's free space and workers' free disk."""
+    need = {"mysql": 0, "postgres": 0}
+    tools_for = {}
+    for config, tools, _database, copy in plans:
+        folder = work_folder("restore-drill-size")
+        try:
+            name = copy.removesuffix(".sql.zst") + ".json"
+            tools.download(name, folder / Path(name).name)
+            need[config["engine"]] += 2 * json.loads((folder / Path(name).name).read_text())["plain_bytes"]
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        tools_for[config["engine"]] = tools
+    if need["mysql"]:
+        try:
+            free = MYSQL_SPACE - tools_for["mysql"].mysql_used()
+        except (OSError, RuntimeError, ValueError, KeyError) as error:
+            raise Refused("MySQL's free space is unknown (Prometheus did not answer); nothing restored") from error
+        if need["mysql"] > free:
+            raise Refused(f"MySQL has {int(free)} bytes free; the restores need {need['mysql']}")
+    if need["postgres"]:
+        free = tools_for["postgres"].free_disk()
+        if need["postgres"] > free:
+            raise Refused(f"workers has {free} bytes free; the restore needs {need['postgres']}")
+
+
+def command_restore(config, tools, database, into, copy, login_file=None, login_name=None, check_only=False):
+    which = check_restore_target(config, database, into)
+    login = ("drill",) if which == "drill" else ("own", login_file, login_name or into)
+    if which == "own" and not login_file and not check_only:
+        raise Usage("a restore into a database of the repository needs --login-file")
+    if copy == "latest":
+        copy = newest_copy(tools.list(f"{config['engine']}/{database}"), config["engine"], database)
+        if copy is None:
+            raise Refused(f"no complete copy of {database} in the store")
+    if not copy.endswith(".sql.zst"):
+        # The restore workflow names a copy without its extension (contracts/workflows.md).
+        copy += ".sql.zst"
+    parsed = parse_name(copy)
+    if parsed is None or parsed[:2] != (config["engine"], database) or parsed[3] != "sql.zst":
+        raise Refused(f"{copy} is not a copy of {database}")
+    folder = work_folder("restore")
+    if check_only:
+        # The restore workflow's preview: what would be restored, and that the rules accept the target so far. Whether
+        # a database of the model is empty is checked by the run, with its own login.
+        try:
+            name = copy.removesuffix(".sql.zst") + ".json"
+            tools.download(name, folder / Path(name).name)
+            body = json.loads((folder / Path(name).name).read_text(encoding="utf-8"))
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        log(
+            step="would restore",
+            database=database,
+            into=into,
+            copy=copy,
+            login=which,
+            tables=len(body["tables"]),
+            rows=sum(body["tables"].values()),
+            bytes=body["compressed_bytes"],
+        )
+        for table, rows in sorted(body["tables"].items()):
+            log(table=table, rows=rows)
+        return OK
+    try:
+        if which == "drill":
+            drop_scratch(tools, into)
+        body = restore_into(config, tools, copy, into, login, folder)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    if which == "drill":
+        scratch_metric(time.time())
+    log(step="restored", database=database, into=into, copy=copy, tables=len(body["tables"]))
+    return OK
+
+
+def command_list(config, tools):
+    for database in config["databases"]:
+        for name in sorted(tools.list(f"{config['engine']}/{database}")):
+            parsed = parse_name(name)
+            if parsed and parsed[3] == "sql.zst":
+                hours = (datetime.datetime.now(datetime.UTC) - parsed[2]).total_seconds() / 3600
+                print(f"{name} {hours:.0f}h")
+    return OK
+
+
+def main(arguments, config_folder=CONFIG):
+    if not arguments or arguments[0] not in ("dump", "drill", "restore", "list"):
+        print(__doc__, file=sys.stderr)
+        return USAGE
+    command, rest = arguments[0], arguments[1:]
+    try:
+        with lock():
+            if command == "dump":
+                if not rest or rest[1:] not in ([], ["--rehearse-failure"]):
+                    raise Usage("dump <job> [--rehearse-failure]")
+                config = read_config(rest[0], config_folder)
+                return command_dump(config, Tools(config), rehearse=rest[1:] == ["--rehearse-failure"])
+            if command == "list":
+                if len(rest) != 1:
+                    raise Usage("list <job>")
+                config = read_config(rest[0], config_folder)
+                return command_list(config, Tools(config))
+            if command == "drill":
+                if rest:
+                    raise Usage("drill takes no argument")
+                drill = read_config("restore-drill", config_folder)
+                configs = [read_config(name, config_folder) for name in drill["jobs"]]
+                return command_drill(drill, configs, Tools)
+            check_only = "--check-only" in rest
+            rest = [word for word in rest if word != "--check-only"]
+            options = dict(zip(rest[::2], rest[1::2], strict=False))
+            allowed = {"--database", "--into", "--copy", "--login", "--login-file"}
+            if len(rest) % 2 or set(options) - allowed or not {"--database", "--into"} <= set(options):
+                raise Usage("restore --database <db> --into <db> [--copy <name>|latest] [--login ... --login-file ...]")
+            database = options["--database"]
+            configs = [read_config(path.stem, config_folder) for path in sorted(config_folder.glob("*.json"))]
+            matching = [c for c in configs if database in c.get("databases", [])]
+            if len(matching) != 1:
+                raise Refused(f"{database} is not copied by exactly one job on this server")
+            return command_restore(
+                matching[0],
+                Tools(matching[0]),
+                database,
+                options["--into"],
+                options.get("--copy", "latest"),
+                options.get("--login-file"),
+                options.get("--login"),
+                check_only,
+            )
+    except TimeoutError:
+        log(step="lock", result="another job held it for 2 hours")
+        return LOCKED
+    except Usage as error:
+        log(step="usage", result=f'"{error}"')
+        return USAGE
+    except Refused as error:
+        log(step="refused", result=f'"{first_line(str(error))}"')
+        return REFUSED
+    except RuntimeError as error:
+        log(step="failed", result=f'"{first_line(str(error))}"')
+        return FAILED
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

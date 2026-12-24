@@ -434,3 +434,113 @@ take them away. In a preview, both count as a difference, so `drift` opens an is
 1. Find who made it and why. pons never drops a login or database on its own.
 2. Either add it to the model by pull request, or have the owner approve dropping it, or revoking the right, by hand.
 3. "kept, not listed" is a product taken off the list: `database-product-remove`.
+
+## backup-failed
+
+`BackupFailed`: a nightly job (or the drill) ended with at least one database not stored (or not restored and checked).
+The other databases of that job were still stored; the job sent `/fail` to its outside check and no success.
+
+1. Read why: the `logs` dashboard, server `workers`, unit `pons-backup-<job>.service`. Each line names the database,
+   the step and the client's first error line; never a value.
+2. Usual causes: the managed MySQL in its maintenance window (terra's `mysql-maintenance`); a store key rotated by terra
+   (run `backups` for that target, which reads it again); "exists in the store" (two runs in the same second: run it
+   again); no room on `workers` (`disk-filling`).
+3. Run the job again: `backups`, the target, `start: mysql` or `postgres` (or `restore-drill`). It must end in success
+   before the night's copy counts.
+
+## backup-late
+
+`BackupLate`: a job has not succeeded for 26 hours (the drill: 32 days), and has not failed either: it did not run.
+
+1. Is its timer running? `ServiceDown` for `pons-backup-<job>.timer` says no: run `backups` for its target, which starts
+   it again. A `drill: skip-postgres-staging` left on is undone by a `backups` run for staging with `drill: none`.
+2. Was `workers` down? `server-not-reporting`. A timer catches up a missed night when the server starts again.
+3. If nothing is done, terra's outside check follows at 30 hours (33 days for the drill): `backup-silent`.
+
+## backup-silent
+
+terra's outside check alerts that a job is silent, and nothing here alerted. Most often the heartbeat address was
+rotated by terra (its contract, step 6), so the job reports to an address that is no longer watched.
+
+1. Run `backups` for the job's target: it reads every address again.
+2. Start that job with `start` and check that the outside check shows the report. If it does not, tell terra's owner.
+
+## backup-first-report
+
+A job reported to its outside check for the first time. terra's checks start paused (contract step 5), so the owner of
+terra must switch each on: tell them which job reported (`mysql_prod`, `mysql_staging`, `postgres_prod`,
+`postgres_staging`, `restore_drill`) and when. Note the date in `docs/proofs/0005-backups.md`.
+
+## restore-scratch-left
+
+`RestoreDrillScratchLeft`: scratch databases (`<db>_drill`) have been on the prod side for more than a day. A drill was
+stopped half way, or a `restore` into a scratch database was kept for inspection.
+
+1. If someone is still inspecting one, leave it, and tell them. The alert stays until it is gone.
+2. Otherwise run `backups`, target prod, `start: restore-drill`. The drill removes every scratch database first, and again
+   at its end.
+
+## backup-store-large
+
+`BackupStoreLarge`: the two stores hold more than 7 GiB together; the free allowance is 10 GB (terra's `r2-usage`).
+Copies expire on their own (prod after 30 days, staging after 7); pons never deletes one.
+
+1. Find what grew: the `databases` dashboard, "Backups: bytes each job stored".
+2. Back up less, never more often: a table that should not be in a copy is a change to its product, by pull request.
+3. If the stores must hold more, it is a cost decision for the owner, and a change in terra.
+
+## backup-grew
+
+`BackupGrewSharply`: a job stored more than twice its week's average. Often an import or a migration in that product;
+sometimes data that should not be there. Find which database grew (the job's journal lines name each one's bytes), ask
+the product's owner, then follow `backup-store-large` if it stays.
+
+## restore-drill-by-hand
+
+The owner wants proof now that last night's prod copies can be restored (after a change to the jobs, or before an
+audit): run `backups`, target prod, `start: restore-drill`, and approve. The summary shows each database's tables and
+rows, and the result. Each database's scratch copy is removed at the end, and the drill reports to its outside check.
+
+## backup-restore-lost
+
+One database is gone (dropped, or its data lost), and the apps using it are failing. A restore never goes over a
+database that holds a table, so the database is first made again, empty. What is lost: everything since its last copy
+(up to a day).
+
+1. Stop the product's writes if they can be stopped (its owner decides).
+2. Run `databases` for its target: the database is in the model, so it is made again, empty, with its login's rights.
+3. Run `restore`: the target (`shared` for `keycloak`), `database` its name, `copy: latest` (or an older one the preview
+   lists), `into` the same name. Read the preview, approve. The run checks every table's rows against the copy's.
+4. Start the product again and check it.
+
+## backup-restore-damaged
+
+One database still exists but holds wrong data. Its data is kept (Constitution VII) and a new database takes its place.
+
+1. Take a fresh copy first: `backups`, its target, `start: mysql` or `postgres`.
+2. By pull request, add it to `environments/replaced.yml` with the next number (`lumen_prod: 2`), and merge.
+3. Run `databases` for its target: it makes `lumen_prod_2`, empty, and moves the login's rights to it. The damaged one
+   keeps its data and is reported as "replaced, kept".
+4. Run `restore` with `into: lumen_prod_2` and the copy from before the damage; approve; check.
+5. Deploy the product again so it reads the new name. Drop the damaged database only when the owner agrees, by hand.
+
+## backup-recover-workers
+
+`workers` is lost. Everything on it is made again; what is lost: up to a day of the AI database's data (since its last
+copy), and the monitoring's history.
+
+1. terra makes a new `workers` (its runbook). Then, from `main`, in this order: `server` for prod, `monitoring`,
+   `databases` for prod, then staging, then `backups` for staging, then prod.
+2. `restore`, target prod, `database: ai_prod`, `copy: latest`, `into: ai_prod`; then the same for `ai_staging` with
+   target staging.
+3. Deploy the apps again. Tell terra's owner if any outside check stayed silent for more than a night.
+
+## backup-recover-mysql
+
+The managed MySQL is lost. terra makes a new system and a new administrator secret (its runbook). What is lost: up to a
+day of every MySQL database.
+
+1. Run `databases` for prod, staging and shared: every database and login is made again, empty.
+2. `restore` each MySQL database of the model from its latest copy: `lumen_prod` with target prod, `lumen_staging`
+   with target staging, `keycloak` with target shared, `into` the same name each time.
+3. Deploy the apps and Keycloak again, and check each signs in.

@@ -1,0 +1,11 @@
+# Written by pons (spec 005, data-model.md "Files on workers"). Read by the MySQL clients through
+# --defaults-extra-file; the drill adds --defaults-group-suffix=_drill.
+[client]
+user={{ backups_mysql.backup.user }}
+password="{{ backups_mysql.backup.password | replace('\\', '\\\\') | replace('"', '\\"') }}"
+{% if backups_mysql.drill is defined %}
+
+[client_drill]
+user={{ backups_mysql.drill.user }}
+password="{{ backups_mysql.drill.password | replace('\\', '\\\\') | replace('"', '\\"') }}"
+{% endif %}

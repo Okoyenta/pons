@@ -1,0 +1,105 @@
+# Prove the stores' rules (spec 005, research.md R15, FR-015, SC-003, SC-004), from workers with the keys already there.
+# Started by the backups workflow's `proof` with target prod. The only file allowed a deleting command, and only on its
+# own proof object, which lives out its 30 days (tests/test_backups_no_delete.py).
+#
+# Prints `PROOF | case | expected | result` lines; fails if any case that must be refused was allowed.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Prove the stores' rules
+  hosts: role_workers
+  become: true
+  any_errors_fatal: true
+  vars:
+    backups_rclone: "{{ backups_images.rclone }}"
+    backups_cases:
+      - {name: write a proof object with the prod key, key: prod, verb: copyto, object: "proof/{{ backups_stamp }}.txt",
+         expected: allowed}
+      - {name: overwrite it with the prod key, key: prod, verb: copyto, object: "proof/{{ backups_stamp }}.txt",
+         expected: refused}
+      - {name: delete it with the prod key, key: prod, verb: deletefile, object: "proof/{{ backups_stamp }}.txt",
+         expected: refused}
+      - {name: list the prod store with the staging key, key: staging, verb: lsf, object: proof/, expected: refused}
+      - {name: read the proof object with the staging key, key: staging, verb: cat,
+         object: "proof/{{ backups_stamp }}.txt", expected: refused}
+      - {name: write to the prod store with the staging key, key: staging, verb: copyto,
+         object: "proof/staging-{{ backups_stamp }}.txt", expected: refused}
+  tasks:
+    - name: The role's settings (images)
+      ansible.builtin.include_vars:
+        file: ../roles/backups/defaults/main.yml
+
+    - name: Both environments' store settings are on workers
+      ansible.builtin.stat:
+        path: "/etc/pons/backups/{{ item }}/store.env"
+        get_checksum: false
+      loop: [prod, staging]
+      register: backups_env_files
+
+    - name: Stop if one is missing
+      ansible.builtin.assert:
+        that: backups_env_files.results | selectattr('stat.exists') | list | length == 2
+        fail_msg: Run backups for staging and for prod first; the proof uses the keys they put on workers.
+        quiet: true
+
+    - name: A name no backup uses
+      ansible.builtin.set_fact:
+        backups_stamp: "{{ now(utc=true).strftime('%Y%m%dT%H%M%SZ') }}"
+
+    - name: A run folder
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: pons-backup-proof.
+      register: backups_proof_folder
+
+    - name: The cases
+      block:
+        - name: A small file per write
+          ansible.builtin.copy:
+            content: "pons backup proof {{ backups_stamp }} {{ item }}\n"
+            dest: "{{ backups_proof_folder.path }}/{{ item }}.txt"
+            mode: "0600"
+          loop: [first, second]
+
+        # The same image and settings files as the jobs; never a real backup's name.
+        - name: Try each
+          ansible.builtin.command:
+            argv: >-
+              {{ ['docker', 'run', '--rm', '--memory', '256m',
+                  '--env-file', '/etc/pons/backups/' ~ item.key ~ '/store.env',
+                  '--volume', backups_proof_folder.path ~ ':/work:ro', backups_rclone, item.verb]
+                 + (['/work/' ~ ('first' if loop_index == 0 else 'second') ~ '.txt'] if item.verb == 'copyto' else [])
+                 + ['store:ai-backups-prod/' ~ item.object] }}
+          loop: "{{ backups_cases }}"
+          loop_control:
+            index_var: loop_index
+            label: "{{ item.name }}"
+          register: backups_tries
+          changed_when: item.verb == 'copyto' and backups_tries.rc | default(1) == 0
+          failed_when: false
+
+        - name: Show each result
+          ansible.builtin.debug:
+            msg: >-
+              PROOF | {{ item.item.name }} | {{ item.item.expected }} |
+              {{ 'allowed' if item.rc == 0 else 'refused: ' ~ (item.stderr_lines | select('search', 'ERROR|error')
+                 | first | default('exit ' ~ item.rc) | regex_replace('^.*?(ERROR|error)\s*:?\s*', '')
+                 | regex_replace('https?://\S+', '<store>')
+                 | truncate(120)) }}
+          loop: "{{ backups_tries.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+
+        - name: Stop if a case went the wrong way
+          ansible.builtin.assert:
+            that: >-
+              backups_tries.results | selectattr('item.expected', '==', 'allowed') | rejectattr('rc', '==', 0) | list
+              + backups_tries.results | selectattr('item.expected', '==', 'refused') | selectattr('rc', '==', 0) | list
+              == []
+            fail_msg: A store rule did not hold; see the PROOF lines above, and tell terra's owner (runbook backup-failed).
+            quiet: true
+      always:
+        - name: Remove the run folder
+          ansible.builtin.file:
+            path: "{{ backups_proof_folder.path }}"
+            state: absent

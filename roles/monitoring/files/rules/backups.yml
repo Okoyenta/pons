@@ -1,0 +1,54 @@
+# The database copies and the restore drill (spec 005, contracts/alerts.md), from the files pons-backup writes on
+# workers. Their label is `backup`, the job's name: the collector sets `job` itself. Every rule: a severity and its
+# entry in docs/runbook.md. A silent workers holds these back (ServerNotReporting inhibits by server). A timer that
+# stops is ServiceDown's: the five timers are expected units of workers.
+groups:
+  - name: backups
+    rules:
+      - alert: BackupFailed
+        expr: pons_backup_last_result == 0
+        labels: { severity: critical }
+        annotations:
+          summary: >-
+            The {{ $labels.backup }} job failed on {{ $labels.server }}: at least one database was not
+            {{ if eq $labels.backup "restore-drill" }}restored and checked{{ else }}stored{{ end }}.
+          runbook: backup-failed
+
+      # Nightly jobs: two hours past their day. The drill: two days past its month. The outside check follows.
+      - alert: BackupLate
+        expr: >-
+          time() - pons_backup_last_success_timestamp_seconds{backup!="restore-drill"} > 26 * 3600
+          or time() - pons_backup_last_success_timestamp_seconds{backup="restore-drill"} > 32 * 86400
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "The {{ $labels.backup }} job has not succeeded for {{ $value | humanizeDuration }}."
+          runbook: backup-late
+
+      - alert: RestoreDrillScratchLeft
+        expr: >-
+          pons_restore_drill_scratch_since_seconds > 0
+          and time() - pons_restore_drill_scratch_since_seconds > 86400
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Scratch databases made by a drill or a restore have been on the prod side for more than a day."
+          runbook: restore-scratch-left
+
+      # FR-026: the free allowance is 10 GB; 7 GiB leaves room to act.
+      - alert: BackupStoreLarge
+        expr: sum by (server) (pons_backup_store_bytes) > 7 * 1024 * 1024 * 1024
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "The two backup stores hold {{ $value | humanize1024 }}B together, above 7 GiB of the free 10 GB."
+          runbook: backup-store-large
+
+      - alert: BackupGrewSharply
+        expr: >-
+          pons_backup_stored_bytes > 2 * avg_over_time(pons_backup_stored_bytes[7d])
+          and pons_backup_stored_bytes > 50e6
+        labels: { severity: warning }
+        annotations:
+          summary: "The {{ $labels.backup }} job stored {{ $value | humanize1024 }}B, more than twice its week's average."
+          runbook: backup-grew

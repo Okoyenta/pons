@@ -1,0 +1,110 @@
+# promtool test rules for the backup alerts (spec 005, contracts/alerts.md): each fires on its sample and stays silent on
+# the one beside it.
+rule_files: [../rules/backups.yml]
+evaluation_interval: 1m
+tests:
+  - name: a failed job fires at once; a successful one stays silent
+    interval: 1m
+    input_series:
+      - {series: 'pons_backup_last_result{backup="mysql-prod",server="workers"}', values: '0x3'}
+      - {series: 'pons_backup_last_result{backup="postgres-prod",server="workers"}', values: '1x3'}
+      - {series: 'pons_backup_last_result{backup="restore-drill",server="workers"}', values: '0x3'}
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {severity: critical, backup: mysql-prod, server: workers}
+            exp_annotations:
+              summary: "The mysql-prod job failed on workers: at least one database was not stored."
+              runbook: backup-failed
+          - exp_labels: {severity: critical, backup: restore-drill, server: workers}
+            exp_annotations:
+              summary: "The restore-drill job failed on workers: at least one database was not restored and checked."
+              runbook: backup-failed
+
+  # The test's clock starts at 0: a last success at 0 is 26 h old at 26 h. The drill's at 0 is late only past 32 days.
+  # Samples every minute: a rule with `for` needs the series present throughout (5 minutes' look-back).
+  - name: a nightly job is late after 26 hours; the drill after 32 days
+    interval: 1m
+    input_series:
+      - {series: 'pons_backup_last_success_timestamp_seconds{backup="postgres-staging",server="workers"}', values: '0x1700'}
+      - {series: 'pons_backup_last_success_timestamp_seconds{backup="restore-drill",server="workers"}', values: '0x1700'}
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: BackupLate
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: BackupLate
+        exp_alerts:
+          - exp_labels: {severity: warning, backup: postgres-staging, server: workers}
+            exp_annotations:
+              summary: "The postgres-staging job has not succeeded for 1d 3h 0m 0s."
+              runbook: backup-late
+
+  - name: the drill is late after 32 days, not 31
+    interval: 4m
+    input_series:
+      - {series: 'pons_backup_last_success_timestamp_seconds{backup="restore-drill",server="workers"}', values: '0x12000'}
+    alert_rule_test:
+      - eval_time: 31d
+        alertname: BackupLate
+        exp_alerts: []
+      - eval_time: 33d
+        alertname: BackupLate
+        exp_alerts:
+          - exp_labels: {severity: warning, backup: restore-drill, server: workers}
+            exp_annotations:
+              summary: "The restore-drill job has not succeeded for 33d 0h 0m 0s."
+              runbook: backup-late
+
+  - name: scratch databases left for a day fire; none left stays silent
+    interval: 1m
+    input_series:
+      - {series: 'pons_restore_drill_scratch_since_seconds{server="workers"}', values: '1x1600'}
+      - {series: 'pons_restore_drill_scratch_since_seconds{server="uat"}', values: '0x1600'}
+    alert_rule_test:
+      - eval_time: 23h
+        alertname: RestoreDrillScratchLeft
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: RestoreDrillScratchLeft
+        exp_alerts:
+          - exp_labels: {severity: warning, server: workers}
+            exp_annotations:
+              summary: "Scratch databases made by a drill or a restore have been on the prod side for more than a day."
+              runbook: restore-scratch-left
+
+  - name: the stores above 7 GiB together for an hour fire; below stays silent
+    interval: 1m
+    input_series:
+      - {series: 'pons_backup_store_bytes{store="prod",server="workers"}', values: '5000000000x80'}
+      - {series: 'pons_backup_store_bytes{store="staging",server="workers"}', values: '2600000000x80'}
+      - {series: 'pons_backup_store_bytes{store="prod",server="uat"}', values: '100x80'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: BackupStoreLarge
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: BackupStoreLarge
+        exp_alerts:
+          - exp_labels: {severity: warning, server: workers}
+            exp_annotations:
+              summary: "The two backup stores hold 7.078GiB together, above 7 GiB of the free 10 GB."
+              runbook: backup-store-large
+
+  - name: a copy twice its week's average fires; a small one stays silent
+    interval: 1d
+    input_series:
+      - {series: 'pons_backup_stored_bytes{backup="mysql-prod",server="workers"}', values: '100000000x6 400000000'}
+      - {series: 'pons_backup_stored_bytes{backup="postgres-staging",server="workers"}', values: '1000000x6 40000000'}
+    alert_rule_test:
+      - eval_time: 5d
+        alertname: BackupGrewSharply
+        exp_alerts: []
+      - eval_time: 7d
+        alertname: BackupGrewSharply
+        exp_alerts:
+          - exp_labels: {severity: warning, backup: mysql-prod, server: workers}
+            exp_annotations:
+              summary: "The mysql-prod job stored 381.5MiB, more than twice its week's average."
+              runbook: backup-grew

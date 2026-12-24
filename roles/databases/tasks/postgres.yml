@@ -102,6 +102,15 @@
       loop_control:
         label: "{{ item.name }}"
 
+    # Spec 005 (research.md V4): pgvector is not a trusted extension, so only the server's superuser may create it. In
+    # the template every new database is copied from, the drill's scratch databases have it from the start, and a
+    # copy's own `CREATE EXTENSION IF NOT EXISTS vector` does nothing.
+    - name: Vector search in every database made later
+      community.postgresql.postgresql_ext:
+        login_db: template1
+        name: vector
+        state: present
+
     # Backups read everything in their environment's database (research.md R4; data-model.md Login.May open).
     - name: The backup login may connect to its database
       community.postgresql.postgresql_privs:

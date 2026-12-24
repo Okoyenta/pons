@@ -33,8 +33,8 @@ Phase 2; PR 3 is Phases 3 to 7; Phase 8 ships and proves it; PR 4 is Phase 9. Ch
 
 **Purpose**: images and paths every later phase needs
 
-- [ ] T001 [P] Resolve the index digests of `mysql:8.4` and of the current `rclone/rclone` release, confirm each lists `linux/arm64` (research.md V1), and record both, with the tag as a comment, as `backups_images` in `roles/backups/defaults/main.yml` (with PR 3's branch, its first user)
-- [ ] T002 [P] Add `roles/backups/` and `playbooks/backups.yml` to `scripts/server-level-paths.txt` (research.md R14), on PR 3's branch
+- [X] T001 [P] Resolve the index digests of `mysql:8.4` and of the current `rclone/rclone` release, confirm each lists `linux/arm64` (research.md V1), and record both, with the tag as a comment, as `backups_images` in `roles/backups/defaults/main.yml` (with PR 3's branch, its first user)
+- [X] T002 [P] Add `roles/backups/` and `playbooks/backups.yml` to `scripts/server-level-paths.txt` (research.md R14), on PR 3's branch
 
 ---
 
@@ -56,8 +56,8 @@ Phase 2; PR 3 is Phases 3 to 7; Phase 8 ships and proves it; PR 4 is Phase 9. Ch
 
 ### PR 2: the drill's passwords
 
-- [ ] T012 (owner) Run `passwords` from `main` with `drill_logins: true`; open its pull request, which switches on `drill_logins` in `environments/backups.yml` and adds `secrets/prod/mysql/drill_prod.sops.yaml` and `secrets/prod/postgres/drill_prod.sops.yaml` only (quickstart Step 3.1); review and merge it
-- [ ] T013 (owner) Run `databases` for prod from `main` after reading the preview (two logins, two `pg_hba.conf` lines); run it again and confirm 0 changes (Step 3.2)
+- [X] T012 (owner) Run `passwords` from `main` with `drill_logins: true`; open its pull request, which switches on `drill_logins` in `environments/backups.yml` and adds `secrets/prod/mysql/drill_prod.sops.yaml` and `secrets/prod/postgres/drill_prod.sops.yaml` only (quickstart Step 3.1); review and merge it
+- [X] T013 (owner) Run `databases` for prod from `main` after reading the preview (two logins, two `pg_hba.conf` lines); run it again and confirm 0 changes (Step 3.2)
 
 **Checkpoint**: `drill_prod` exists on both engines and can log in; the model lists every job; `drift` still reports no difference.
 
@@ -72,20 +72,20 @@ staging database in the staging store, none in the wrong one (Step 5, SC-001).
 
 ### Tests for User Story 1
 
-- [ ] T014 [P] [US1] Write `tests/test_pons_backup.py` row-counting tests on sample dumps in `tests/data/backups/`: MySQL `--skip-extended-insert` (empty table, strings holding `INSERT INTO` and escaped newlines, a view) and PostgreSQL plain (empty table, partitioned table counted per leaf, a value holding `\.` inside a line, a view), checking data-model `Manifest.tables` and `Manifest.views`
-- [ ] T015 [P] [US1] Write tests in `tests/test_pons_backup.py` for names and manifests: data-model `Backup (object pair).Copy` and `.Manifest` from a fixed clock; every field of data-model `Manifest` present, and no value beyond names and counts; SHA-256 and sizes from a sample file
-- [ ] T016 [P] [US1] Write tests in `tests/test_backups_playbook.py`: `playbooks/backups.yml` imports `playbooks/expected-servers.yml` first; refuses a target outside `prod`, `staging`, `uat`; every task writing a credential is `no_log: true` and mode `0600`; units have `MemoryMax=256M` and timers `Persistent=true` with the data-model `Backup job.Timer (UTC)` times
+- [X] T014 [P] [US1] Write `tests/test_pons_backup.py` row-counting tests on sample dumps in `tests/data/backups/`: MySQL `--skip-extended-insert` (empty table, strings holding `INSERT INTO` and escaped newlines, a view) and PostgreSQL plain (empty table, partitioned table counted per leaf, a value holding `\.` inside a line, a view), checking data-model `Manifest.tables` and `Manifest.views`
+- [X] T015 [P] [US1] Write tests in `tests/test_pons_backup.py` for names and manifests: data-model `Backup (object pair).Copy` and `.Manifest` from a fixed clock; every field of data-model `Manifest` present, and no value beyond names and counts; SHA-256 and sizes from a sample file
+- [X] T016 [P] [US1] Write tests in `tests/test_backups_playbook.py`: `playbooks/backups.yml` imports `playbooks/expected-servers.yml` first; refuses a target outside `prod`, `staging`, `uat`; every task writing a credential is `no_log: true` and mode `0600`; units have `MemoryMax=256M` and timers `Persistent=true` with the data-model `Backup job.Timer (UTC)` times
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] Write `roles/backups/files/pons-backup` (Python 3.12, standard library only) with importable pure functions: the two streaming row counters (research.md R3), object names (research.md R4), the manifest (data-model `Manifest`), the job configuration reader (data-model `Files on workers`, `<job>.json`), the lock with a 2-hour wait, and exit codes of contracts/jobs.md "Exit codes"
-- [ ] T018 [US1] Add `pons-backup dump <job>` to `roles/backups/files/pons-backup`: per database, `docker run --rm --memory 256m` of the job's client image with the option file or `PGPASSFILE` mounted (contracts/jobs.md "Containers it starts"), the dump flags of research.md R3, stream through the counter into `zstd -6` in `/var/lib/pons-backup/work/`; then upload copy and manifest with `rclone copyto --immutable` after checking the name does not exist (research.md R4); a database that fails does not stop the others; work folder emptied at the end
-- [ ] T019 [US1] Filter every client error through "error code and first line" and log one line per step with names, sizes, counts and seconds only (contracts/jobs.md "What it prints"), in `roles/backups/files/pons-backup`; add tests in `tests/test_pons_backup.py` that no output line holds a sample password, key or address
-- [ ] T020 [P] [US1] Write `roles/backups/defaults/main.yml` (folders, times, memory, images from T001) and the templates in `roles/backups/templates/`: `job.json.j2` (data-model `Files on workers`, `<job>.json`; no secret), `pons-backup.service.j2`, `pons-backup.timer.j2`, `store.env.j2`, `mysql.cnf.j2`, `postgres.pgpass.j2`
-- [ ] T021 [US1] Write `roles/backups/tasks/` (`main.yml`, `packages.yml` for `zstd`, `images.yml` pulling by digest, `credentials.yml` with every task `no_log: true`, `jobs.yml`, `timers.yml`) so a target installs only its own jobs and its own `/etc/pons/backups/<env>/` folder (research.md R5); in check mode compare presence, owner and mode of credential files without reading a secret (data-model `Files on workers`)
-- [ ] T022 [US1] Write `playbooks/backups.yml`: expected servers first; refuse other targets; build the jobs from `scripts/databases_model.py`; read `pons-r2-backup-<target>` with `scripts/read_secret.py` (`no_log`); read the target's backup passwords from `secrets/<target>/{mysql,postgres}/backup_<target>.sops.yaml` (and prod's `drill_prod` ones); run role `backups` on `role_workers` (and `role_uat` for target `uat`, with a local store and no key: research.md R14)
-- [ ] T023 [US1] Write `.github/workflows/backups.yml` jobs `preview` (environment `staging`, `--check --diff`, summary via `scripts/run_report.py`) and `apply` (environment = target) with the inputs of contracts/workflows.md, queue `servers-prod`; make `tests/test_workflow_queues.py` pass
-- [ ] T024 [P] [US1] Write `roles/backups/README.md`: what each file on `workers` is, its mode and writer (data-model `Files on workers`), the timers, and how a target's run differs
+- [X] T017 [US1] Write `roles/backups/files/pons-backup` (Python 3.12, standard library only) with importable pure functions: the two streaming row counters (research.md R3), object names (research.md R4), the manifest (data-model `Manifest`), the job configuration reader (data-model `Files on workers`, `<job>.json`), the lock with a 2-hour wait, and exit codes of contracts/jobs.md "Exit codes"
+- [X] T018 [US1] Add `pons-backup dump <job>` to `roles/backups/files/pons-backup`: per database, `docker run --rm --memory 256m` of the job's client image with the option file or `PGPASSFILE` mounted (contracts/jobs.md "Containers it starts"), the dump flags of research.md R3, stream through the counter into `zstd -6` in `/var/lib/pons-backup/work/`; then upload copy and manifest with `rclone copyto --immutable` after checking the name does not exist (research.md R4); a database that fails does not stop the others; work folder emptied at the end
+- [X] T019 [US1] Filter every client error through "error code and first line" and log one line per step with names, sizes, counts and seconds only (contracts/jobs.md "What it prints"), in `roles/backups/files/pons-backup`; add tests in `tests/test_pons_backup.py` that no output line holds a sample password, key or address
+- [X] T020 [P] [US1] Write `roles/backups/defaults/main.yml` (folders, times, memory, images from T001) and the templates in `roles/backups/templates/`: `job.json.j2` (data-model `Files on workers`, `<job>.json`; no secret), `pons-backup.service.j2`, `pons-backup.timer.j2`, `store.env.j2`, `mysql.cnf.j2`, `postgres.pgpass.j2`
+- [X] T021 [US1] Write `roles/backups/tasks/` (`main.yml`, `packages.yml` for `zstd`, `images.yml` pulling by digest, `credentials.yml` with every task `no_log: true`, `jobs.yml`, `timers.yml`) so a target installs only its own jobs and its own `/etc/pons/backups/<env>/` folder (research.md R5); in check mode compare presence, owner and mode of credential files without reading a secret (data-model `Files on workers`)
+- [X] T022 [US1] Write `playbooks/backups.yml`: expected servers first; refuse other targets; build the jobs from `scripts/databases_model.py`; read `pons-r2-backup-<target>` with `scripts/read_secret.py` (`no_log`); read the target's backup passwords from `secrets/<target>/{mysql,postgres}/backup_<target>.sops.yaml` (and prod's `drill_prod` ones); run role `backups` on `role_workers` (and `role_uat` for target `uat`, with a local store and no key: research.md R14)
+- [X] T023 [US1] Write `.github/workflows/backups.yml` jobs `preview` (environment `staging`, `--check --diff`, summary via `scripts/run_report.py`) and `apply` (environment = target) with the inputs of contracts/workflows.md, queue `servers-prod`; make `tests/test_workflow_queues.py` pass
+- [X] T024 [P] [US1] Write `roles/backups/README.md`: what each file on `workers` is, its mode and writer (data-model `Files on workers`), the timers, and how a target's run differs
 
 **Checkpoint**: on uat (Phase 8), a PostgreSQL job stores a copy and manifest; a second run reports 0 changes.
 
@@ -102,19 +102,19 @@ postgres-staging-failure` → `BackupFailed` within 1 hour; a skipped night → 
 
 ### Tests for User Story 2
 
-- [ ] T025 [P] [US2] Write tests in `tests/test_pons_backup.py`: with a fake heartbeat server, success sends one `GET` only when every database is stored; one failed database sends only `/fail` and exits 1; three tries 10, 30, 90 s apart (time mocked); a missing address file on `prod`/`staging` exits 2 before any dump, on uat logs "no heartbeat on uat" (contracts/jobs.md "Heartbeat calls"); `--rehearse-failure` fails before any upload
-- [ ] T026 [P] [US2] Write `roles/monitoring/files/rule-tests/backups.test.yml`: each rule of contracts/alerts.md fires and stays silent on sample series, including `BackupLate` for the drill at 32 days and `BackupGrewSharply` below 50 MB staying silent
+- [X] T025 [P] [US2] Write tests in `tests/test_pons_backup.py`: with a fake heartbeat server, success sends one `GET` only when every database is stored; one failed database sends only `/fail` and exits 1; three tries 10, 30, 90 s apart (time mocked); a missing address file on `prod`/`staging` exits 2 before any dump, on uat logs "no heartbeat on uat" (contracts/jobs.md "Heartbeat calls"); `--rehearse-failure` fails before any upload
+- [X] T026 [P] [US2] Write `roles/monitoring/files/rule-tests/backups.test.yml`: each rule of contracts/alerts.md fires and stays silent on sample series, including `BackupLate` for the drill at 32 days and `BackupGrewSharply` below 50 MB staying silent
 
 ### Implementation for User Story 2
 
-- [ ] T027 [US2] Add the heartbeat calls (research.md R6: address read from `<env>/heartbeat-<key>` inside the process with `urllib`, never logged) and `--rehearse-failure` to `roles/backups/files/pons-backup`
-- [ ] T028 [US2] Write the metrics of contracts/alerts.md "Metrics" to `/var/lib/pons/metrics/backup-<job>.prom` atomically, and the store total from `rclone size` after each upload, in `roles/backups/files/pons-backup`; labels limited to `job`, `database`, `store`
-- [ ] T029 [US2] Read the target's heartbeat secrets in `playbooks/backups.yml` (staging: `mysql_staging`, `postgres_staging`; prod: `mysql_prod`, `postgres_prod`, `restore_drill`; never `settings_export`) and write each to its own `0600` file with `no_log: true` in `roles/backups/tasks/credentials.yml`
-- [ ] T030 [P] [US2] Write `roles/monitoring/files/rules/backups.yml` with the five rules, severities and runbook names of contracts/alerts.md "Rules"
-- [ ] T031 [P] [US2] Add the five `pons-backup-*.timer` units to `monitoring_expected_units` in `inventory/group_vars/role_workers.yml`
-- [ ] T032 [P] [US2] Add the "Backups" row of contracts/alerts.md "Dashboard" to `roles/monitoring/files/dashboards/databases.json`; extend `tests/test_dashboards.py` if it lists metric names
-- [ ] T033 [US2] Add the `start` job (start one service on `workers`, wait, show its journal lines) and the `drill: skip-postgres-staging` / `none` input (disable or enable that timer: research.md R16, spec 004's `postgres-down` pattern) to `.github/workflows/backups.yml` and `roles/backups/tasks/drill-skip.yml`, with the refusals of contracts/workflows.md
-- [ ] T034 [P] [US2] Write runbook entries `backup-failed`, `backup-late`, `backup-silent`, `backup-first-report`, `backup-store-large`, `backup-grew` in `docs/runbook.md` (contracts/alerts.md "Runbook entries")
+- [X] T027 [US2] Add the heartbeat calls (research.md R6: address read from `<env>/heartbeat-<key>` inside the process with `urllib`, never logged) and `--rehearse-failure` to `roles/backups/files/pons-backup`
+- [X] T028 [US2] Write the metrics of contracts/alerts.md "Metrics" to `/var/lib/pons/metrics/backup-<job>.prom` atomically, and the store total from `rclone size` after each upload, in `roles/backups/files/pons-backup`; labels limited to `job`, `database`, `store`
+- [X] T029 [US2] Read the target's heartbeat secrets in `playbooks/backups.yml` (staging: `mysql_staging`, `postgres_staging`; prod: `mysql_prod`, `postgres_prod`, `restore_drill`; never `settings_export`) and write each to its own `0600` file with `no_log: true` in `roles/backups/tasks/credentials.yml`
+- [X] T030 [P] [US2] Write `roles/monitoring/files/rules/backups.yml` with the five rules, severities and runbook names of contracts/alerts.md "Rules"
+- [X] T031 [P] [US2] Add the five `pons-backup-*.timer` units to `monitoring_expected_units` in `inventory/group_vars/role_workers.yml`
+- [X] T032 [P] [US2] Add the "Backups" row of contracts/alerts.md "Dashboard" to `roles/monitoring/files/dashboards/databases.json`; extend `tests/test_dashboards.py` if it lists metric names
+- [X] T033 [US2] Add the `start` job (start one service on `workers`, wait, show its journal lines) and the `drill: skip-postgres-staging` / `none` input (disable or enable that timer: research.md R16, spec 004's `postgres-down` pattern) to `.github/workflows/backups.yml` and `roles/backups/tasks/drill-skip.yml`, with the refusals of contracts/workflows.md
+- [X] T034 [P] [US2] Write runbook entries `backup-failed`, `backup-late`, `backup-silent`, `backup-first-report`, `backup-store-large`, `backup-grew` in `docs/runbook.md` (contracts/alerts.md "Runbook entries")
 
 **Checkpoint**: rule tests pass; a failed job on uat sends nothing.
 
@@ -128,14 +128,14 @@ postgres-staging-failure` → `BackupFailed` within 1 hour; a skipped night → 
 
 ### Tests for User Story 3
 
-- [ ] T035 [P] [US3] Write `tests/test_backups_no_delete.py`: no file in the repository but `playbooks/backups-proof.yml` contains an rclone or S3 `delete`, `deletefile`, `purge`, `move`, `moveto`, `sync`, `rmdir` or `rmdirs`, and that file only against `proof/` names (research.md R15, FR-014)
-- [ ] T036 [P] [US3] Write tests in `tests/test_pons_backup.py`: an existing name in the store fails that copy with exit 3 and stores nothing; upload always uses `--immutable` (research.md R4)
+- [X] T035 [P] [US3] Write `tests/test_backups_no_delete.py`: no file in the repository but `playbooks/backups-proof.yml` contains an rclone or S3 `delete`, `deletefile`, `purge`, `move`, `moveto`, `sync`, `rmdir` or `rmdirs`, and that file only against `proof/` names (research.md R15, FR-014)
+- [X] T036 [P] [US3] Write tests in `tests/test_pons_backup.py`: an existing name in the store fails that copy with exit 3 and stores nothing; upload always uses `--immutable` (research.md R4)
 
 ### Implementation for User Story 3
 
-- [ ] T037 [US3] Write `playbooks/backups-proof.yml` (research.md R15): upload `proof/<timestamp>.txt` with the prod key, try overwrite and delete with it, then list, read and write the prod store with the staging key; print `PROOF | case | expected | result` lines; fail if any case was allowed
-- [ ] T038 [US3] Add the `proof` job (environment `prod`, refused for staging) to `.github/workflows/backups.yml`, writing the table to the summary
-- [ ] T039 [P] [US3] Extend `scripts/search_values.py` and the `databases` workflow's `search` job in `.github/workflows/databases.yml` so the store keys and heartbeat addresses are searched with the passwords, counts only (SC-009)
+- [X] T037 [US3] Write `playbooks/backups-proof.yml` (research.md R15): upload `proof/<timestamp>.txt` with the prod key, try overwrite and delete with it, then list, read and write the prod store with the staging key; print `PROOF | case | expected | result` lines; fail if any case was allowed
+- [X] T038 [US3] Add the `proof` job (environment `prod`, refused for staging) to `.github/workflows/backups.yml`, writing the table to the summary
+- [X] T039 [P] [US3] Extend `scripts/search_values.py` and the `databases` workflow's `search` job in `.github/workflows/databases.yml` so the store keys and heartbeat addresses are searched with the passwords, counts only (SC-009)
 
 **Checkpoint**: the no-delete test passes; the proof playbook passes `--syntax-check`.
 
@@ -150,13 +150,13 @@ postgres-staging-failure` → `BackupFailed` within 1 hour; a skipped night → 
 
 ### Tests for User Story 4
 
-- [ ] T040 [P] [US4] Write tests in `tests/test_pons_backup.py` for the drill with fakes: leftovers dropped first; a copy older than 26 h fails that database; no answer from Prometheus stops before any restore; a SHA-256 mismatch fails; a count mismatch fails and names the table; scratch databases dropped whatever the result; `restore_drill` reported only when all passed and none is left; `pons_restore_drill_scratch_since_seconds` set and cleared; `DEFINER=` removed from a MySQL stream
+- [X] T040 [P] [US4] Write tests in `tests/test_pons_backup.py` for the drill with fakes: leftovers dropped first; a copy older than 26 h fails that database; no answer from Prometheus stops before any restore; a SHA-256 mismatch fails; a count mismatch fails and names the table; scratch databases dropped whatever the result; `restore_drill` reported only when all passed and none is left; `pons_restore_drill_scratch_since_seconds` set and cleared; `DEFINER=` removed from a MySQL stream
 
 ### Implementation for User Story 4
 
-- [ ] T041 [US4] Add `pons-backup drill` to `roles/backups/files/pons-backup`, steps 1 to 7 of research.md R8, using the `[drill]` option group and `drill_prod`'s pgpass line; scratch names from the job configuration (data-model `Login and database additions`, scratch names); MySQL scratch created with data-model `Manifest.collation`; PostgreSQL scratch with `REVOKE CONNECT ... FROM PUBLIC`; checks against data-model `Manifest.tables` and `Manifest.sha256`
-- [ ] T042 [US4] Add the `restore-drill` service and monthly timer (the 1st, 10:00 UTC) to `roles/backups/tasks/timers.yml`, installed by target `prod` only; add `start: restore-drill` to the `start` job of `.github/workflows/backups.yml` (prod only)
-- [ ] T043 [P] [US4] Write runbook entries `restore-drill-by-hand` and `restore-scratch-left` in `docs/runbook.md`
+- [X] T041 [US4] Add `pons-backup drill` to `roles/backups/files/pons-backup`, steps 1 to 7 of research.md R8, using the `[drill]` option group and `drill_prod`'s pgpass line; scratch names from the job configuration (data-model `Login and database additions`, scratch names); MySQL scratch created with data-model `Manifest.collation`; PostgreSQL scratch with `REVOKE CONNECT ... FROM PUBLIC`; checks against data-model `Manifest.tables` and `Manifest.sha256`
+- [X] T042 [US4] Add the `restore-drill` service and monthly timer (the 1st, 10:00 UTC) to `roles/backups/tasks/timers.yml`, installed by target `prod` only; add `start: restore-drill` to the `start` job of `.github/workflows/backups.yml` (prod only)
+- [X] T043 [P] [US4] Write runbook entries `restore-drill-by-hand` and `restore-scratch-left` in `docs/runbook.md`
 
 **Checkpoint**: drill tests pass; on uat the drill leaves no scratch database.
 
@@ -172,15 +172,15 @@ workflows and inputs that exist.
 
 ### Tests for User Story 5
 
-- [ ] T044 [P] [US5] Write tests in `tests/test_pons_backup.py` for contracts/jobs.md "Restore rules": prod or `keycloak` copy into a staging database refused; staging copy into a prod one refused; a model database holding a table or a view refused; an unknown database refused; its own scratch name accepted; an empty model database accepted (and one named through data-model `Replacement number.Effect`)
+- [X] T044 [P] [US5] Write tests in `tests/test_pons_backup.py` for contracts/jobs.md "Restore rules": prod or `keycloak` copy into a staging database refused; staging copy into a prod one refused; a model database holding a table or a view refused; an unknown database refused; its own scratch name accepted; an empty model database accepted (and one named through data-model `Replacement number.Effect`)
 
 ### Implementation for User Story 5
 
-- [ ] T045 [US5] Add `pons-backup restore` and `pons-backup list` to `roles/backups/files/pons-backup` (contracts/jobs.md "Commands", "Restore rules"), reusing the drill's download, check and restore steps, and keeping the scratch database after an inspection restore
-- [ ] T046 [US5] Write `playbooks/restore.yml`: expected servers first; target `prod`, `staging` or `shared`; read only the `into` database's own password from `secrets/<target>/`, write it to a run folder on `workers` (`0600`, `no_log`), run `pons-backup restore`, remove the folder in an `always` block; in check mode, run `pons-backup list` and the rule check only
-- [ ] T047 [US5] Write `.github/workflows/restore.yml` with the inputs and jobs of contracts/workflows.md "restore workflow", queue `servers-prod`
-- [ ] T048 [P] [US5] Write runbook entries `backup-restore-lost`, `backup-restore-damaged`, `backup-recover-workers`, `backup-recover-mysql` in `docs/runbook.md` (contracts/alerts.md "Runbook entries"), each naming only workflows, inputs and files that exist, and what is lost
-- [ ] T049 [US5] Extend `scripts/uat-test.sh` (research.md R14): `backups` with target uat twice; one listed database made missing (SC-006); the drill; the "one lost database" procedure on `ai_staging`
+- [X] T045 [US5] Add `pons-backup restore` and `pons-backup list` to `roles/backups/files/pons-backup` (contracts/jobs.md "Commands", "Restore rules"), reusing the drill's download, check and restore steps, and keeping the scratch database after an inspection restore
+- [X] T046 [US5] Write `playbooks/restore.yml`: expected servers first; target `prod`, `staging` or `shared`; read only the `into` database's own password from `secrets/<target>/`, write it to a run folder on `workers` (`0600`, `no_log`), run `pons-backup restore`, remove the folder in an `always` block; in check mode, run `pons-backup list` and the rule check only
+- [X] T047 [US5] Write `.github/workflows/restore.yml` with the inputs and jobs of contracts/workflows.md "restore workflow", queue `servers-prod`
+- [X] T048 [P] [US5] Write runbook entries `backup-restore-lost`, `backup-restore-damaged`, `backup-recover-workers`, `backup-recover-mysql` in `docs/runbook.md` (contracts/alerts.md "Runbook entries"), each naming only workflows, inputs and files that exist, and what is lost
+- [X] T049 [US5] Extend `scripts/uat-test.sh` (research.md R14): `backups` with target uat twice; one listed database made missing (SC-006); the drill; the "one lost database" procedure on `ai_staging`
 
 **Checkpoint**: PR 3 is complete.
 
