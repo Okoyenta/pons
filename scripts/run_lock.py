@@ -66,7 +66,9 @@ def call(target, inventory, *arguments):
             " ".join([SCRIPT, *arguments]),
         ]
         environment = None
-    result = subprocess.run(command, capture_output=True, text=True, env=environment, cwd=ROOT, check=False)
+    result = subprocess.run(  # noqa: S603 - fixed commands; the arguments are this run's own token, address, limit
+        command, capture_output=True, text=True, env=environment, cwd=ROOT, check=False
+    )
     found = ANSWER.search(result.stdout)
     if not found:
         return None
