@@ -101,7 +101,7 @@ class Units(unittest.TestCase):
     def test_times_come_from_the_model(self):
         main = (ROOT / "roles/backups/tasks/main.yml").read_text(encoding="utf-8")
         self.assertIn("'*-*-* ' ~ item.time ~ ':00 UTC'", main)
-        self.assertIn("'calendar': backups_drill.time", main)
+        self.assertIn("'calendar': backups_drill.time,", main)
 
     def test_images_pinned_by_digest(self):
         for name, image in load(ROOT / "roles/backups/defaults/main.yml")["backups_images"].items():

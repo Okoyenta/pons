@@ -29,7 +29,7 @@
     owner: root
     group: root
     mode: "0644"
-  when: backups_drill
+  when: backups_drill is not none
 
 - name: The units
   ansible.builtin.template:

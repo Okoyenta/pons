@@ -13,21 +13,29 @@
     backups_skip: "{{ drill | default('none') == 'skip-postgres-staging' }}"
 
 # data-model.md "Backup job": the times come from the model.
-- name: Their units
+- name: The nightly jobs' units
   ansible.builtin.set_fact:
     backups_units: >-
       {{ backups_units | default([]) + [{
            'job': item.job,
-           'description': item.description | default('Copy the ' ~ item.environment ~ ' ' ~ item.engine ~ ' databases'),
-           'command': item.command | default('dump ' ~ item.job),
-           'calendar': item.calendar | default('*-*-* ' ~ item.time ~ ':00 UTC'),
+           'description': 'Copy the ' ~ item.environment ~ ' ' ~ item.engine ~ ' databases',
+           'command': 'dump ' ~ item.job,
+           'calendar': '*-*-* ' ~ item.time ~ ':00 UTC',
          }] }}
-  loop: >-
-    {{ backups_jobs + ([backups_drill | combine({
-         'description': 'Restore last night\'s prod copies into scratch databases, check and remove them',
-         'command': 'drill', 'calendar': backups_drill.time})] if backups_drill else []) }}
+  loop: "{{ backups_jobs }}"
   loop_control:
     label: "{{ item.job }}"
+
+- name: The drill's unit
+  ansible.builtin.set_fact:
+    backups_units: >-
+      {{ backups_units | default([]) + [{
+           'job': backups_drill.job,
+           'description': 'Restore the prod copies of last night into scratch databases, check and remove them',
+           'command': 'drill',
+           'calendar': backups_drill.time,
+         }] }}
+  when: backups_drill is not none
 
 - name: Packages
   ansible.builtin.import_tasks: packages.yml
