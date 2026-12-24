@@ -17,10 +17,15 @@ refusal rules) are importable and tested in `tests/test_pons_backup.py`.
 Every command takes the lock `/run/pons-backup.lock` (waits up to 2 hours), and works in `/var/lib/pons-backup/work/`,
 which it empties at the end, success or failure.
 
+Every command ends 10 minutes before the server's next daily reboot (`reboot`, FR-007 and SC-007). It does not start
+with less than 15 minutes left (exit 3), waits for the lock only as long as that leaves 15 minutes, and a run still going
+at the deadline stops: the databases not yet stored count as failed and the job reports failure. A copy is uploaded only
+whole, so a stopped run leaves nothing half made in a store. Error lines show no quoted value (FR-028).
+
 ## Exit codes
 
 `0` success; `1` a database failed (the others were still stored); `2` wrong usage or configuration (nothing done);
-`3` refused (a restore rule, a name that exists, no room); `4` the lock was not free within 2 hours.
+`3` refused (a restore rule, a name that exists, no room, too close to the reboot); `4` the lock was not free in time.
 
 ## What it prints
 
@@ -56,13 +61,15 @@ A restore is refused (exit 3) unless all of these hold:
   "host": "10.10.2.20",
   "port": 3306,
   "network": "bridge",
+  "reboot": "04:30",
   "restorable": ["lumen_prod", "keycloak"]
 }
 ```
 
 `restorable`: the model's databases of the copy's side that a restore may fill (contracts "Restore rules", rule 1).
 `network`: the PostgreSQL jobs' is `databases_default`, the AI database's own, with `host` `postgres`. On uat, `store` is
-a path and `store_mount` the folder that holds it.
+a path and `store_mount` the folder that holds it. `reboot`: the server's `reboot_time` (UTC); the drill's settings carry
+it too.
 
 No secret is in this file. The repository check holds that each job's `credentials` folder is its own environment's
 (`keycloak`'s job is prod's).
