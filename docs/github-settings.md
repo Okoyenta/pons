@@ -36,7 +36,10 @@ too: never print a secret, and treat `--check --diff` output as published.
 encryption key (`docs/runbook.md`, `encryption-key-lost-or-exposed`). `uat` has none.
 
 Runs on the same servers wait in one queue, set in each workflow: `servers-prod` for `staging`, `prod` and
-`shared`, `servers-uat` and `servers-dev`.
+`shared`, `servers-uat` and `servers-dev`. Jobs that may wait for an approval (environment `prod` or `shared`) are in
+no queue, because a waiting job holds its place and would hold up everything behind it. Every run, queued or not, takes
+the servers' run lock in `scripts/run-playbook.sh` before it changes anything, so no two overlap (spec 006,
+research.md R1; `docs/runbook.md`, `run-lock-held`).
 
 There are no repository-wide secrets. `staging` holds the prod servers' credentials without a reviewer,
 because it deploys by itself from `main`. So whoever can merge to `main` can reach the prod servers.

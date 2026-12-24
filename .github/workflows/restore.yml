@@ -77,10 +77,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     environment: ${{ inputs.target }}
-    concurrency:
-      group: servers-prod
-      cancel-in-progress: false
-      queue: max
+    # No queue: it may wait for the owner's approval, and a waiting job would hold up every run behind it.
+    # scripts/run-playbook.sh takes the servers' run lock instead (spec 006, research.md R1).
+    env:
+      # Longer than the run lock's default: this job's timeout and 5 minutes (scripts/run_lock.py).
+      PONS_RUN_LOCK_HOLD: "14700"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
