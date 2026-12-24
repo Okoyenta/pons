@@ -18,7 +18,7 @@ read the preview.
 | 10 | Secrets nowhere (step 9, SC-009) | no store key or heartbeat address in any log, summary or file | open (T059) |
 | 11 | A month later (step 10, SC-010) | the stores below 8 GB; each unit's peak memory | open (T064, from 2027-01-24) |
 
-`drift` compares the backup jobs too, since pull request 48 (`playbooks/backups.yml` in check mode, `scope=all`, every
+`drift` compares the backup jobs too, since pull request 49 (`playbooks/backups.yml` in check mode, `scope=all`, every
 job of production's servers and the drill).
 
 ## Verify list (research.md)
