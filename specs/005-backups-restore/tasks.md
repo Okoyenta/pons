@@ -52,7 +52,7 @@ Phase 2; PR 3 is Phases 3 to 7; Phase 8 ships and proves it; PR 4 is Phase 9. Ch
 - [X] T008 [P] Give logins of kind `drill` their `CREATEDB` attribute (`role_attr_flags`) and nothing else in `roles/databases/tasks/postgres.yml`; confirm `roles/databases/templates/pg_hba.conf.j2` renders the two `drill_prod` lines from the model with no template change (extend `tests/test_databases_model.py` to assert the rendered lines)
 - [X] T009 [P] Treat the model's scratch names as known in `roles/databases/tasks/report.yml` (MySQL and PostgreSQL), so a leftover is the alert's to report, not `drift`'s; and treat a database replaced through `replaced.yml` as "kept, no longer listed" (spec 004 FR-020 wording)
 - [X] T010 [P] Expect the two `drill_prod` password files in `scripts/check_secrets.py` (they come from the model's `file` fields), and extend `tests/test_check_secrets.py`
-- [ ] T011 Run `scripts/checks.sh`, open PR 1 titled "Give the restore drill its own logins, able to make and remove scratch databases only", with its rollback path (plan.md); merge after review
+- [X] T011 Run `scripts/checks.sh`, open PR 1 titled "Give the restore drill its own logins, able to make and remove scratch databases only", with its rollback path (plan.md); merge after review
 
 ### PR 2: the drill's passwords
 
