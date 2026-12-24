@@ -533,6 +533,30 @@ class Drill(Base):
             (self.metrics / "backup-restore-drill-scratch.prom").read_text(),
         )
 
+    def test_stopped_at_the_deadline_still_removes_every_scratch_database(self):
+        # FR-023, FR-007: the reboot's deadline reaches the drill while it restores its second database.
+        original = self.tools.load
+
+        def stopped(source, login, database):
+            if database == "keycloak_drill":
+                raise pb.Deadline("stopped before the server's reboot")
+            return original(source, login, database)
+
+        self.tools.load = stopped
+        code, out = self.run_drill(clock=self.stamp() + 3600)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.tools.databases, {}, "every scratch database removed")
+        self.assertEqual(self.beats, [("restore_drill", False)])
+        self.assertIn("stopped before the server's reboot", out)
+        self.assertIn("step=done result=failure", out)
+        text = (self.metrics / "backup-restore-drill.prom").read_text()
+        self.assertIn('pons_backup_database_ok{backup="restore-drill",database="lumen_prod"} 1', text)
+        self.assertIn('pons_backup_database_ok{backup="restore-drill",database="keycloak"} 0', text, "named unchecked")
+        self.assertIn(
+            "pons_restore_drill_scratch_since_seconds 0",
+            (self.metrics / "backup-restore-drill-scratch.prom").read_text(),
+        )
+
     def test_an_old_copy_fails_that_database(self):
         code, out = self.run_drill(clock=self.stamp() + 27 * 3600)
         self.assertEqual(code, 1)
