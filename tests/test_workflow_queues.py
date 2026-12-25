@@ -1,5 +1,6 @@
-"""Every job that reaches a server waits in that server's queue, and cannot write to GitHub. Later workflows are
-held to it too."""
+"""Every job that reaches a server waits in that server's queue, unless it may wait for the owner's approval, and
+cannot write to GitHub. Every such job also holds the run lock no longer than it said (spec 006, research.md R1).
+Later workflows are held to it too."""
 
 import unittest
 from pathlib import Path
@@ -10,6 +11,11 @@ ROOT = Path(__file__).resolve().parent.parent
 # The scripts that log in to a server, directly or through another one.
 REACHES_SERVERS = ("run-playbook.sh", "compare.sh", "uat-test.sh")
 PRODUCTION = {"staging", "prod", "shared"}
+# Environments whose jobs wait for the owner's approval (docs/github-settings.md).
+APPROVED = {"prod", "shared"}
+# scripts/run_lock.py: how long a job holds the run lock unless it says otherwise, and the margin it adds.
+LOCK_HOLD = 3900
+LOCK_MARGIN = 300
 CHOSEN = (
     'servers-${{ contains(fromJSON(\'["staging", "prod", "shared"]\'), inputs.target) && \'prod\' || inputs.target }}'
 )
@@ -38,6 +44,12 @@ def reaches_a_server(job):
     return any(script in step.get("run", "") for step in job.get("steps", []) for script in REACHES_SERVERS)
 
 
+def may_wait_for_approval(environment, options=None):
+    if environment == "${{ inputs.target }}":
+        return bool(options and options & APPROVED)
+    return environment in APPROVED
+
+
 def expected_group(environment, options=None):
     if environment == "${{ inputs.target }}":
         # A workflow whose targets all live on production's servers has one queue for all of them.
@@ -46,19 +58,47 @@ def expected_group(environment, options=None):
 
 
 class WorkflowQueues(unittest.TestCase):
-    def test_every_run_on_a_server_is_queued(self):
-        found = 0
+    def test_every_run_on_a_server_is_queued_unless_it_may_wait_for_approval(self):
+        found = waiting = 0
         for file, workflow in workflows():
             for name, job in workflow["jobs"].items():
                 if not reaches_a_server(job):
                     continue
                 found += 1
-                group = expected_group(job["environment"], target_options(workflow))
                 with self.subTest(workflow=file, job=name):
+                    if may_wait_for_approval(job["environment"], target_options(workflow)):
+                        # A job waiting for approval holds its place in a queue (spec 001, research.md V3), so it
+                        # stays out of every queue and the run lock keeps it apart instead.
+                        waiting += 1
+                        self.assertNotIn("concurrency", job)
+                        continue
+                    group = expected_group(job["environment"], target_options(workflow))
                     self.assertEqual(
                         job.get("concurrency"), {"group": group, "cancel-in-progress": False, "queue": "max"}
                     )
         self.assertGreater(found, 0)
+        self.assertGreater(waiting, 0)
+
+    def test_no_job_holds_the_run_lock_longer_than_it_says(self):
+        for file, workflow in workflows():
+            for name, job in workflow["jobs"].items():
+                if not reaches_a_server(job):
+                    continue
+                with self.subTest(workflow=file, job=name):
+                    minutes = job.get("timeout-minutes")
+                    self.assertIsInstance(minutes, int, "a job that holds the run lock needs a timeout")
+                    hold = int((job.get("env") or {}).get("PONS_RUN_LOCK_HOLD", LOCK_HOLD))
+                    self.assertGreaterEqual(hold, minutes * 60 + LOCK_MARGIN)
+                    for step in job.get("steps", []):
+                        # Set for the whole job only, so that no step holds the lock under another limit.
+                        self.assertNotIn("PONS_RUN_LOCK_HOLD", step.get("env") or {})
+
+    def test_the_lock_is_taken_before_the_playbook_and_released_on_every_exit(self):
+        script = (ROOT / "scripts/run-playbook.sh").read_text(encoding="utf-8")
+        take = script.index("scripts/run_lock.py take")
+        self.assertLess(take, script.index("\nansible-playbook"))
+        self.assertLess(script.index("read_access_token.py"), take)
+        self.assertRegex(script, r"trap '[^']*scripts/run_lock.py release[^']*rm -rf")
 
     def test_a_failure_is_not_lost_in_a_pipe(self):
         # GitHub's default shell takes the exit code of a pipe's last command only.

@@ -22,3 +22,5 @@ scripts/server-level-paths.txt
 .github/workflows/uat-required.yml
 roles/backups/
 playbooks/backups.yml
+scripts/run_lock.py
+scripts/run-lock.sh

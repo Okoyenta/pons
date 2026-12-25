@@ -17,14 +17,26 @@ nothing and its message names the step that failed.
 | `gateway: no answer` | GitHub's machine could not reach Cloudflare, or the server's address does not exist | Run it again. If it repeats, check Cloudflare's status page, then the server's hostname in terra |
 | `login:` | The gateway answered, but SSH did not accept us | The login key on the server and the one in the GitHub environment differ: see `login-key-replace` |
 
-## run-stays-pending
+## run-waiting-approval
 
-A run on the production servers stays "pending" and nothing happens. `staging`, `prod` and `shared` share one
-queue, and a `prod` or `shared` run holds its place **while it waits for the owner's approval**. Everything
-started after it waits too, automatic staging deploys included.
+A `prod` or `shared` run waits for the owner's approval. Since spec 006 it holds up nobody: jobs that wait for an
+approval are outside GitHub's queue, and every run takes the servers' run lock only once it starts
+(research.md R1). Approve it after reading its preview, or cancel it. GitHub cancels a waiting run after 30 days.
 
-Open the Actions page, find the run marked "waiting", and approve it or cancel it. Do not leave one waiting.
-Brief 6 must remove this before staging deploys by itself (spec 001, research.md R5).
+A run that stays "pending" for another reason waits in the queue behind a run that is running: see the Actions page.
+
+## run-lock-held
+
+A run's log says `run lock: held by <run> for <n> s; waiting`. Another run on the same servers is changing them, and
+this one waits for it, checking every 20 seconds, for 50 minutes at most.
+
+1. Open the holder's run. If it is still running, let it finish; this run then goes on by itself.
+2. If this run gave up (`still held by …`), start it again once the holder has finished.
+3. A holder that died (cancelled runner, lost connection) leaves the lock behind. The next run takes it over once it is
+   older than the holder's limit (65 minutes; 245 for `backups` start and `restore`), and says so in its summary. Do not
+   remove the lock by hand: wait, or start the run again later.
+4. The lock is `/var/lib/pons/run-lock` on `app` (production's servers), `uat` or `dev`, written by
+   `scripts/run-lock.sh` and kept across reboots. `holder` names the run, its start and its limit.
 
 ## uat-test
 

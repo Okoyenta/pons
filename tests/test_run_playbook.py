@@ -17,6 +17,7 @@ echo "modes: $(stat -c %a "$PONS_SSH_KEY_FILE" "$OCI_CONFIG_FILE" "$(dirname "$O
 [[ "$(cat "$PONS_SSH_KEY_FILE")" == made-up-login-key ]] && echo "login key ready"
 [[ "$TUNNEL_SERVICE_TOKEN_ID/$TUNNEL_SERVICE_TOKEN_SECRET" == the-id/the-secret ]] && echo "token ready"
 env | grep -c '_PRIVATE_KEY=' | sed 's/^/keys in the environment: /'
+echo playbook >> "$HOME/order"
 exit "${ANSIBLE_RESULT:-0}"
 """
 
@@ -34,6 +35,14 @@ class RunPlaybook(unittest.TestCase):
         shutil.copy(SCRIPTS.parent / "inventory/group_vars/all.yml", self.root / "inventory/group_vars")
         (self.root / "scripts/read_access_token.py").write_text(
             "import sys\nopen(sys.argv[2], 'w').write('the-id\\nthe-secret\\n')\n"
+        )
+        # The run lock (spec 006): records each call, and fails to take when LOCK_RESULT says so.
+        (self.root / "scripts/run_lock.py").write_text(
+            "import os, sys\n"
+            "open(os.path.join(os.environ['HOME'], 'order'), 'a').write(' '.join(sys.argv[1:]) + "
+            "' ' + str(len(os.environ['PONS_RUN_LOCK_TOKEN'])) + ' ' + "
+            "str(os.path.exists(os.environ['PONS_SSH_KEY_FILE'])) + '\\n')\n"
+            "sys.exit(int(os.environ.get('LOCK_RESULT', '0')) if sys.argv[1] == 'take' else 0)\n"
         )
         (self.root / "play.yml").write_text("[]\n")
         (self.root / "bin/ansible-playbook").write_text(ANSIBLE)
@@ -67,6 +76,30 @@ class RunPlaybook(unittest.TestCase):
         self.assertIn("login key ready", output)
         self.assertIn("token ready", output)
         self.assertIn("keys in the environment: 0", output)
+
+    def order(self):
+        return (self.root / "order").read_text().splitlines()
+
+    def test_the_run_lock_is_held_around_the_playbook(self):
+        for result in ("0", "1"):
+            (self.root / "order").unlink(missing_ok=True)
+            self.run_script("prod", "play.yml", ANSIBLE_RESULT=result)
+            with self.subTest(result=result):
+                # Taken and released with this run's own token, while the credentials still exist.
+                self.assertEqual(
+                    self.order(),
+                    [
+                        "take prod inventory/prod.oci.yml 32 True",
+                        "playbook",
+                        "release prod inventory/prod.oci.yml 32 True",
+                    ],
+                )
+
+    def test_no_playbook_without_the_run_lock(self):
+        code, output = self.run_script("prod", "play.yml", LOCK_RESULT="1")
+        self.assertEqual(code, 1)
+        self.assertNotIn("arguments:", output)
+        self.assertEqual(self.order(), ["take prod inventory/prod.oci.yml 32 True"])
 
     def test_options_are_passed_on(self):
         code, output = self.run_script("uat", "play.yml", "--check", "--extra-vars", "reboot=true")
