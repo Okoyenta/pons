@@ -16,6 +16,8 @@ monitoring_expected_units:
   - apt-daily.timer
   - apt-daily-upgrade.timer
   - pons-monitoring-size.timer
+  # The containers' health state, for AppUnhealthy (spec 006): a timer that stops is ServiceDown.
+  - pons-container-health.timer
   # The database copies and the restore drill (spec 005, contracts/alerts.md): a timer that stops is ServiceDown.
   - pons-backup-mysql-prod.timer
   - pons-backup-mysql-staging.timer

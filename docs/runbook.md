@@ -237,6 +237,19 @@ It may be running now and still broken.
    dashboard shows memory against the limit.
 2. Fix the cause by pull request: configuration, limit or version. Rolling back an app is reverting its version commit.
 
+## app-unhealthy
+
+`AppUnhealthy`: a container has been running but failing its own health check for 5 minutes (`project` and
+`service`). An app deploy (spec 006) waits for the same check, so a version that never becomes healthy fails its
+deploy first; this alert also covers one that turns unhealthy later. `pons-container-health` writes the state every
+minute, on each server, to `/var/lib/pons/metrics/health.prom`.
+
+1. Open the `logs` dashboard for that service; the health check's failures and the app's own errors are there.
+2. If it began with a deploy, roll back: revert that version commit and deploy again.
+3. If not, the cause is outside the version (a database, a secret, memory): see `service-restarting` and the
+   `containers` dashboard, and fix it by pull request.
+4. The alert clears on its own once Docker reports the container healthy again.
+
 ## server-not-reporting
 
 `ServerNotReporting`: no data from a server for 5 minutes. Its other alerts are held back meanwhile.

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Written by pons (spec 006, contracts/alerts.md). Docker's health state of each Compose container that has a health
+# check, for AppUnhealthy: 1 while unhealthy, 0 while healthy or starting. cAdvisor does not report it.
+set -eu
+folder="${PONS_METRICS_FOLDER:-/var/lib/pons/metrics}"
+# Fails, and keeps the last file, when Docker does not answer: an empty file would silence the alert.
+list="$(docker ps --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.service"}}|{{.Status}}')"
+tmp="$(mktemp "$folder/.health.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+{
+  echo '# HELP pons_container_unhealthy 1 while Docker reports a Compose container unhealthy.'
+  echo '# TYPE pons_container_unhealthy gauge'
+  # Names outside Compose's own characters are skipped rather than quoted; two replicas of one service are one line.
+  # A container outside Compose has no project: the separator keeps that field empty, so it is skipped.
+  printf '%s\n' "$list" | awk -F'|' '
+    $1 ~ /^[A-Za-z0-9_.-]+$/ && $2 ~ /^[A-Za-z0-9_.-]+$/ && $3 ~ /\((healthy|unhealthy|health: starting)\)$/ {
+      key = "project=\"" $1 "\",service=\"" $2 "\""
+      bad = $3 ~ /\(unhealthy\)$/ ? 1 : 0
+      if (!(key in state) || bad > state[key]) state[key] = bad
+    }
+    END { for (key in state) printf "pons_container_unhealthy{%s} %d\n", key, state[key] }' | sort
+} > "$tmp"
+chmod 0644 "$tmp"
+mv "$tmp" "$folder/health.prom"

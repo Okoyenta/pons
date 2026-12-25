@@ -1,0 +1,13 @@
+# Apps (spec 006, contracts/alerts.md). Every rule: a severity and its entry in docs/runbook.md.
+groups:
+  - name: apps
+    rules:
+      # Written every minute on each server by pons-container-health: 1 while Docker reports the container unhealthy.
+      # cAdvisor has no health state (research.md R6). ServiceDown and ServiceRestarting cover a container that stops.
+      - alert: AppUnhealthy
+        expr: pons_container_unhealthy == 1
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.project }} {{ $labels.service }} on {{ $labels.server }} has failed its health check for 5 minutes."
+          runbook: app-unhealthy

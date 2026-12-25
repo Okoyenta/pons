@@ -13,5 +13,7 @@ monitoring_expected_units:
   # Automatic updates: the timers the base role keeps running (spec 002).
   - apt-daily.timer
   - apt-daily-upgrade.timer
+  # The containers' health state, for AppUnhealthy (spec 006): a timer that stops is ServiceDown.
+  - pons-container-health.timer
 # workers' private address, from the facts monitoring.yml reads first: it changes when terra replaces a server.
 monitoring_receiver_address: "{{ hostvars[groups['role_workers'][0]].ansible_facts.default_ipv4.address }}"

@@ -91,8 +91,8 @@ to 2 that merges and deploys with no owner action.
 ### PR 2: the proxy
 
 - [X] T018 [US1] Add `import /etc/caddy/sites/*.caddy` to `roles/caddy/templates/Caddyfile.j2` before the 404 catch-all, create `/etc/caddy/sites/` (0755 root) in `roles/caddy/tasks/`, and document it in `roles/caddy/README.md` (research.md R6)
-- [ ] T019 [US1] Add `tests/test_caddy.py` to render the template and assert the import precedes the catch-all; run `scripts/checks.sh`; open PR 2 "Let each environment add its own routes to the proxy on app"
-- [ ] T020 [US1] (owner) Run `server` for uat from PR 2's branch: Caddy validates and serves the holding page with an empty `sites/` folder; destroy uat; merge PR 2; run `server` for prod after its preview
+- [X] T019 [US1] Add `tests/test_caddy.py` to render the template and assert the import precedes the catch-all; run `scripts/checks.sh`; open PR 2 "Let each environment add its own routes to the proxy on app"
+- [X] T020 [US1] (owner) Run `server` for uat from PR 2's branch: Caddy validates and serves the holding page with an empty `sites/` folder; destroy uat; merge PR 2; run `server` for prod after its preview
 
 ### PR 4 (second half): the bot's bumps
 
@@ -146,9 +146,9 @@ to 2 that merges and deploys with no owner action.
 
 ### PR 3: the alert
 
-- [ ] T046 [P] [US4] Write `roles/monitoring/files/rules/apps.yml` with `AppUnhealthy` (contracts/alerts.md) and its `promtool` tests in `roles/monitoring/files/rule-tests/apps.test.yml`: fires after 5 minutes, silent at 4, silent for a healthy container
-- [ ] T047 [US4] Add `roles/monitoring/files/pons-container-health` (writes `pons_container_unhealthy{project,service}` from `docker ps --filter health=unhealthy` with Compose labels, atomically into the textfile folder) with a one-minute systemd service and timer installed by `roles/monitoring/tasks/`; add the timer to `monitoring_expected_units` in `inventory/group_vars/role_app.yml` and `role_workers.yml`
-- [ ] T048 [US4] Add to `roles/monitoring/templates/config.alloy.j2` a scrape of containers labelled `pons.metrics.port` (discovery already present), keeping `project` and `service` only, as the existing relabel rules do; extend `tests/test_monitoring_labels.py`
+- [X] T046 [P] [US4] Write `roles/monitoring/files/rules/apps.yml` with `AppUnhealthy` (contracts/alerts.md) and its `promtool` tests in `roles/monitoring/files/rule-tests/apps.test.yml`: fires after 5 minutes, silent at 4, silent for a healthy container
+- [X] T047 [US4] Add `roles/monitoring/files/pons-container-health` (writes `pons_container_unhealthy{project,service}` from `docker ps --filter health=unhealthy` with Compose labels, atomically into the textfile folder) with a one-minute systemd service and timer installed by `roles/monitoring/tasks/`; add the timer to `monitoring_expected_units` in `inventory/group_vars/role_app.yml` and `role_workers.yml`
+- [X] T048 [US4] Add to `roles/monitoring/templates/config.alloy.j2` a scrape of containers labelled `pons.metrics.port` (discovery already present), keeping `project` and `service` only, as the existing relabel rules do; extend `tests/test_monitoring_labels.py`
 - [ ] T049 [US4] Add runbook entry `app-unhealthy` to `docs/runbook.md`; run `scripts/checks.sh`; open PR 3 "Alert when an app container stays unhealthy"; (owner) merge and run `monitoring` for prod after its preview; confirm 0 changes on a second run
 
 ### PR 5: migrations and failures

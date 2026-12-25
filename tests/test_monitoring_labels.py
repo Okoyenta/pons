@@ -42,7 +42,8 @@ class Labels(unittest.TestCase):
     def test_only_bounded_labels_are_added(self):
         for role, config in self.configs.items():
             with self.subTest(role=role):
-                added = set(re.findall(r'target_label\s*=\s*"([^"]+)"', config))
+                # Labels that start with __ are the scrape's own, such as its address, and are never stored.
+                added = {label for label in re.findall(r'target_label\s*=\s*"([^"]+)"', config) if label[:2] != "__"}
                 for block in re.findall(r"(?:labels|values)\s*=\s*\{([^}]*)\}", config):
                     added |= set(re.findall(r"(\w+)\s*=", block))
                 self.assertLessEqual(added, ADDED)
@@ -51,7 +52,7 @@ class Labels(unittest.TestCase):
         for role, config in self.configs.items():
             jobs = re.findall(r'target_label\s*=\s*"job"\s*replacement\s*=\s*"([^"]+)"', config)
             databases = ["mysql", "postgres"] if role == "workers" else []
-            self.assertEqual(sorted(jobs), sorted(["alloy", "containers", "host", *databases]))
+            self.assertEqual(sorted(jobs), sorted(["alloy", "apps", "containers", "host", *databases]))
 
     def test_database_connection_strings_stay_secret(self):
         # Spec 004, contracts/alerts.md: Alloy reads them from root-only files as secrets; the configuration never
@@ -99,6 +100,17 @@ class Labels(unittest.TestCase):
         workers = self.configs["workers"]
         self.assertEqual(workers.count('listen_address = "10.10.2.35"'), 2)
         self.assertIn("http://127.0.0.1:9090/api/v1/write", workers)
+
+    def test_app_metrics_come_from_labelled_app_containers_only(self):
+        # Spec 006, research.md R6: the app's Compose file labels a container that serves /metrics.
+        for role, config in self.configs.items():
+            with self.subTest(role=role):
+                block = re.search(r'discovery\.relabel "apps" \{(.*?)\n\}', config, re.DOTALL).group(1)
+                self.assertIn("targets = discovery.relabel.containers.output", block)
+                self.assertIn('regex         = "ai-(prod|staging|shared);[0-9]+"', block)
+                self.assertIn('action        = "keep"', block)
+                self.assertIn('target_label  = "__address__"', block)
+                self.assertIn("targets         = discovery.relabel.apps.output", config)
 
     def test_unit_names_are_escaped_for_the_collector(self):
         self.assertIn('unit_include    = "(docker\\\\.service|', self.configs["app"])
