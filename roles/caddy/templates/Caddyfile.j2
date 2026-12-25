@@ -12,6 +12,10 @@ http://{{ name }}{{ ' {' if loop.last else ',' }}
 	file_server
 }
 
+# Each environment's apps, written by its deploy (spec 006, research.md R6): one file per environment, so that a staging
+# deploy never rewrites prod's routes. None yet is no error.
+import /etc/caddy/sites/*.caddy
+
 # Any other name that reaches this server has no service here yet.
 http:// {
 	bind 127.0.0.1

@@ -52,6 +52,15 @@
     group: root
     mode: "0755"
 
+# The deploys write one file each here (spec 006); this role only keeps the folder, never its files.
+- name: Make the folder for each environment's routes
+  ansible.builtin.file:
+    path: /etc/caddy/sites
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 # Before the package: installing it starts Caddy at once, and its own settings listen on every address.
 - name: Set which names Caddy answers
   ansible.builtin.template:
