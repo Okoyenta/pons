@@ -1,0 +1,28 @@
+# promtool test rules: AppUnhealthy fires after 5 minutes unhealthy, stays silent at 4, and for a healthy container.
+rule_files: [../rules/apps.yml]
+evaluation_interval: 1m
+tests:
+  - name: an unhealthy container, and a healthy one
+    interval: 1m
+    input_series:
+      - {series: 'pons_container_unhealthy{server="app",project="ai-staging",service="pons-test-api"}', values: 1x10}
+      - {series: 'pons_container_unhealthy{server="app",project="ai-prod",service="pons-test-api"}', values: 0x10}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AppUnhealthy
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: AppUnhealthy
+        exp_alerts:
+          - exp_labels: {severity: critical, server: app, project: ai-staging, service: pons-test-api}
+            exp_annotations:
+              summary: ai-staging pons-test-api on app has failed its health check for 5 minutes.
+              runbook: app-unhealthy
+  - name: a container that becomes healthy again before 5 minutes
+    interval: 1m
+    input_series:
+      - {series: 'pons_container_unhealthy{server="workers",project="ai-prod",service="lumen-worker"}', values: 1 1 1 1 0 1 1 1 1 0}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AppUnhealthy
+        exp_alerts: []

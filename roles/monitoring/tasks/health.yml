@@ -1,0 +1,51 @@
+# Every minute, Docker's health state of each Compose container, for AppUnhealthy (spec 006, contracts/alerts.md).
+- name: The health script
+  ansible.builtin.copy:
+    src: pons-container-health
+    dest: /usr/local/sbin/pons-container-health
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Its service and timer
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "/etc/systemd/system/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - name: pons-container-health.service
+      content: |
+        # Written by pons (spec 006).
+        [Unit]
+        Description=Write the containers' health state (pons)
+        After=docker.service
+
+        [Service]
+        Type=oneshot
+        ExecStart=/usr/local/sbin/pons-container-health
+    - name: pons-container-health.timer
+      content: |
+        # Written by pons (spec 006).
+        [Unit]
+        Description=Write the containers' health state every minute (pons)
+
+        [Timer]
+        OnBootSec=1min
+        OnUnitActiveSec=1min
+        AccuracySec=10s
+
+        [Install]
+        WantedBy=timers.target
+  loop_control:
+    label: "{{ item.name }}"
+  register: monitoring_health_units
+
+- name: Run it every minute
+  ansible.builtin.systemd_service:
+    name: pons-container-health.timer
+    daemon_reload: "{{ monitoring_health_units is changed }}"
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and monitoring_health_units is changed)

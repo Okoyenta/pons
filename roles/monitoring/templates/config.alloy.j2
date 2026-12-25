@@ -302,6 +302,41 @@ discovery.relabel "containers" {
   }
 }
 
+// ---- App metrics ----------------------------------------------------------------------------------------------
+
+// An app container that serves /metrics carries the Compose label pons.metrics.port (spec 006, research.md R6). On the
+// host network, the collector reaches it at its own address. Apps' own projects only; project and service added, as
+// for every container.
+discovery.relabel "apps" {
+  targets = discovery.relabel.containers.output
+  rule {
+    source_labels = ["project", "__meta_docker_container_label_pons_metrics_port"]
+    regex         = "ai-(prod|staging|shared);[0-9]+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_network_ip", "__meta_docker_container_label_pons_metrics_port"]
+    regex         = "(.+);(.+)"
+    replacement   = "$1:$2"
+    target_label  = "__address__"
+  }
+}
+
+prometheus.scrape "apps" {
+  job_name        = "apps"
+  targets         = discovery.relabel.apps.output
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.apps.receiver]
+}
+
+prometheus.relabel "apps" {
+  rule {
+    target_label = "job"
+    replacement  = "apps"
+  }
+  forward_to = [prometheus.relabel.common.receiver]
+}
+
 loki.source.docker "containers" {
   host       = "unix:///var/run/docker.sock"
   targets    = discovery.relabel.containers.output

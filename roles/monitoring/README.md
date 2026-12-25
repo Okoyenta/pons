@@ -31,6 +31,7 @@ logs. Whoever controls Alloy controls Docker. Accepted in research.md R3: the im
 | `/opt/pons/monitoring/secrets/grafana.env` (admin password) | workers | 0600, root |
 | `/var/lib/pons/metrics/host.prom`, `monitoring.prom` | both | 0644 |
 | `/var/lib/pons/metrics/size.prom`, from `pons-monitoring-size.timer` every 15 minutes | workers | 0644 |
+| `/var/lib/pons/metrics/health.prom`, from `pons-container-health.timer` every minute (spec 006, `AppUnhealthy`) | both | 0644 |
 | `/var/lib/pons/metrics/drill.prom`, only during the `service-down` drill | both | 0644 |
 
 Secret files are written with `no_log` and `diff: false`, and not at all in a preview.
@@ -46,6 +47,11 @@ pons_expected_unit{unit="pons-backup.timer"} 1
 ```
 
 `ServiceDown` and `ServiceRestarting` then cover it, with no change to the rules. Remove the file with the service.
+
+A container with a Compose health check is also covered by `AppUnhealthy` (spec 006), with nothing to add. One that
+serves Prometheus metrics gets the Compose label `pons.metrics.port: "<port>"`: if its project is `ai-prod`,
+`ai-staging` or `ai-shared`, Alloy scrapes `/metrics` there every minute as job `apps`, adding `project`, `service`,
+`env` and `server`. The app keeps its own labels bounded (fabrica's contract).
 
 ## Drills
 

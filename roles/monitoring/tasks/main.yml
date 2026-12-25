@@ -36,6 +36,9 @@
     mode: "0644"
   loop: [expected-host, expected-monitoring]
 
+- name: The containers' health, every minute
+  ansible.builtin.import_tasks: health.yml
+
 - name: Expect a service that does not exist, for the service-down drill
   ansible.builtin.copy:
     content: |
