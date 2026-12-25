@@ -35,7 +35,9 @@ sys.stderr.reconfigure(line_buffering=True)
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = "scripts/run-lock.sh"
-ANSWER = re.compile(r"pons-lock: (taken-over|taken|held|released|not-held)(?: (\d+) (\S+))?")
+# Ansible's one-line output escapes the script's line ends and quotes the text, so a holder ends at a backslash or a
+# quote as well as at a space.
+ANSWER = re.compile(r'pons-lock: (taken-over|taken|held|released|not-held)(?: (\d+) ([^\s\\"]+))?')
 # A server that does not answer is retried this long: a new uat needs a minute or two after terra is done.
 UNREACHABLE_FOR = 300
 
@@ -75,7 +77,12 @@ def call(target, inventory, *arguments):
     result = subprocess.run(  # noqa: S603 - fixed commands; the arguments are this run's own token, address, limit
         command, capture_output=True, text=True, env=environment, cwd=ROOT, check=False
     )
-    found = ANSWER.search(result.stdout)
+    return parse(result.stdout)
+
+
+def parse(output):
+    """(answer, age, holder) from run-lock.sh's line, or None when there is none."""
+    found = ANSWER.search(output)
     if not found:
         return None
     answer, age, holder = found.groups()

@@ -11,6 +11,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK = ROOT / "scripts/run_lock.py"
+sys.path.insert(0, str(ROOT / "scripts"))
+import run_lock
+
+
+class ReadingTheAnswer(unittest.TestCase):
+    def test_ansible_one_line_output(self):
+        # As the uat run of PR #53 printed it: the line end is escaped and the text quoted.
+        holder = "https://github.com/Okoyenta/pons/actions/runs/51783252656"
+        output = (
+            'uat-uat | CHANGED => {"changed": true, "rc": 0, "stderr": "", "stderr_lines": [], '
+            f'"stdout": "pons-lock: held 25 {holder}\\r\\n", "stdout_lines": ["pons-lock: held 25 {holder}"]}}'
+        )
+        self.assertEqual(run_lock.parse(output), ("held", 25, holder))
+        self.assertEqual(run_lock.parse("pons-lock: taken\n"), ("taken", 0, ""))
+        self.assertIsNone(run_lock.parse("uat-uat | UNREACHABLE! => {}"))
 
 
 @unittest.skipIf(sys.platform == "win32", "needs flock and a POSIX shell")
