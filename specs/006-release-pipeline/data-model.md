@@ -85,6 +85,6 @@ States, in order; a failure ends the run in **failed** with the step named.
 |---|---|
 | place | `/var/lib/pons/run-lock` on `app` (production's set), `uat`, `dev`; kept across reboots |
 | taken | `mkdir` succeeds; `holder` written |
-| wait | every 20 s, up to 50 min, then fail naming the holder |
+| wait | every 20 s, up to 50 min and at most half of the job's time left (`PONS_JOB_DEADLINE`), then fail naming the holder |
 | stale | held longer than its holder's limit (`PONS_RUN_LOCK_HOLD`: 65 min by default, the job's timeout and 5 min where longer): taken over with a warning |
 | released | the script's exit, whatever its result |

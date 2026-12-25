@@ -53,6 +53,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 20
 
       - name: Refuse a drill outside prod
         if: inputs.drill != 'none' && inputs.target != 'prod'
@@ -94,6 +95,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 30
 
       - name: Set up the target's databases and logins
         env:
@@ -132,6 +134,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 20
 
       - name: Prove each login in its own database, and refused elsewhere
         env:
@@ -174,6 +177,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 30
 
       - name: Download 30 days of run logs
         env:

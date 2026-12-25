@@ -11,7 +11,9 @@ needs: PONS_RUN_LOCK_TOKEN, this run's own; the connection settings scripts/run-
 exit:  0 taken or released; 1 not taken (waited too long, or the server could not be reached); 2 wrong usage
 
 The lock lives on the first server of the target's set (app for production's) and is changed by scripts/run-lock.sh.
-Waits are checked every PONS_RUN_LOCK_POLL seconds (20), up to PONS_RUN_LOCK_WAIT (3000). The holder says how long it
+Waits are checked every PONS_RUN_LOCK_POLL seconds (20), up to PONS_RUN_LOCK_WAIT (3000), and never past half of
+the job's time left (PONS_JOB_DEADLINE, written by .github/actions/setup from the job's timeout): a job that waited
+longer could be cut off by its own timeout in the middle of its work. The holder says how long it
 may hold the lock, PONS_RUN_LOCK_HOLD (3900: a 60-minute job and a margin; a longer job sets its own, which
 tests/test_workflow_queues.py checks); held longer, its run is dead and the lock is taken over. With
 PONS_RUN_LOCK_LOCAL set, run-lock.sh runs here instead, on that folder: for tests only. Prints the holder's run address
@@ -27,9 +29,15 @@ from pathlib import Path
 
 import targets
 
+# Every line at once: a job cut off while waiting must still show who it waited for.
+sys.stdout.reconfigure(line_buffering=True)
+sys.stderr.reconfigure(line_buffering=True)
+
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = "scripts/run-lock.sh"
-ANSWER = re.compile(r"pons-lock: (taken-over|taken|held|released|not-held)(?: (\d+) (\S+))?")
+# Ansible's one-line output escapes the script's line ends and quotes the text, so a holder ends at a backslash or a
+# quote as well as at a space.
+ANSWER = re.compile(r'pons-lock: (taken-over|taken|held|released|not-held)(?: (\d+) ([^\s\\"]+))?')
 # A server that does not answer is retried this long: a new uat needs a minute or two after terra is done.
 UNREACHABLE_FOR = 300
 
@@ -69,7 +77,12 @@ def call(target, inventory, *arguments):
     result = subprocess.run(  # noqa: S603 - fixed commands; the arguments are this run's own token, address, limit
         command, capture_output=True, text=True, env=environment, cwd=ROOT, check=False
     )
-    found = ANSWER.search(result.stdout)
+    return parse(result.stdout)
+
+
+def parse(output):
+    """(answer, age, holder) from run-lock.sh's line, or None when there is none."""
+    found = ANSWER.search(output)
     if not found:
         return None
     answer, age, holder = found.groups()
@@ -94,6 +107,9 @@ def take(target, inventory, token):
     poll = setting("PONS_RUN_LOCK_POLL", 20)
     hold = setting("PONS_RUN_LOCK_HOLD", 3900)
     started = time.monotonic()
+    deadline = os.environ.get("PONS_JOB_DEADLINE")
+    if deadline:
+        wait = min(wait, max(0, (int(deadline) - time.time()) / 2))
     unreachable_since = None
     told = False
     while True:
@@ -121,7 +137,11 @@ def take(target, inventory, token):
                 print(f"run lock: held by {holder} for {age} s; waiting")
                 told = True
             if waited >= wait:
-                print(f"run lock: still held by {holder} after waiting {int(waited)} s", file=sys.stderr)
+                print(
+                    f"run lock: still held by {holder} after waiting {int(waited)} s; giving up while this job has"
+                    " time left for its own work. Start it again once that run has finished.",
+                    file=sys.stderr,
+                )
                 return 1
         time.sleep(poll)
 

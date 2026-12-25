@@ -28,10 +28,12 @@ A run that stays "pending" for another reason waits in the queue behind a run th
 ## run-lock-held
 
 A run's log says `run lock: held by <run> for <n> s; waiting`. Another run on the same servers is changing them, and
-this one waits for it, checking every 20 seconds, for 50 minutes at most.
+this one waits for it, checking every 20 seconds, for 50 minutes at most and never more than half of its own job's time
+left, so that it still has time for its own work.
 
 1. Open the holder's run. If it is still running, let it finish; this run then goes on by itself.
-2. If this run gave up (`still held by …`), start it again once the holder has finished.
+2. If this run gave up (`still held by … giving up while this job has time left`), start it again once the holder has
+   finished. Short jobs such as `connect` (15 minutes) give up after about 7 minutes.
 3. A holder that died (cancelled runner, lost connection) leaves the lock behind. The next run takes it over once it is
    older than the holder's limit (65 minutes; 245 for `backups` start and `restore`), and says so in its summary. Do not
    remove the lock by hand: wait, or start the run again later.

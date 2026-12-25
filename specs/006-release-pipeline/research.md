@@ -22,8 +22,10 @@ before they are recorded.
     set (`app` for production's, `uat`, `dev`), at `/var/lib/pons/run-lock`, holding the run's address, its start time
     and how long it may hold the lock. The script removes it on exit, failure included. It is not under `/run`: uat's
     test reboots its server in the middle of a run, and a reboot empties `/run` (found while building, 2026-12-24).
-  - A run that finds the lock waits, checking every 20 seconds, up to 50 minutes, then fails, naming the holder. It
-    never cancels anything.
+  - A run that finds the lock waits, checking every 20 seconds, up to 50 minutes and never past half of its job's time
+    left, then fails, naming the holder. It never cancels anything. The cap came from the uat run of PR 1 (#52): a
+    15-minute `connect` job waited out its whole timeout and was cancelled with no message, because the output was
+    buffered. The shared setup action now records each job's end from its timeout, and every message is flushed.
   - A lock held longer than its holder said is taken over, with a warning in the summary: its holder is dead. A holder
     says its job's timeout and 5 minutes: 65 minutes by default, 245 for `backups` start and `restore` apply, whose jobs
     may run 240 minutes (`PONS_RUN_LOCK_HOLD`, set for the job; a test checks every job against its timeout).

@@ -31,6 +31,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 15
 
       - name: Connect
         env:
