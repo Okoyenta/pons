@@ -41,6 +41,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 20
 
       - name: Show what would change
         env:
@@ -70,6 +71,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 45
 
       - name: Set up app, then workers
         env:

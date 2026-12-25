@@ -47,6 +47,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 20
 
       - name: Show the copy, and whether the rules accept the target
         env:
@@ -90,6 +91,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 240
 
       - name: Restore and check
         env:

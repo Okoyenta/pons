@@ -93,6 +93,23 @@ class WorkflowQueues(unittest.TestCase):
                         # Set for the whole job only, so that no step holds the lock under another limit.
                         self.assertNotIn("PONS_RUN_LOCK_HOLD", step.get("env") or {})
 
+    def test_every_job_that_waits_for_the_lock_knows_its_own_timeout(self):
+        # scripts/run_lock.py waits at most half of the job's time left, read from what the setup action notes.
+        for file, workflow in workflows():
+            for name, job in workflow["jobs"].items():
+                if not reaches_a_server(job):
+                    continue
+                with self.subTest(workflow=file, job=name):
+                    setups = [step for step in job["steps"] if step.get("uses") == "./.github/actions/setup"]
+                    self.assertEqual(len(setups), 1)
+                    self.assertEqual(setups[0]["with"].get("timeout-minutes"), job["timeout-minutes"])
+                    first_server_step = next(
+                        index
+                        for index, step in enumerate(job["steps"])
+                        if any(script in step.get("run", "") for script in REACHES_SERVERS)
+                    )
+                    self.assertLess(job["steps"].index(setups[0]), first_server_step)
+
     def test_the_lock_is_taken_before_the_playbook_and_released_on_every_exit(self):
         script = (ROOT / "scripts/run-playbook.sh").read_text(encoding="utf-8")
         take = script.index("scripts/run_lock.py take")

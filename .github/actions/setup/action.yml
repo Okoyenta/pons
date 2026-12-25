@@ -5,10 +5,23 @@ inputs:
   for:
     description: "checks or run (see scripts/install-tools.sh)"
     required: true
+  timeout-minutes:
+    description: "The job's own timeout-minutes, for jobs that reach a server: the run lock waits at most half of the
+      time left (scripts/run_lock.py)"
+    required: false
+    default: ""
 
 runs:
   using: composite
   steps:
+    # First, so that the time left is not overstated. A minute less, for what ran before.
+    - name: Note when this job must end
+      if: inputs.timeout-minutes != ''
+      shell: bash
+      env:
+        MINUTES: ${{ inputs.timeout-minutes }}
+      run: echo "PONS_JOB_DEADLINE=$(($(date +%s) + MINUTES * 60 - 60))" >> "$GITHUB_ENV"
+
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.13"

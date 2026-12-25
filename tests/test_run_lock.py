@@ -86,6 +86,28 @@ class RunLock(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("still held by https://github.com/owner/pons/actions/runs/1", output)
 
+    def test_a_waiter_leaves_its_job_half_of_the_time_left(self):
+        self.run_lock("take", secrets.token_hex(16))
+        started = time.monotonic()
+        # The job has 4 seconds left, so it waits about 2, far less than its own limit.
+        code, output = self.run_lock("take", secrets.token_hex(16), PONS_JOB_DEADLINE=str(int(time.time()) + 4))
+        self.assertEqual(code, 1)
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertIn("giving up while this job has time left", output)
+
+    def test_the_wait_is_shown_at_once(self):
+        # A job cut off by its timeout must still show who it waited for.
+        self.run_lock("take", secrets.token_hex(16))
+        waiting = self.start("take", secrets.token_hex(16), run="2", PONS_RUN_LOCK_WAIT="5")
+        try:
+            line = waiting.stdout.readline()
+            self.assertIn("held by https://github.com/owner/pons/actions/runs/1", line)
+            # Printed while it waits, not only when it ends.
+            self.assertIsNone(waiting.poll())
+        finally:
+            waiting.kill()
+            waiting.communicate()
+
     def test_a_stale_lock_is_taken_over_with_a_warning(self):
         # Its holder said it would hold the lock for 1 second at most.
         old = secrets.token_hex(16)

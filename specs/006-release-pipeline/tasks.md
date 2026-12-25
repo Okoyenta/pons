@@ -73,8 +73,8 @@ Step 6 and Step 8), a `prod` run left unapproved does not stop a staging run.
 - [X] T013 [US3] Call `scripts/run_lock.py take` in `scripts/run-playbook.sh` after the credentials are written and before `ansible-playbook`, and `release` in its `trap` (before the work folder is removed)
 - [X] T014 [US3] Remove `concurrency` from every job that may run in environment `prod` or `shared` and reaches servers: `server` `apply`, `connect`, `databases` `apply` and `proof`, `monitoring` `apply`, `backups` `apply`, `start` and `proof`, `restore` `apply` in `.github/workflows/`; give `backups` `start` and `restore` `apply` (240 minutes) a job-level `PONS_RUN_LOCK_HOLD` of their timeout and 5 minutes; a comment in each points to research.md R1
 - [X] T015 [US3] Replace runbook entry `run-stays-pending` with `run-waiting-approval`, and add `run-lock-held`, in `docs/runbook.md` (contracts/alerts.md); update `docs/github-settings.md` "Runs on the same servers wait in one queue" to describe the queue and the lock
-- [ ] T016 [US3] Run `scripts/checks.sh`; open PR 1 "Let a run that waits for the owner's approval stop holding up every other run" with its rollback path (revert)
-- [ ] T017 [US3] (owner) Run `server` for uat from PR 1's branch (terra's `uat` first), with a second `server` run for uat started while the first runs: the second waits on the lock, then passes (`uat-tested` green); destroy uat; merge PR 1
+- [X] T016 [US3] Run `scripts/checks.sh`; open PR 1 "Let a run that waits for the owner's approval stop holding up every other run" with its rollback path (revert)
+- [X] T017 [US3] (owner) Run `server` for uat from PR 1's branch (terra's `uat` first), with a second `server` run for uat started while the first runs: the second waits on the lock, then passes (`uat-tested` green); destroy uat; merge PR 1
 
 **Checkpoint**: PR 1 merged. V1's production half is Step 6 and Step 8 (Phase 9).
 

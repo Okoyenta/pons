@@ -56,6 +56,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 20
 
       - name: Refuse inputs that do not go together
         env:
@@ -107,6 +108,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 30
 
       - name: Install the target's jobs
         env:
@@ -148,6 +150,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 240
 
       - name: Start the job and wait for it
         env:
@@ -189,6 +192,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
+          timeout-minutes: 20
 
       - name: Prove the stores' rules
         env:
