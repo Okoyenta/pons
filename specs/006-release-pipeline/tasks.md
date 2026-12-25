@@ -90,8 +90,8 @@ to 2 that merges and deploys with no owner action.
 
 ### PR 2: the proxy
 
-- [ ] T018 [US1] Add `import /etc/caddy/sites/*.caddy` to `roles/caddy/templates/Caddyfile.j2` before the 404 catch-all, create `/etc/caddy/sites/` (0755 root) in `roles/caddy/tasks/`, and document it in `roles/caddy/README.md` (research.md R6)
-- [ ] T019 [US1] Extend `tests/test_server_playbook.py` (or the Caddy test it holds) to render the template and assert the import precedes the catch-all; run `scripts/checks.sh`; open PR 2 "Let each environment add its own routes to the proxy on app"
+- [X] T018 [US1] Add `import /etc/caddy/sites/*.caddy` to `roles/caddy/templates/Caddyfile.j2` before the 404 catch-all, create `/etc/caddy/sites/` (0755 root) in `roles/caddy/tasks/`, and document it in `roles/caddy/README.md` (research.md R6)
+- [ ] T019 [US1] Add `tests/test_caddy.py` to render the template and assert the import precedes the catch-all; run `scripts/checks.sh`; open PR 2 "Let each environment add its own routes to the proxy on app"
 - [ ] T020 [US1] (owner) Run `server` for uat from PR 2's branch: Caddy validates and serves the holding page with an empty `sites/` folder; destroy uat; merge PR 2; run `server` for prod after its preview
 
 ### PR 4 (second half): the bot's bumps
