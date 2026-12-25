@@ -61,7 +61,7 @@ class ContainerHealth(unittest.TestCase):
 
     def test_no_health_check_no_compose_or_odd_names_are_skipped(self):
         result = self.run_with(
-            "monitoring|alloy|Up 2 days\n||Up 1 day (unhealthy)\nai-prod|bad\"name|Up 1 hour (unhealthy)\n"
+            'monitoring|alloy|Up 2 days\n||Up 1 day (unhealthy)\nai-prod|bad"name|Up 1 hour (unhealthy)\n'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.written(), HEADER)

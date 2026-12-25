@@ -105,7 +105,7 @@ class Labels(unittest.TestCase):
         # Spec 006, research.md R6: the app's Compose file labels a container that serves /metrics.
         for role, config in self.configs.items():
             with self.subTest(role=role):
-                block = re.search(r'discovery\.relabel "apps" \{(.*?)\n\}', config, re.S).group(1)
+                block = re.search(r'discovery\.relabel "apps" \{(.*?)\n\}', config, re.DOTALL).group(1)
                 self.assertIn("targets = discovery.relabel.containers.output", block)
                 self.assertIn('regex         = "ai-(prod|staging|shared);[0-9]+"', block)
                 self.assertIn('action        = "keep"', block)
