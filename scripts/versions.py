@@ -14,8 +14,8 @@ setting named like a secret.
   entries of the bot's file.
 --protected: prints the images the registry's clean-up must keep (contracts/registry-cleanup.md), from main: per
   environment and image, the digest now and the one the entry held before its last change. One line each:
-  `<environment> <image> current|previous <registry_host>/<repository>@<digest>` (the digest alone when the registry is
-  not named yet). Prints nothing when no file names an image.
+  `<environment> <image> current|previous <digest>`: the registry's path is not in the repository (it comes from
+  pons-registry-fetch, inventory/group_vars/all.yml). Prints nothing when no file names an image.
 
 Prints one line per fault: file, key, reason. Names files, keys, images and digests only, never a setting's value.
 Exit 0: all good. 1: a fault. 2: wrong usage.
@@ -70,7 +70,7 @@ def read(root, name):
 
 
 def registry_images(root):
-    """The image names terra's registry_repositories knows (a map from name to repository, or a list of names)."""
+    """The image names terra's registry_repositories knows: a list of names (a map's keys are taken too)."""
     try:
         settings = read(root, REGISTRY_FILE) or {}
     except ValueError:
@@ -346,18 +346,6 @@ def protected(root, ref=None):
     return sorted(found)
 
 
-def reference(root, image, digest):
-    try:
-        settings = yaml.safe_load((root / REGISTRY_FILE).read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
-        settings = {}
-    repositories = settings.get("registry_repositories")
-    host = settings.get("registry_host")
-    if isinstance(repositories, dict) and host and repositories.get(image):
-        return f"{host}/{repositories[image]}@{digest}"
-    return digest
-
-
 DATABASE_PASSWORDS = ("mysql", "postgres")
 
 
@@ -447,7 +435,7 @@ def main(arguments):
     try:
         if options.protected:
             for environment, image, kind, digest in protected(root, options.main):
-                print(environment, image, kind, reference(root, image, digest))
+                print(environment, image, kind, digest)
             return 0
         if options.promotion:
             faults, done = promotion_faults(root, options.main), "promotion"

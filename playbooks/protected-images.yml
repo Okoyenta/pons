@@ -1,7 +1,8 @@
 # Every image the registry's clean-up must keep can still be fetched (spec 006 FR-025, research.md R9,
 # contracts/registry-cleanup.md). Run by scripts/compare.sh, so daily by `drift`; reads and changes nothing on the
 # servers: `docker manifest inspect` on `app`, with the login the deploy stored. A missing image is reported as a
-# difference (a task that "changed"). Runbook: image-not-protected.
+# difference (a task that "changed"). The registry's path comes from pons-registry-fetch and is never shown: lines name
+# the image and its digest only (inventory/group_vars/all.yml). Runbook: image-not-protected.
 - name: Check the server list
   ansible.builtin.import_playbook: expected-servers.yml
 
@@ -22,33 +23,61 @@
       ansible.builtin.set_fact:
         protected_images: "{{ protected_list.stdout_lines | map('split') | list }}"
 
+    - name: Read the registry's path from the vault
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/../scripts/read_secret.py", prod, pons-registry-fetch]
+      register: protected_registry_read
+      changed_when: false
+      check_mode: false
+      no_log: true
+      when: protected_images | length > 0
+
+    # Its error lines name the secret and the cloud's status, never a value (scripts/read_secret.py).
+    - name: Stop if it could not be read
+      ansible.builtin.fail:
+        msg: "{{ protected_registry_read.stderr_lines[-3:] | join(' / ') }} (runbook registry-login)"
+      when: protected_images | length > 0 and protected_registry_read.rc != 0
+
+    # Each line: environment, image, current|previous, digest (scripts/versions.py --protected).
+    - name: Know each image's full name
+      ansible.builtin.set_fact:
+        protected_full: >-
+          {{ protected_full | default([]) + [registry_host ~ '/'
+               ~ (protected_registry_read.stdout | from_json).repository_prefix ~ item[1] ~ '@'
+               ~ item[3].split('@')[-1]] }}
+      loop: "{{ protected_images }}"
+      loop_control:
+        label: "{{ item[:3] | join(' ') }}"
+      no_log: true
+
 - name: Ask the registry for each
   hosts: role_app
   gather_facts: false
   become: true
   vars:
     protected_images: "{{ hostvars['localhost'].protected_images }}"
+    protected_full: "{{ hostvars['localhost'].protected_full | default([]) }}"
   tasks:
     - name: Ask for each image's manifest
       ansible.builtin.command:
-        argv: [docker, manifest, inspect, "{{ item[3] }}"]
+        argv: [docker, manifest, inspect, "{{ item.1 }}"]
       register: protected_answers
       changed_when: false
       failed_when: false
       check_mode: false
-      loop: "{{ protected_images }}"
+      loop: "{{ protected_images | zip(protected_full) | list }}"
       loop_control:
-        label: "{{ item[:3] | join(' ') }}"
+        label: "{{ item.0[:3] | join(' ') }}"
 
     - name: An image the clean-up must keep cannot be fetched
       ansible.builtin.debug:
         msg: >-
-          {{ item.item[:3] | join(' ') }} {{ item.item[3] }}: not fetchable (exit {{ item.rc }})
-          (runbook image-not-protected)
+          {{ item.item.0[:3] | join(' ') }} {{ item.item.0[3].split('@')[-1][7:19] }}: not fetchable (exit
+          {{ item.rc }}) (runbook image-not-protected)
       changed_when: true
       loop: "{{ protected_answers.results | default([]) | rejectattr('rc', '==', 0) | list }}"
       loop_control:
-        label: "{{ item.item[:3] | join(' ') }}"
+        label: "{{ item.item.0[:3] | join(' ') }}"
 
     - name: Say how many were found
       ansible.builtin.debug:

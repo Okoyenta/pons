@@ -67,7 +67,7 @@ def repository(apps=("pons-test",)):
 
     write(
         "inventory/group_vars/all.yml",
-        {"registry_host": HOST, "registry_repositories": {app: f"ns/fabrica/{app}" for app in apps}},
+        {"registry_host": HOST, "registry_repositories": list(apps)},
     )
     write("environments/products.yml", {"products": ["ponstest"]})
     write("environments/release.yml", {"bot": None, "file": "environments/staging/versions.yml"})
@@ -127,8 +127,14 @@ class Plan(unittest.TestCase):
 
     def test_images_run_by_digest(self):
         for container in self.staging["containers"]:
-            self.assertEqual(container["reference"], f"{HOST}/ns/fabrica/pons-test@{DIGEST}")
-        self.assertEqual(self.staging["images"], [f"{HOST}/ns/fabrica/pons-test@{DIGEST}"])
+            self.assertEqual((container["image"], container["digest"]), ("pons-test", DIGEST))
+        self.assertEqual(self.staging["registry_host"], HOST)
+        self.assertEqual(self.staging["images"], [f"pons-test@{DIGEST}"])
+
+    def test_the_plan_never_holds_the_registry_path(self):
+        # The namespace comes from pons-registry-fetch at run time, never from the repository.
+        self.assertNotIn("fabrica/", json.dumps(self.staging))
+        self.assertNotIn("reference", json.dumps(self.staging))
 
     def test_plain_environment(self):
         api, worker = self.staging["containers"]
@@ -151,7 +157,6 @@ class Plan(unittest.TestCase):
                 {
                     "app": "pons-test",
                     "image": "pons-test",
-                    "reference": f"{HOST}/ns/fabrica/pons-test@{DIGEST}",
                     "digest": DIGEST,
                     "command": ["migrate"],
                     "server": "app",
@@ -171,9 +176,7 @@ class Plan(unittest.TestCase):
 
     def test_an_image_without_a_registry_host(self):
         settings = self.root / "inventory/group_vars/all.yml"
-        settings.write_text(
-            yaml.safe_dump({"registry_repositories": {"pons-test": "ns/fabrica/pons-test"}}), encoding="utf-8"
-        )
+        settings.write_text(yaml.safe_dump({"registry_repositories": ["pons-test"]}), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "registry_host: missing"):
             apps_plan.plan(self.root, "staging")
 
@@ -192,7 +195,8 @@ class Files(unittest.TestCase):
         self.assertEqual(compose["networks"], {"default": {"name": "ai-staging", "external": True}})
         self.assertEqual(list(compose["services"]), ["pons-test-api"])
         api = compose["services"]["pons-test-api"]
-        self.assertEqual(api["image"], f"{HOST}/ns/fabrica/pons-test@{DIGEST}")
+        # The registry's path comes from the folder's .env (APPS_REGISTRY_PREFIX), never from the repository.
+        self.assertEqual(api["image"], f"{HOST}/${{APPS_REGISTRY_PREFIX}}pons-test@{DIGEST}")
         self.assertEqual(api["mem_limit"], "64m")
         self.assertEqual(api["ports"], ["127.0.0.1:18100:3000"])
         self.assertEqual(api["env_file"], ["./pons-test-api.env"])
@@ -419,10 +423,14 @@ class ProtectedImages(unittest.TestCase):
         self.assertEqual(plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
         self.assertEqual(plays[2]["hosts"], "role_app")
         commands = [task for play in plays[1:] for task in play["tasks"] if "ansible.builtin.command" in task]
-        self.assertEqual(len(commands), 2)
+        self.assertEqual(len(commands), 3)
         for task in commands:
             self.assertEqual((task["changed_when"], task["check_mode"]), (False, False))
-        argv = commands[1]["ansible.builtin.command"]["argv"]
+        # The registry's path is read from the vault and never shown.
+        vault = commands[1]
+        self.assertEqual(vault["ansible.builtin.command"]["argv"][-1], "pons-registry-fetch")
+        self.assertIs(vault["no_log"], True)
+        argv = commands[2]["ansible.builtin.command"]["argv"]
         self.assertEqual(argv[:3], ["docker", "manifest", "inspect"])
         missing = next(task for task in plays[2]["tasks"] if task.get("changed_when") is True)
         self.assertIn("ansible.builtin.debug", missing)

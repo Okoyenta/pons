@@ -73,16 +73,18 @@
       no_log: true
       when: apps_plan.containers | length > 0 and not ansible_check_mode
 
-    # terra's docs/pons/image-registry.md: registry, username, token.
+    # terra's docs/pons/image-registry.md: registry, username, token, repository_prefix (<namespace>/fabrica/).
     - name: Check the login is for the registry the version files name
       ansible.builtin.assert:
         that:
           - apps_registry.registry == registry_host
           - apps_registry.username is string and apps_registry.username | length > 0
           - apps_registry.token is string and apps_registry.token | length > 0
+          - apps_registry.repository_prefix is string
+          - apps_registry.repository_prefix is match('^[a-z0-9]+/fabrica/$')
         fail_msg: >-
-          pons-registry-fetch is missing a field or names another registry than registry_host; values are not shown
-          (runbook registry-login)
+          pons-registry-fetch is missing a field, names another registry than registry_host, or has no
+          repository_prefix of the form <namespace>/fabrica/; values are not shown (runbook registry-login)
         quiet: true
       no_log: true
       when: apps_plan.containers | length > 0 and not ansible_check_mode
