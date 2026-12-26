@@ -5,3 +5,9 @@
 # A name: lower-case letters and digits, 2 to 20, starting with a letter. It becomes <name>_prod and <name>_staging.
 # The same names as terra's stacks/products.yaml, for the products that need a database.
 products: [lumen, ponstest]
+
+# The names that get a login in each environment's cache (spec 007, data-model.md "Products list"). Switched on by the
+# passwords workflow's `cache_logins`, with the caches' `metrics` passwords; add a name only with its `cache` input, which
+# adds it and its two encrypted passwords in one pull request (runbook cache-product-add). The same rules as a product's
+# name; it need not be in `products`. Each login may use only keys and channels that start with `<name>:`.
+cache: []
