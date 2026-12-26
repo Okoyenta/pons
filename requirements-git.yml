@@ -1,0 +1,25 @@
+# The same collections and versions as requirements.yml, from each one's own repository on GitHub, pinned to the
+# commit of that release's tag. scripts/install-tools.sh uses it only when galaxy.ansible.com cannot be reached; never a
+# third-party mirror, because these runs hold production credentials. tests/test_install_fallback.py keeps the two
+# files in step: change a version in both, with the tag's commit (`git ls-remote <repo> refs/tags/<tag>^{}`).
+collections:
+  # oracle.oci 5.5.0 (tag v5.5.0)
+  - name: https://github.com/oracle/oci-ansible-collection.git
+    type: git
+    version: 92eb46fcc599d1a74bb83a24eee381065f20dd5b
+  # community.docker 5.4.2
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
+    version: ade613b433b4511d918141ad926b88b5c623a207
+  # community.sops 2.5.2
+  - name: https://github.com/ansible-collections/community.sops.git
+    type: git
+    version: 1fafe5529a53e5900db9995b5b5ef60fd944d9b7
+  # ansible.mysql 5.2.1
+  - name: https://github.com/ansible-collections/ansible.mysql.git
+    type: git
+    version: 86da141ecf82354a36515c82b624c2ab37a691b4
+  # community.postgresql 5.1.5
+  - name: https://github.com/ansible-collections/community.postgresql.git
+    type: git
+    version: b71ac53bb95a8d04686c103b02be80b358e6fd9b

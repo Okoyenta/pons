@@ -61,5 +61,15 @@ fi
 
 python3 -m pip install --quiet --disable-pip-version-check --root-user-action=ignore \
   --require-hashes --requirement "$requirements"
-ansible-galaxy collection install --requirements-file requirements.yml > "$work/galaxy.log" ||
-  { cat "$work/galaxy.log"; exit 1; }
+# Galaxy first. When it cannot be reached (it was down for hours on 2026-12-26), the same versions from each
+# collection's own GitHub repository, pinned by commit (requirements-git.yml). Never a third-party mirror.
+if ! ansible-galaxy collection install --requirements-file requirements.yml > "$work/galaxy.log" 2>&1; then
+  if grep -q -E "galaxy\.ansible\.com|HTTP Code: 5[0-9][0-9]|Service Unavailable|timed out" "$work/galaxy.log"; then
+    echo "::warning::galaxy.ansible.com did not answer; installing the same collection versions from GitHub" >&2
+    ansible-galaxy collection install --requirements-file requirements-git.yml > "$work/galaxy.log" 2>&1 ||
+      { cat "$work/galaxy.log"; exit 1; }
+  else
+    cat "$work/galaxy.log"
+    exit 1
+  fi
+fi
