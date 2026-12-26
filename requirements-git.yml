@@ -2,6 +2,7 @@
 # commit of that release's tag. scripts/install-tools.sh uses it only when galaxy.ansible.com cannot be reached; never a
 # third-party mirror, because these runs hold production credentials. tests/test_install_fallback.py keeps the two
 # files in step: change a version in both, with the tag's commit (`git ls-remote <repo> refs/tags/<tag>^{}`).
+# Installed with --no-deps, so Galaxy is never asked: a collection's own dependencies are listed here too.
 collections:
   # oracle.oci 5.5.0 (tag v5.5.0)
   - name: https://github.com/oracle/oci-ansible-collection.git
@@ -11,6 +12,10 @@ collections:
   - name: https://github.com/ansible-collections/community.docker.git
     type: git
     version: ade613b433b4511d918141ad926b88b5c623a207
+  # Dependency: community.library_inventory_filtering_v1 1.1.5, needed by community.docker (>=1.0.0)
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 5f70dd8678885157cb186e8b64382a30cab3e12f
   # community.sops 2.5.2
   - name: https://github.com/ansible-collections/community.sops.git
     type: git

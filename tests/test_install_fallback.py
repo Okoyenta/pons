@@ -14,9 +14,12 @@ class Fallback(unittest.TestCase):
         pinned = yaml.safe_load((ROOT / "requirements.yml").read_text(encoding="utf-8"))["collections"]
         text = (ROOT / "requirements-git.yml").read_text(encoding="utf-8")
         fallback = yaml.safe_load(text)["collections"]
-        named = re.findall(r"^  # (\S+) (\S+)", text, re.MULTILINE)
+        named = re.findall(r"^  # (\S+) (\S+)(?: \(tag \S+\))?$", text, re.MULTILINE)
         self.assertEqual(named, [(c["name"], str(c["version"])) for c in pinned])
-        self.assertEqual(len(fallback), len(pinned))
+        # Plus the collections' own dependencies (installed with --no-deps), each named in a comment.
+        dependencies = re.findall(r"^  # Dependency: (\S+) (\S+), needed by (\S+)", text, re.MULTILINE)
+        self.assertEqual(len(fallback), len(pinned) + len(dependencies))
+        self.assertIn("--no-deps", (ROOT / "scripts/install-tools.sh").read_text(encoding="utf-8"))
         for entry in fallback:
             with self.subTest(entry=entry["name"]):
                 self.assertRegex(entry["name"], r"^https://github\.com/(oracle|ansible-collections)/[\w.-]+\.git$")
