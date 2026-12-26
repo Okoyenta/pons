@@ -13,8 +13,12 @@ workflow runs the AI database (pgvector, Compose project `databases`) on `worker
 backups and the collector their own databases and logins there and on the managed MySQL; the `passwords` workflow
 makes their passwords (`docs/proofs/0004-databases.md`). Since 2026-12-24 the `backups` workflow runs `pons-backup` on
 `workers`: nightly copies of every prod and staging database to R2 from 02:00 UTC, and the monthly restore drill on
-the 1st; the `restore` workflow puts a copy into an empty database (`docs/proofs/0005-backups.md`). `drift` compares
-all four with the repository daily. No application runs yet. Other paths, playbooks and workflows named
+the 1st; the `restore` workflow puts a copy into an empty database (`docs/proofs/0005-backups.md`). Since 2026-12-26 the
+`deploy` workflow runs each environment's apps from `environments/<env>/versions.yml` and `config.yml` (role `apps`,
+Compose projects `ai-staging` and `ai-prod`); `release-merge` merges the release bot's staging bump; jobs that wait
+for approval take a run lock on the servers (spec 006). Both version files are still empty: the test-app proof waits
+for fabrica's `pons-test` image and release bot. `drift` compares all of it with the repository daily. No
+application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.

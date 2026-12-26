@@ -1,0 +1,130 @@
+# Prove that staging cannot reach prod (spec 006 SC-009, research.md R7, quickstart Step 13), from inside the staging
+# test API container, with the `probe` command the test image carries (contracts/runtime.md). Started by the deploy
+# workflow's `proof` for staging. Reads and changes nothing: it runs `docker inspect`, `docker network inspect` and
+# `docker exec ... probe`, whose output is never shown (only its exit code: 0 connected, 1 refused).
+#
+# Prints `PROOF | case | expected | result` lines. Two controls must succeed (staging's own API and database), so that a
+# refusal means something; every prod case must be refused. Fails otherwise.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Know both environments' test app
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Read both plans
+      ansible.builtin.set_fact:
+        proof_plans: >-
+          {{ {'staging': lookup('ansible.builtin.pipe', 'python3 ' ~ playbook_dir ~ '/../scripts/apps_plan.py staging')
+                         | from_json,
+              'prod': lookup('ansible.builtin.pipe', 'python3 ' ~ playbook_dir ~ '/../scripts/apps_plan.py prod')
+                      | from_json} }}
+
+    - name: Pick each environment's API of the test app
+      ansible.builtin.set_fact:
+        proof_api: >-
+          {{ {'staging': proof_plans.staging.containers | selectattr('service', '==', 'pons-test-api') | first | default(none),
+              'prod': proof_plans.prod.containers | selectattr('service', '==', 'pons-test-api') | first | default(none)} }}
+
+    - name: Stop unless both environments run the test app
+      ansible.builtin.assert:
+        that: proof_api.staging and proof_api.prod
+        fail_msg: pons-test-api must be in both environments' configuration (quickstart Step 5 onward)
+        quiet: true
+
+- name: Try prod from inside staging
+  hosts: role_app
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    proof_api: "{{ hostvars['localhost'].proof_api }}"
+  tasks:
+    - name: Find the staging API container
+      ansible.builtin.command:
+        argv: [docker, ps, --quiet, --filter, label=com.docker.compose.project=ai-staging,
+               --filter, "label=com.docker.compose.service={{ proof_api.staging.service }}"]
+      register: proof_staging_id
+      changed_when: false
+      check_mode: false
+
+    - name: Find the prod API container
+      ansible.builtin.command:
+        argv: [docker, ps, --quiet, --filter, label=com.docker.compose.project=ai-prod,
+               --filter, "label=com.docker.compose.service={{ proof_api.prod.service }}"]
+      register: proof_prod_id
+      changed_when: false
+      check_mode: false
+
+    - name: Stop unless both run here
+      ansible.builtin.assert:
+        that: proof_staging_id.stdout_lines | length == 1 and proof_prod_id.stdout_lines | length == 1
+        fail_msg: pons-test-api must be running in ai-staging and ai-prod on app (deploy both first)
+        quiet: true
+
+    - name: Read the prod container's address on prod's network
+      ansible.builtin.command:
+        argv: [docker, inspect, --format, "{% raw %}{{ (index .NetworkSettings.Networks \"ai-prod\").IPAddress }}{% endraw %}",
+               "{{ proof_prod_id.stdout }}"]
+      register: proof_prod_address
+      changed_when: false
+      check_mode: false
+
+    - name: Read the staging network's gateway (this server, seen from staging)
+      ansible.builtin.command:
+        argv: [docker, network, inspect, --format, "{% raw %}{{ (index .IPAM.Config 0).Gateway }}{% endraw %}", ai-staging]
+      register: proof_gateway
+      changed_when: false
+      check_mode: false
+
+    - name: The cases
+      ansible.builtin.set_fact:
+        proof_cases:
+          - name: staging API from itself (control)
+            argv: [connect, 127.0.0.1, "{{ proof_api.staging.port }}"]
+            expected: connected
+          - name: "staging login to {{ proof_api.staging.database }}_staging (control)"
+            argv: [login, "{{ proof_api.staging.database }}_staging"]
+            expected: connected
+          - name: prod API container on prod's network
+            argv: [connect, "{{ proof_prod_address.stdout }}", "{{ proof_api.prod.port }}"]
+            expected: refused
+          - name: prod API's published port through the gateway
+            argv: [connect, "{{ proof_gateway.stdout }}", "{{ proof_api.prod.host_port }}"]
+            expected: refused
+          - name: "staging login to {{ proof_api.prod.database }}_prod"
+            argv: [login, "{{ proof_api.prod.database }}_prod"]
+            expected: refused
+
+    # The probe prints one word and never a value (contracts/runtime.md); its output is still not shown.
+    - name: Try each from inside the staging container
+      ansible.builtin.command:
+        argv: "{{ [ 'docker', 'exec', proof_staging_id.stdout, 'probe' ] + item.argv }}"
+      register: proof_tries
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      no_log: true
+      loop: "{{ proof_cases }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Show each result
+      ansible.builtin.debug:
+        msg: >-
+          PROOF | {{ item.item.name }} | {{ item.item.expected }} |
+          {{ 'connected' if item.rc == 0 else ('refused' if item.rc == 1 else 'not tried (exit ' ~ item.rc ~ ')') }}
+      loop: "{{ proof_tries.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: Stop if a case went the wrong way
+      ansible.builtin.assert:
+        that: >-
+          proof_tries.results | selectattr('item.expected', '==', 'connected') | rejectattr('rc', '==', 0) | list
+          + proof_tries.results | selectattr('item.expected', '==', 'refused') | rejectattr('rc', '==', 1) | list
+          == []
+        fail_msg: Staging and prod are not kept apart as expected; see the PROOF lines (research.md R7).
+        quiet: true

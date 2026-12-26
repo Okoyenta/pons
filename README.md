@@ -76,8 +76,22 @@ Changing the servers:
   database the `databases` workflow made, and checks every table's rows. Its preview lists the copies; prod and
   shared wait for approval ([runbook](docs/runbook.md#backup-restore-lost)).
 
+Releasing apps ([runbook](docs/runbook.md); the design is spec 006):
+
+- **`deploy`** runs one environment's apps from `environments/<env>/versions.yml` (the exact image, by digest) and
+  `config.yml` (how each app runs): it shows what would change, logs in to the registry, runs the migrations before
+  the switch, waits for every container to be healthy and checks each API through Caddy. Staging deploys by itself
+  when its files change on `main`. Prod is started by hand from `main`: a preview, the owner's approval, then the same
+  commit, and only digests staging has run. Rolling back is reverting the version change and deploying again. `proof`
+  (staging) shows staging cannot reach prod's API or database.
+- **`release-merge`** merges fabrica's release bot's pull request once `checks` passes, only if it changes
+  `environments/staging/versions.yml` and nothing else (`environments/release.yml`), then starts the staging deploy.
+
+Runs that change the same servers never overlap: they wait in one queue, and jobs that wait for approval take a run
+lock on the servers instead, so a prod deploy waiting for the owner never holds up staging.
+
 Every day at 08:23 UTC, **`drift`** compares production with the repository, the server base, the monitoring, the
-databases and the backup jobs, and opens an issue labelled
+databases, the backup jobs and the apps (and that every image a version file names can still be fetched), and opens an issue labelled
 `drift` for the owner if they differ ([runbook](docs/runbook.md#servers-differ)).
 
 ## Versions

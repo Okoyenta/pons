@@ -26,19 +26,20 @@ of restart, which the guide accepts for now.
 `docs/pons/image-registry.md`. Before planning, terra's registry proofs need running: none of the 16 in
 proof 0015 is recorded yet, including a fetch from a prod server. uat has no registry login, so this
 path is proven in staging, not on uat.
-**Open questions:**
-- **Who moves the deploy labels?** terra's daily clean-up keeps images labelled `prod`, `prod-previous`,
-  `staging` or `staging-previous`, the newest 5 of each app, and anything under 30 days old. terra's
-  contract has fabrica move the labels, but pons starts prod deploys and rolls back by revert, with a
-  login that cannot move labels. An old image still running could lose its protection. Settle this with
-  terra and fabrica before planning.
-- ~~Who supplies the test image?~~ Mostly resolved 2026-12-15: fabrica, into the repository
-  `fabrica/pons-test` that terra made for it. fabrica still has to build it.
-- fabrica's guide has one pons pull request adding a product to both version files. Our constitution
-  now requires separate staging and prod pull requests, so fabrica's guide needs correcting.
-- Whether the release bot's access can be limited to the staging version file.
-- **A prod run waiting for approval blocks staging** (found 2026-12-16; spec 001, research.md R5 has the
-  options). Accepted while every run is started by hand. It must be solved here, before staging deploys by itself.
+**Open questions** (settled by spec 006, `specs/006-release-pipeline/`):
+- ~~Who moves the deploy labels?~~ Settled 2026-12-26: nobody needs to. terra's clean-up keeps every digest pons's
+  version files name, now and before their last change, read from pons's `main` (terra #108,
+  `contracts/registry-cleanup.md`); labels stay fabrica's, for people. pons's daily `drift` checks each protected image
+  can still be fetched.
+- ~~Who supplies the test image?~~ fabrica, into `fabrica/pons-test`, releases 1 to 5 of `contracts/runtime.md`, each
+  with a `probe` command for the isolation proof. Still to build (task T002).
+- ~~fabrica's guide adds a product to both version files in one pull request.~~ Settled: one environment per pull
+  request, enforced by `checks` (`versions.py`, FR-004); the correction is in `contracts/runtime.md` for fabrica.
+- ~~Whether the release bot's access can be limited to the staging version file.~~ Settled: `release-merge` merges the
+  bot's pull request only when it changes `environments/staging/versions.yml` and nothing else, and `checks` refuses
+  anything else from the bot (`environments/release.yml`).
+- ~~A prod run waiting for approval blocks staging.~~ Solved (#52): jobs that wait for approval stay out of the
+  servers' queue, and a run lock on the servers keeps two runs apart.
 
 ## Why
 The guide proved the pipeline and the first product together, which would have left this work waiting

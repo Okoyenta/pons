@@ -112,8 +112,8 @@ terra's outputs (`server_private_ips`, `mysql_endpoint`, `media_buckets`, `media
 pons/
 ├── environments/
 │   ├── staging/
-│   │   ├── versions.yml          # image + digest per app; fabrica's release bot changes this
-│   │   └── config.yml            # non-secret settings: hostnames, PostHog project key, flags
+│   │   ├── versions.yml          # image + digest per image; fabrica's release bot changes this
+│   │   └── config.yml            # each app's containers, database, settings, migration; no secret
 │   ├── prod/
 │   │   ├── versions.yml
 │   │   └── config.yml
@@ -125,7 +125,8 @@ pons/
 │   ├── prod.sops.yaml            # encrypted to the prod age key
 │   ├── shared.sops.yaml          # Keycloak and Kill Bill; encrypted to the shared age key
 │   ├── dev.sops.yaml
-│   └── <env>/<mysql|postgres>/<login>.sops.yaml   # one generated database password each (spec 004)
+│   ├── <env>/<mysql|postgres>/<login>.sops.yaml   # one generated database password each (spec 004)
+│   └── <env>/apps/<app>.sops.yaml      # an app's own secrets, one file per app and environment (spec 006)
 ├── inventory/
 │   ├── prod.oci.yml  uat.oci.yml  dev.oci.yml   # dynamic inventory, one per set of servers
 │   └── group_vars/
@@ -134,7 +135,8 @@ pons/
 │       └── role_app.yml  role_workers.yml  role_dev.yml
 ├── playbooks/
 │   ├── server.yml                # server level: base, docker, caddy, firewall (uat first)
-│   ├── deploy.yml                # one environment's Compose project to its versions.yml
+│   ├── deploy.yml                # one environment's apps from its versions.yml and config.yml (role apps)
+│   ├── deploy-proof.yml          # staging cannot reach prod's API or database (spec 006, SC-009)
 │   ├── shared.yml                # Keycloak and Kill Bill, realms and tenants
 │   ├── databases.yml             # MySQL databases and logins; the AI database (spec 004)
 │   ├── databases-proof.yml       # each login against every database: write, read or refused
@@ -200,38 +202,47 @@ The web apps (`<app>` and `<app>-staging`) are on Cloudflare Pages and never rea
 
 ## versions.yml
 
+Each environment has two files (spec 006, `specs/006-release-pipeline/contracts/versions.md`): `versions.yml`, the exact
+image each app runs, and `config.yml`, how the apps run. `scripts/versions.py` checks both on every PR.
+
 ```yaml
-# environments/staging/versions.yml: changed by fabrica's release bot; promoted to prod by PR
-# Only what runs on our servers: APIs, workers, services. Web apps (Pages) and mobile apps are not here.
-apps:
-  peel-api:    { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/peel-api,    version: 1.4.2, digest: "sha256:…" }
-  peel-worker: { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/peel-worker, version: 1.4.2, digest: "sha256:…" }
-  relay-api:   { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/relay-api,   version: 0.9.0, digest: "sha256:…" }
-  errand-api:  { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/errand-api,  version: 0.3.1, digest: "sha256:…" }
-  trim-api:    { image: ocir.eu-frankfurt-1.oci.oraclecloud.com/<namespace>/fabrica/trim-api,    version: 0.2.0, digest: "sha256:…" }
+# environments/staging/versions.yml: changed by fabrica's release bot; promoted to prod by a separate PR
+# Keyed by image (a name of registry_repositories), not by app: one image may serve several containers.
+images:
+  peel-api:    { version: "1.4.2", digest: "sha256:…" }
+  peel-worker: { version: "1.4.2", digest: "sha256:…" }
 ```
 
 ```yaml
-# environments/shared/versions.yml
-services:
-  keycloak: { image: quay.io/keycloak/keycloak, version: "<pinned>", digest: "sha256:…" }  # fabrica's keycloak image once there is a theme
-  killbill: { image: killbill/killbill, version: "<pinned>", digest: "sha256:…" }
+# environments/staging/config.yml: each app's containers, database, settings and migration; no secret
+apps:
+  peel:
+    database: peel
+    migrate: { image: peel-api, command: [migrate] }
+    settings: { LOG_LEVEL: info }
+    containers:
+      api:    { image: peel-api, server: app, port: 3000, host_port: 18101, memory: 160m, metrics_port: 3000 }
+      worker: { image: peel-worker, server: workers, command: [worker], memory: 128m, metrics_port: 3001 }
 ```
+
+`environments/shared/versions.yml` (Keycloak, Kill Bill) comes with brief 11.
 
 - Containers run by **digest**, so a moved tag can never change what runs. The version is for people to read.
-- Promotion to prod copies an entry from staging's file to prod's in one PR, digest unchanged. `checks.yml` refuses a prod digest that never ran in staging (it searches staging's file history).
+- Promotion to prod copies an entry from staging's file to prod's in its own PR, digest unchanged: one PR never changes both environments' version files, configuration or app secrets (database passwords excepted). `checks` refuses a prod digest that never ran in staging on `main` (`versions.py --promotion`, from staging's file history).
 - pons does not care which language built an image (fabrica uses TypeScript, Python and Rust). Every image follows the same runtime contract (fabrica guide, "Runtime contract").
-- Servers log in to the registry with the `pons-registry-fetch` login (token on standard input) and pull through the service gateway. uat and dev have no registry login.
+- Servers log in to the registry with the `pons-registry-fetch` login and pull through the service gateway. `inventory/group_vars/all.yml` names the registry's host and the repositories' names only: their path, `<namespace>/fabrica/`, comes from the secret's `repository_prefix` at run time and never appears in a file or a log. uat and dev have no registry login.
 
 ## Deploys
 
-`compose_project` deploys one environment:
+The role `apps` (`playbooks/deploy.yml`, spec 006) deploys one environment. `scripts/apps_plan.py` turns its two files into a plan; the run then:
 
-1. Render `compose.yml` and one env file per service (mode 600, owner root) from `versions.yml`, `config.yml`, the decrypted secrets and terra's outputs.
-2. Pull the images by digest.
-3. Run each app's database migrations as a one-off container (`<app> migrate`) **before** switching. If a migration fails, the deploy stops and the old containers keep running.
-4. `docker compose up -d --wait`, which waits for each container's health check.
-5. Smoke check through Caddy (`/health` for each app, with its `Host` header).
+1. Logs the servers in to the registry, and writes `compose.yml` and one env file per container (mode 600, owner root) from the plan, the decrypted secrets (`DATABASE_URL` from the database password) and terra's outputs.
+2. Pulls the images by digest, and refuses one that is not arm64 or has no health check.
+3. Runs each changed app's migration as a one-off container **before** switching, once per digest. If one fails, the deploy stops naming the app, and the old containers keep running.
+4. `docker compose up --wait`, which waits for each container's health check; a container that never becomes healthy fails the run, naming it.
+5. Writes the environment's routes to `/etc/caddy/sites/<env>.caddy`, validates and reloads Caddy, then a smoke check through Caddy (`/health` with each API's `Host` header).
+
+An app taken out of the configuration is stopped and removed by the next deploy. Runs on the same servers never overlap: one queue per server set, and a run lock on the servers for jobs that wait for approval outside the queue.
 
 **Migrations must be backward compatible** (expand, then contract in a later release). Rollback reverts `versions.yml` and runs the old image against the new schema. There is no exception: a change that cannot be made this way is split into releases that can (constitution VII).
 
@@ -400,10 +411,10 @@ A server-level change can lock everyone out, so it is tested first:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `checks.yml` | Every PR and push | `yamllint`, `ansible-lint`, syntax check of every playbook, `versions.yml` schema check (digest present; prod digests seen in staging), SOPS files encrypted |
+| `checks.yml` | Every PR and push | `yamllint`, `ansible-lint`, syntax check of every playbook, version files and configuration (`versions.py`: schema, promotion, one environment per PR, the release bot's file only), SOPS files encrypted |
 | `uat-required.yml` | Every PR | Sets `uat-tested`: red while a server-level change has not passed on uat |
-| GitHub auto-merge | A PR from fabrica's release bot | Merges once `checks` passes, only if the PR changes nothing but `environments/staging/versions.yml` |
-| `deploy.yml` | Push to `main` touching `environments/staging/**` (staging); manual from `main` (prod, shared) | Runs the deploy for that environment in GitHub environment `staging`, `prod` or `shared`. For prod and shared, the run waits for the owner's approval in GitHub |
+| `release-merge.yml` | After `checks` passes on a PR | Merges the release bot's PR only if it changes nothing but `environments/staging/versions.yml` (`environments/release.yml`), then starts the staging deploy. GitHub's auto-merge cannot be limited to one author and one file |
+| `deploy.yml` | Push to `main` touching `environments/staging/**` or `secrets/staging/**` (staging); manual from `main` (prod) | Staging: preview, then deploy. Prod: a preview job in `staging`, then the deploy of the same commit in `prod` after the owner's approval; it refuses if prod's files changed since the preview. Optional `proof` for staging (SC-009) |
 | `server.yml` | Manual; target `uat` (any branch) or `prod` (`main` only) | Server-level playbook. For prod it shows a preview first and then waits for the owner's approval |
 | `databases.yml`, `monitoring.yml`, `backups.yml` | Manual, and after a change to their roles | Idempotent; safe to re-run |
 | `dev.yml` | Manual | Runs the `dev` role. dev must be running (terra's `dev` workflow) |
@@ -415,8 +426,8 @@ A server-level change can lock everyone out, so it is tested first:
 
 1. A merge in fabrica builds an arm64 image for each changed API or worker and pushes it to the registry. (Web apps go to Pages and mobile apps to the stores, from fabrica, after the API they need is live.)
 2. fabrica's release bot opens a PR here bumping `environments/staging/versions.yml`.
-3. `checks` passes, auto-merge merges it, and `deploy.yml` deploys staging.
-4. Once staging looks right, fabrica's `promote` workflow opens a PR copying the entry into `environments/prod/versions.yml`. The owner reviews and merges it.
+3. `checks` passes, `release-merge` merges it and starts `deploy.yml` for staging.
+4. Once staging looks right, a separate PR copies the entry into `environments/prod/versions.yml` (and, for a new app, prod's `config.yml` and secret file). `checks` refuses a digest staging never ran. The owner reviews and merges it.
 5. The owner starts `deploy.yml` for prod.
 6. Rollback: revert the version commit and deploy again.
 
@@ -440,7 +451,7 @@ The work is split into 13 briefs in `brainstorm/`, one spec each (14 Dec 2026; b
 | [x] | 3. Monitoring and alerts | 2 |
 | [x] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
 | [ ] | 5. Backups and restore drill (live since 2026-12-24; proofs open) | 3, 4 |
-| [ ] | 6. Release pipeline, proven with a test image | 2 to 4 |
+| [ ] | 6. Release pipeline, proven with a test image (built and on prod 2026-12-26; the test-app proof waits for fabrica's `pons-test` image) | 2 to 4; fabrica's `pons-test` image and release bot |
 | [ ] | 7. First real API, without sign-in | 4 to 6; fabrica's first image |
 | [ ] | 8. Product analytics and business dashboards | 3, 4, 7 |
 | [ ] | 9. Dev server, whenever the owner wants to work from it | 1 |

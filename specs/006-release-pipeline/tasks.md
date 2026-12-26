@@ -192,7 +192,7 @@ to 2 that merges and deploys with no owner action.
 
 **Independent Test**: the proof record lists every step with its run and result; Step 21's `drift` is clean.
 
-- [ ] T062 [US7] (owner) Step 1: start `passwords` for product `ponstest`, merge its pull request (PR 6), run `databases` for staging and prod after their previews
+- [X] T062 [US7] (owner) Step 1: start `passwords` for product `ponstest`, merge its pull request (PR 6), run `databases` for staging and prod after their previews
 - [ ] T063 [US7] Make `secrets/staging/apps/pons-test.sops.yaml` and `secrets/prod/apps/pons-test.sops.yaml`, each with one generated `PONS_TEST_TOKEN`, encrypted with the environment's public key by a command that never prints the value (data-model `App secrets`)
 - [ ] T064 [US7] PR 7: `pons-test` in `environments/staging/config.yml` (contracts/versions.md example: database `ponstest`, secret `PONS_TEST_TOKEN`, API and worker 64m each) and release 1's digest in `environments/staging/versions.yml`, with the staging secret file; memory budget rows for the test app in the build guide; title "Deploy the pipeline's test app to staging"
 - [ ] T065 [US7] (owner) Merge PR 7; Step 2 and Step 3: the staging deploy runs by itself; a second one by hand reports 0 changes (SC-008); record both in `docs/proofs/0006-release-pipeline.md`
@@ -201,7 +201,7 @@ to 2 that merges and deploys with no owner action.
 - [ ] T068 [US7] (owner) Step 8: two `server` runs for prod approved together; record their start and end times (SC-007) in `docs/proofs/0006-release-pipeline.md`
 - [ ] T069 [US7] (owner) Step 9 to Step 11: revert prod's promotion and deploy; revert staging's bump; bump staging to 3, then 4, reverting each; a `/health` loop during Step 10; record failures, times and the `AppUnhealthy` mail (SC-003 to SC-005) in `docs/proofs/0006-release-pipeline.md`
 - [ ] T070 [US7] (owner) Step 12: the promotion of release 5, refused by `checks` and by `deploy`; close it (SC-006) in `docs/proofs/0006-release-pipeline.md`
-- [ ] T071 [US7] (owner) Step 13: from the staging API container, the prod API's address refused and a login to `ponstest_prod` with staging's login refused, through a reviewed proof playbook task (`playbooks/deploy-proof.yml`, read-only) (SC-009)
+- [ ] T071 [US7] (owner) Step 13: from the staging API container, the prod API's address refused and a login to `ponstest_prod` with staging's login refused, through a reviewed proof playbook task (`playbooks/deploy-proof.yml`, read-only) (SC-009). The playbook and the deploy workflow's `proof` input are built (2026-12-26); the test image's `probe` command is in contracts/runtime.md; the run itself waits for Step 13
 - [ ] T072 [US7] Step 14 to Step 16: `drift` clean; terra's dry-run keeps every `versions.py --protected` line (SC-011); `scripts/search_values.py` over every run log and summary finds nothing (SC-010) in `docs/proofs/0006-release-pipeline.md`
 - [ ] T073 [US7] (owner) Step 17 to Step 20: PR 9a removes `pons-test` from prod's files and deploys prod; PR 9b the same for staging; PR 9c takes `ponstest` off `environments/products.yml`; `backups` start for both MySQL jobs; `databases` `remove` with `product=ponstest`; a PR removes the password and app secret files; memory budget rows removed
 - [ ] T074 [US7] Step 21: `drift` the next day reports no difference (SC-012); record in `docs/proofs/0006-release-pipeline.md`
@@ -211,9 +211,9 @@ to 2 that merges and deploys with no owner action.
 ## Phase 10: Polish & Cross-Cutting Concerns
 
 - [ ] T075 [P] Write `docs/proofs/0006-release-pipeline.md` from T065 to T074, with every run's address and the verify list V1 to V10's outcomes
-- [ ] T076 [P] Correct the build guide (`pons Infrastructure Repository Build Guide.md`): "versions.yml" (`images:` form), "Deploys" (role `apps`, run lock), "CI/CD" (`release-merge`, deploy jobs, approval jobs out of the queue), release flow step 3
-- [ ] T077 [P] Update `README.md` and the "Current state" of `CLAUDE.md` (brief 6 done; `deploy`, `release-merge`, the run lock; the `/health` trap stays)
-- [ ] T078 Update the build order and brief 6's open questions as settled in `brainstorm/06-brainstorm-release-pipeline.md`
+- [X] T076 [P] Correct the build guide (`pons Infrastructure Repository Build Guide.md`): "versions.yml" (`images:` form), "Deploys" (role `apps`, run lock), "CI/CD" (`release-merge`, deploy jobs, approval jobs out of the queue), release flow step 3
+- [X] T077 [P] Update `README.md` and the "Current state" of `CLAUDE.md` (brief 6 done; `deploy`, `release-merge`, the run lock; the `/health` trap stays)
+- [X] T078 Update the build order and brief 6's open questions as settled in `brainstorm/06-brainstorm-release-pipeline.md`
 - [ ] T079 Run `scripts/checks.sh`; open PR 10 "Record the release pipeline's proofs"; merge after review
 
 ---

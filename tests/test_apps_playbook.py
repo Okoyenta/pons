@@ -437,5 +437,42 @@ class ProtectedImages(unittest.TestCase):
         self.assertIn("rejectattr('rc', '==', 0)", missing["loop"])
 
 
+class DeployProof(unittest.TestCase):
+    """playbooks/deploy-proof.yml (SC-009): reads and probes only, never shows the probe's output."""
+
+    def setUp(self):
+        self.plays = yaml.safe_load((ROOT / "playbooks/deploy-proof.yml").read_text(encoding="utf-8"))
+        self.tasks = [task for play in self.plays[1:] for task in play["tasks"]]
+
+    def test_it_changes_nothing(self):
+        self.assertEqual(self.plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
+        writers = ("copy", "template", "file", "docker_container", "docker_compose_v2", "lineinfile", "shell")
+        for task in self.tasks:
+            with self.subTest(task=task["name"]):
+                self.assertFalse([key for key in task if key.rsplit(".", 1)[-1] in writers])
+                if "ansible.builtin.command" in task:
+                    self.assertIs(task["changed_when"], False)
+                    self.assertIs(task["check_mode"], False)
+
+    def test_the_probe_runs_in_staging_and_hides_its_output(self):
+        probe = next(task for task in self.tasks if task["name"].startswith("Try each"))
+        self.assertIs(probe["no_log"], True)
+        self.assertIn("'docker', 'exec', proof_staging_id.stdout, 'probe'", probe["ansible.builtin.command"]["argv"])
+
+    def test_controls_and_refusals(self):
+        cases = next(task for task in self.tasks if task["name"] == "The cases")["ansible.builtin.set_fact"]
+        expected = [case["expected"] for case in cases["proof_cases"]]
+        self.assertEqual(expected, ["connected", "connected", "refused", "refused", "refused"])
+
+    def test_the_workflow_runs_it_for_staging_in_the_queue(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+        job = workflow["jobs"]["proof"]
+        self.assertEqual((job["needs"], job["environment"]), ("staging", "staging"))
+        self.assertEqual(job["concurrency"]["group"], "servers-prod")
+        run = job["steps"][-1]["run"]
+        self.assertIn("scripts/run-playbook.sh staging playbooks/deploy-proof.yml", run)
+        self.assertNotIn("SOPS_AGE_KEY", job["steps"][-1]["env"])
+
+
 if __name__ == "__main__":
     unittest.main()
