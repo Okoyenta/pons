@@ -34,7 +34,7 @@ from plan.md "Delivery" (PR 1 to PR 10). Checkpoints mark where a pull request i
 
 **Purpose**: the linked requests and terra's values every later phase needs
 
-- [ ] T001 (owner) Ask terra for the clean-up change of `contracts/registry-cleanup.md` (its code and `docs/pons/image-registry.md`), and for proofs 7 and 12 of terra `docs/proofs/0015-app-image-registry.md` to be recorded; link the issue or pull request in `specs/006-release-pipeline/research.md` "Owner actions" O3
+- [X] T001 (owner) Ask terra for the clean-up change of `contracts/registry-cleanup.md` (its code and `docs/pons/image-registry.md`), and for proofs 7 and 12 of terra `docs/proofs/0015-app-image-registry.md` to be recorded; link the issue or pull request in `specs/006-release-pipeline/research.md` "Owner actions" O3
 - [ ] T002 (owner) Ask fabrica for the release bot (a GitHub App with `pull_requests: write` on pons only, pushing from its own fork), `pons-test` releases 1 to 5 of `contracts/runtime.md`, and the guide corrections listed there; link the request in `specs/006-release-pipeline/research.md` O3
 - [ ] T003 [P] Copy terra's prod outputs `registry_host` and `registry_repositories` into `inventory/group_vars/all.yml` with a comment naming terra spec 015 (values from terra's recorded outputs; ask the owner if they are not in terra's docs); no secret is involved
 - [X] T004 [P] Add `scripts/run_lock.py` and `scripts/run-lock.sh` to `scripts/server-level-paths.txt` (plan.md Source), on PR 1's branch
@@ -117,7 +117,7 @@ to 2 that merges and deploys with no owner action.
 - [X] T036 [US1] Implement `roles/apps/tasks/expected.yml`: write `/var/lib/pons/metrics/apps-<env>.prom` with `pons_expected_container{project,service}` for each container (contracts/alerts.md)
 - [X] T037 [US1] Create `playbooks/deploy.yml` (contracts/deploy.md): imports `expected-servers.yml`; runs `scripts/versions.py` on the runner first; `target` must be `staging` or `prod`; plays on both servers with `any_errors_fatal: true`; the smoke check on `app` last
 - [X] T038 [US1] Create `.github/workflows/deploy.yml` job `staging` (contracts/deploy.md): triggers push to `main` under `environments/staging/` or `secrets/staging/`, `workflow_dispatch` with `environment`; environment `staging`; queue `servers-prod`; timeout 60; checks out `main`'s head; preview with `scripts/compare.sh`-style `--check --diff` of `playbooks/deploy.yml`, then `scripts/run-playbook.sh staging playbooks/deploy.yml --diff`; summary per contracts/deploy.md through `scripts/run_report.py`
-- [ ] T039 [P] [US1] Add `roles/apps/` and `playbooks/deploy.yml` to `ansible-lint`'s scope if excluded, and run `ansible-lint` and the syntax check clean
+- [X] T039 [P] [US1] Add `roles/apps/` and `playbooks/deploy.yml` to `ansible-lint`'s scope if excluded, and run `ansible-lint` and the syntax check clean
 - [X] T040 [US1] Add runbook entries `deploy-failed`, `rollback-staging`, `registry-login` to `docs/runbook.md` (contracts/alerts.md)
 
 **Checkpoint**: PR 5 is opened with Phase 5 to 8's tasks (it merges once, after terra proofs 7 and 12: T060).
@@ -181,7 +181,7 @@ to 2 that merges and deploys with no owner action.
 
 - [X] T058 [P] [US6] Write tests first in `tests/test_versions.py` for `--protected` over a scratch git history: for each environment, the current digest and the digest before the last change of each entry (data-model `Version file` "Protected set"); an entry never changed has no previous; a revert's previous is the digest it reverted from
 - [X] T059 [US6] Implement `--protected` in `scripts/versions.py`; add to `scripts/compare.sh`, for production's servers, `playbooks/deploy.yml` with `--check` for `staging` and `prod`, and a check on `app` that each protected line answers `docker manifest inspect` (a missing one is a difference); add runbook entry `image-not-protected`
-- [ ] T060 [US6] Wait for terra proofs 7 and 12 (T001); then run `scripts/checks.sh` and open PR 5 "Deploy apps to staging and prod from their version files" (T028 to T059's PR 5 tasks) with its rollback path; merge after review. No version file names an image yet, so `deploy` and `drift` change nothing (confirm with `drift` by hand)
+- [X] T060 [US6] Wait for terra proofs 7 and 12 (T001); then run `scripts/checks.sh` and open PR 5 "Deploy apps to staging and prod from their version files" (T028 to T059's PR 5 tasks) with its rollback path; merge after review. No version file names an image yet, so `deploy` and `drift` change nothing (confirm with `drift` by hand)
 - [ ] T061 [US6] (owner) Confirm terra's clean-up change is merged and its dry-run proof recorded (contracts/registry-cleanup.md "Proof") before Phase 9's Step 5
 
 ---
