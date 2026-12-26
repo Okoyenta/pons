@@ -181,18 +181,22 @@ the public history and the old key still opens them.
 to, and `grafana_admin_password`, Grafana's own login after Access. Only the owner writes it. Encrypting needs only
 the public keys in `.sops.yaml`, so no private key is needed on the laptop.
 
-1. Make a password of 32 characters or more in your password manager and keep it there: it is how you log in.
-2. From the repository, with `sops` 3.13 or later: `sops edit secrets/prod.sops.yaml`. It opens an editor (set
-   `EDITOR`, `notepad` works on Windows) and encrypts the file when you save and close it. Write exactly:
+Changing one value inside the file (`sops edit` or `sops set`) needs the prod or recovery private key. Without one,
+write the whole file again with the public keys only, both values included:
 
-   ```yaml
-   alert_mail_to: "<your address>"
-   grafana_admin_password: "<the password>"
+1. Make a password of 32 characters or more, without `'`, and keep it in your password manager: it is how you log in.
+2. From the repository, with `sops` 3.13 or later, pipe both values into `sops encrypt`, never through a file or the
+   screen. For example, with the password in the clipboard (PowerShell):
+
+   ```powershell
+   $doc = "alert_mail_to: ""<your address>""`ngrafana_admin_password: ""$(Get-Clipboard -Raw)"""
+   $doc | sops encrypt --filename-override secrets/prod.sops.yaml --input-type yaml --output-type yaml `
+     | Set-Content -Encoding utf8NoBOM secrets/prod.sops.yaml
    ```
 
-   sops keeps the unencrypted copy only in a temporary file while the editor is open. To change a value later, run
-   the same command.
-3. `python3 scripts/check_secrets.py` must pass. Commit by pull request; it takes effect at the next `monitoring` run.
+   With a private key at hand, `sops edit secrets/prod.sops.yaml` changes one value in an editor instead.
+3. `python3 scripts/check_secrets.py` must pass. Commit by pull request; it takes effect at the next prod
+   `monitoring` run, which restarts Grafana.
 
 Grafana's database is rebuilt at every start, so the password in the file is always the one that works.
 
