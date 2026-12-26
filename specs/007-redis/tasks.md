@@ -138,7 +138,7 @@ and `CacheMemoryNearCeiling`; stopping staging raises `ServiceDown`.
 - [x] T036 Add `playbooks/cache.yml` (preview of both targets, reading no secret) to `scripts/compare.sh` for `drift`, and extend `tests/test_compare.py`
 - [x] T037 [P] Update the build guide's memory budget in `pons Infrastructure Repository Build Guide.md`: the `workers` row "Valkey cache, Compose projects `cache-prod` and `cache-staging`: 128 MB + 64 MB", and the worker share falling to about 2.36 GB (research.md R13)
 - [x] T038 [P] PATCH the constitution to 1.2.1 in `.specify/memory/constitution.md`: the Runtime row lists `cache-prod` and `cache-staging`; a dated line under Active Exceptions' history saying why
-- [ ] T039 Run `scripts/checks.sh`; open PR 2 "Run a Valkey cache for prod and for staging on workers, open to app only, with alerts"
+- [x] T039 Run `scripts/checks.sh`; open PR 2 "Run a Valkey cache for prod and for staging on workers, open to app only, with alerts"
 - [ ] T040 Create uat with terra's `uat` workflow; run uat from PR 2's branch (`server`, then `cache` target `uat` through `scripts/uat-test.sh`); a second run reports 0 changed; record the runs in PR 2; destroy uat **(owner)**
 - [ ] T041 Merge PR 2 **(owner)**; run `server` for prod (firewall, owner approves after the preview); run `cache` for `staging`, then for `prod` (owner approves); run each again and record 0 changed and 0 restarted (quickstart.md step 2, SC-005)
 - [ ] T042 Run `monitoring` for prod (owner approves); check `redis_up` 1 for both environments, the Cache row, and no `NOPERM` in the stores' logs in Loki (quickstart.md step 3, research.md V7) **(owner)**
