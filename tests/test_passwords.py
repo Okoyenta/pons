@@ -209,8 +209,9 @@ class Passwords(unittest.TestCase):
         self.run_script("--cache-logins")
         code, output = self.run_script("--cache", "peel")
         self.assertEqual(code, 0, output)
+        # The fixed database logins (keycloak, the AI database's) get their files too; only the cache's are counted.
         self.assertEqual(
-            self.files() - METRICS_FILES,
+            {path for path in self.files() if "/valkey/" in path} - METRICS_FILES,
             {"secrets/prod/valkey/peel.sops.yaml", "secrets/staging/valkey/peel.sops.yaml"},
         )
         text = (self.root / "environments/products.yml").read_text()
