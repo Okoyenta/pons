@@ -358,9 +358,16 @@ def reference(root, image, digest):
     return digest
 
 
+DATABASE_PASSWORDS = ("mysql", "postgres")
+
+
 def environment_of(path):
-    """staging, prod or None: which environment's files a path belongs to."""
+    """staging, prod or None: which environment's files a path belongs to, for FR-004 (version files, configuration,
+    app secrets). Database passwords (secrets/<env>/<engine>/) are not counted: the passwords workflow makes a product's
+    passwords for both environments in one pull request (runbook database-product-add)."""
     for environment in ENVIRONMENTS:
+        if path.startswith(tuple(f"secrets/{environment}/{engine}/" for engine in DATABASE_PASSWORDS)):
+            return None
         if path.startswith((f"environments/{environment}/", f"secrets/{environment}/")):
             return environment
         if path == f"secrets/{environment}.sops.yaml":
