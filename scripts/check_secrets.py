@@ -6,8 +6,9 @@ usage: scripts/check_secrets.py [repository folder]
 A file passes when its name belongs to an environment, every value is encrypted, and it can be opened
 by exactly that environment's key and the recovery key, as listed in .sops.yaml. Three kinds of file:
 secrets/<env>.sops.yaml; since spec 004 one file per database password,
-secrets/<env>/<engine>/<login>.sops.yaml, which holds `password` and nothing else; and since spec 006 one file per
-app and environment, secrets/<env>/apps/<app>.sops.yaml, staging and prod only. Values are never
+secrets/<env>/<engine>/<login>.sops.yaml, which holds `password` and nothing else; since spec 006 one file per
+app and environment, secrets/<env>/apps/<app>.sops.yaml, staging and prod only; and since spec 007 one file per cache
+login, secrets/<env>/valkey/<login>.sops.yaml, staging and prod only, which holds `password` and nothing else. Values are never
 printed, only the names that lead to them. Exit 0: all good. 1: a fault. 2: wrong usage.
 """
 
@@ -26,6 +27,9 @@ PASSWORD_FILE = re.compile(r"(staging|prod|shared)/(mysql|postgres)/[a-z0-9_]+\.
 # Spec 006 (data-model.md "App secrets"): an app's own secrets, per environment, made with the public keys only.
 APP_ENVIRONMENTS = ("staging", "prod")
 APP_FILE = re.compile(r"(staging|prod)/apps/[a-z][a-z0-9-]{1,30}\.sops\.yaml")
+# Spec 007 (research.md R6): the caches' passwords, made like the database passwords. Each environment has its own cache.
+CACHE_ENVIRONMENTS = ("staging", "prod")
+CACHE_FILE = re.compile(r"(staging|prod)/valkey/[a-z0-9_]+\.sops\.yaml")
 ENCRYPTED = re.compile(r"ENC\[AES256_GCM,data:[^,\]]*,iv:[^,\]]+,tag:[^,\]]+,type:[a-z]+\]")
 READABLE_COMMENT = re.compile(r"(^|\s)#(?!ENC\[)")
 # Post-quantum keys only. Anyone can keep a copy of these files, the repository being public, and age
@@ -74,14 +78,14 @@ def readable_values(value, where=""):
 
 def read_rules(path):
     """Return ({environment: its key}, recovery key, faults, folders with rules) from .sops.yaml. A folder is an
-    environment (its password files) or <environment>/apps (its apps' files)."""
+    environment (its password files), <environment>/apps (its apps' files) or <environment>/valkey (its cache's)."""
     config = load(path) if path.is_file() else None
     if config is None:
         return {}, None, [".sops.yaml: missing or not valid"], set()
     if set(config) != {"creation_rules"} or not isinstance(config["creation_rules"], list):
         return {}, None, [".sops.yaml: must hold creation_rules and nothing else"], set()
 
-    recipients, folders, apps, faults = {}, {}, {}, []
+    recipients, folders, apps, caches, faults = {}, {}, {}, {}, []
     for rule in config["creation_rules"]:
         if not isinstance(rule, dict) or set(rule) != {"path_regex", "age"}:
             faults.append(".sops.yaml: every rule must hold path_regex and age, and nothing else")
@@ -90,6 +94,7 @@ def read_rules(path):
         names = [e for e in ENVIRONMENTS if rule["path_regex"] == rf"^secrets[/\\]{e}\.sops\.yaml$"]
         folder = [e for e in FOLDER_ENVIRONMENTS if rule["path_regex"] == folder_rule(e)]
         app = [e for e in APP_ENVIRONMENTS if rule["path_regex"] == app_rule(e)]
+        cache = [e for e in CACHE_ENVIRONMENTS if rule["path_regex"] == cache_rule(e)]
         keys = rule["age"].split(",") if isinstance(rule["age"], str) else rule["age"] or []
         keys = [str(key).strip() for key in keys]
         if folder and folder[0] not in folders:
@@ -97,6 +102,9 @@ def read_rules(path):
             continue
         if app and app[0] not in apps:
             apps[app[0]] = set(keys)
+            continue
+        if cache and cache[0] not in caches:
+            caches[cache[0]] = set(keys)
             continue
         if not names or names[0] in recipients:
             faults.append(".sops.yaml: a rule does not match exactly one environment's file, or repeats one")
@@ -120,13 +128,18 @@ def read_rules(path):
         for e, keys in apps.items()
         if e in recipients and keys != recipients[e]
     ]
+    faults += [
+        f".sops.yaml: {e}'s cache password files need the same keys as secrets/{e}.sops.yaml"
+        for e, keys in caches.items()
+        if e in recipients and keys != recipients[e]
+    ]
     if faults:
         return {}, None, faults, set()
     common = set.intersection(*recipients.values())
     if len(common) != 1 or len(set.union(*recipients.values())) != len(ENVIRONMENTS) + 1:
         return {}, None, [".sops.yaml: needs five different keys, with only the recovery key in every rule"], set()
     recovery = common.pop()
-    with_rules = set(folders) | {f"{e}/apps" for e in apps}
+    with_rules = set(folders) | {f"{e}/apps" for e in apps} | {f"{e}/valkey" for e in caches}
     return {e: (keys - {recovery}).pop() for e, keys in recipients.items()}, recovery, [], with_rules
 
 
@@ -140,6 +153,16 @@ def app_rule(environment):
     return rf"^secrets[/\\]{environment}[/\\]apps[/\\][a-z][a-z0-9-]*\.sops\.yaml$"
 
 
+def cache_rule(environment):
+    """The path_regex of an environment's cache password files (spec 007)."""
+    return rf"^secrets[/\\]{environment}[/\\]valkey[/\\][a-z0-9_]+\.sops\.yaml$"
+
+
+def is_password_file(inside):
+    """True for a file that holds one generated password: a database's (spec 004) or a cache's (spec 007)."""
+    return bool(PASSWORD_FILE.fullmatch(inside) or CACHE_FILE.fullmatch(inside))
+
+
 def check_file(path, name, environment, keys, recovery):
     """Return the faults of one secrets file."""
     data = load(path)
@@ -150,7 +173,7 @@ def check_file(path, name, environment, keys, recovery):
         return [f"{name}: not encrypted"]
 
     faults = [f"{name}: readable value at {where}" for where in readable_values(data)]
-    if PASSWORD_FILE.fullmatch(path.parent.parent.name + "/" + path.parent.name + "/" + path.name) and set(data) != {
+    if is_password_file(path.parent.parent.name + "/" + path.parent.name + "/" + path.name) and set(data) != {
         "password"
     }:
         faults.append(f"{name}: must hold password and nothing else")
@@ -193,6 +216,10 @@ def check(root):
             environment = inside.split("/", 1)[0]
             if recovery is not None and environment not in folders:
                 missing_rules.add(f"{environment}'s password files")
+        elif environment is None and CACHE_FILE.fullmatch(inside):
+            environment = inside.split("/", 1)[0]
+            if recovery is not None and f"{environment}/valkey" not in folders:
+                missing_rules.add(f"{environment}'s cache password files")
         elif environment is None and APP_FILE.fullmatch(inside):
             environment = inside.split("/", 1)[0]
             if recovery is not None and f"{environment}/apps" not in folders:
@@ -212,7 +239,8 @@ def check(root):
 
 def password_file_faults(root, names):
     """Spec 004, research.md R12: every login of the model has its file, and no file lacks a login. Spec 005: the model
-    includes the drill's logins when switched on, and environments/replaced.yml must be valid."""
+    includes the drill's logins when switched on, and environments/replaced.yml must be valid. Spec 007: the same for the
+    caches' logins, and the `cache:` list must be valid."""
     if not (root / databases_model.PRODUCTS_FILE).is_file():
         return []
     products = databases_model.read_products(root)
@@ -227,9 +255,12 @@ def password_file_faults(root, names):
     replaced = databases_model.read_replaced(root)
     if faults := databases_model.replaced_faults(replaced, products):
         return faults
-    built = databases_model.model(products, replaced, drill_logins)
-    needed = {login["file"] for engine in ("mysql", "postgres") for login in built[engine]["logins"]}
-    present = {name for name in names if PASSWORD_FILE.fullmatch(name.removeprefix("secrets/"))}
+    cache = databases_model.read_cache(root)
+    if faults := databases_model.cache_faults(cache):
+        return faults
+    built = databases_model.model(products, replaced, drill_logins, cache)
+    needed = {login["file"] for engine in ("mysql", "postgres", "valkey") for login in built[engine]["logins"]}
+    present = {name for name in names if is_password_file(name.removeprefix("secrets/"))}
     return [
         f"{name}: missing; start the passwords workflow (runbook database-password-missing)"
         for name in sorted(needed - present)

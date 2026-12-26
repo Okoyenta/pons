@@ -21,6 +21,9 @@ import passwords
 
 ENVIRONMENTS = ("staging", "prod", "shared", "dev")
 FOLDER_ENVIRONMENTS = ("staging", "prod", "shared")
+# Spec 007: the caches' password files, staging and prod only.
+CACHE_ENVIRONMENTS = ("staging", "prod")
+METRICS_FILES = {"secrets/prod/valkey/metrics.sops.yaml", "secrets/staging/valkey/metrics.sops.yaml"}
 EXPECTED_FOR_LUMEN = {
     "secrets/prod/mysql/lumen_prod.sops.yaml",
     "secrets/prod/mysql/backup_prod.sops.yaml",
@@ -60,6 +63,11 @@ class Passwords(unittest.TestCase):
         for e in FOLDER_ENVIRONMENTS:
             lines += [
                 f"  - path_regex: ^secrets[/\\\\]{e}[/\\\\](mysql|postgres)[/\\\\][a-z0-9_]+\\.sops\\.yaml$",
+                f"    age: {self.recipients(e)}",
+            ]
+        for e in CACHE_ENVIRONMENTS:
+            lines += [
+                f"  - path_regex: ^secrets[/\\\\]{e}[/\\\\]valkey[/\\\\][a-z0-9_]+\\.sops\\.yaml$",
                 f"    age: {self.recipients(e)}",
             ]
         self.root.mkdir()
@@ -170,6 +178,71 @@ class Passwords(unittest.TestCase):
         code, output = self.run_script("--drill-logins")
         self.assertEqual(code, 2, output)
         self.assertEqual(self.run_script(), (0, "nothing to add\n"))
+
+    def test_the_cache_logins_and_their_files_come_together(self):
+        # Spec 007, research.md R6: `cache: []` and the two metrics passwords in one change, so main never lacks a file.
+        self.run_script("--add", "lumen")
+        code, output = self.run_script("--cache-logins")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.files() - EXPECTED_FOR_LUMEN, METRICS_FILES)
+        text = (self.root / "environments/products.yml").read_text()
+        self.assertIn("# A note that must survive.", text)
+        self.assertIn("products: [lumen]", text)
+        self.assertTrue(text.endswith("cache: []\n"))
+        for path in METRICS_FILES:
+            environment = path.split("/")[1]
+            other = "prod" if environment == "staging" else "staging"
+            self.assertEqual(self.decrypt(path, environment).returncode, 0)
+            self.assertEqual(self.decrypt(path, "recovery").returncode, 0)
+            self.assertNotEqual(self.decrypt(path, other).returncode, 0, f"opens with the {other} key")
+        code, output = self.run_script("--cache-logins")
+        self.assertEqual(code, 2, output)
+        self.assertEqual(self.run_script(), (0, "nothing to add\n"))
+
+    def test_a_cache_name_needs_the_cache_logins_first(self):
+        code, output = self.run_script("--cache", "lumen")
+        self.assertEqual(code, 2, output)
+        self.assertIn("cache_logins first", output)
+        self.assertEqual(self.files(), set())
+
+    def test_a_cache_name_and_its_files(self):
+        self.run_script("--cache-logins")
+        code, output = self.run_script("--cache", "peel")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(
+            self.files() - METRICS_FILES,
+            {"secrets/prod/valkey/peel.sops.yaml", "secrets/staging/valkey/peel.sops.yaml"},
+        )
+        text = (self.root / "environments/products.yml").read_text()
+        self.assertIn("cache: [peel]", text)
+        self.assertIn("products: []", text, "a cache name needs no database")
+        self.assertEqual(self.run_script("--cache", "lumen")[0], 0)
+        self.assertIn("cache: [peel, lumen]", (self.root / "environments/products.yml").read_text())
+        for name in ("peel", "Peel", "a", "with_underscore", "x" * 21, "metrics", "backup", "proofa", "proofb"):
+            with self.subTest(name=name):
+                code, output = self.run_script("--cache", name)
+                self.assertEqual(code, 2, output)
+        self.assertIn("cache: [peel, lumen]", (self.root / "environments/products.yml").read_text())
+
+    def test_the_cache_files_pass_the_secrets_check(self):
+        self.run_script("--add", "lumen")
+        self.run_script("--cache-logins")
+        self.run_script("--cache", "lumen")
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/check_secrets.py"), str(self.root)], capture_output=True, text=True
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_renew_valkey_makes_only_the_cache_files_again(self):
+        self.run_script("--add", "lumen")
+        self.run_script("--cache-logins")
+        before = {p: (self.root / p).read_bytes() for p in self.files()}
+        code, output = self.run_script("--renew", "valkey")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(set(output.split()) - {"renewed"}, METRICS_FILES)
+        for path, data in before.items():
+            with self.subTest(path=path):
+                self.assertEqual((self.root / path).read_bytes() != data, path in METRICS_FILES)
 
     def test_a_second_product(self):
         self.run_script("--add", "lumen")

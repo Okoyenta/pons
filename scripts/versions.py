@@ -346,13 +346,14 @@ def protected(root, ref=None):
     return sorted(found)
 
 
-DATABASE_PASSWORDS = ("mysql", "postgres")
+# The generated passwords' folders: databases' (spec 004) and caches' (spec 007).
+DATABASE_PASSWORDS = ("mysql", "postgres", "valkey")
 
 
 def environment_of(path):
     """staging, prod or None: which environment's files a path belongs to, for FR-004 (version files, configuration,
-    app secrets). Database passwords (secrets/<env>/<engine>/) are not counted: the passwords workflow makes a product's
-    passwords for both environments in one pull request (runbook database-product-add)."""
+    app secrets). Database and cache passwords (secrets/<env>/<engine>/) are not counted: the passwords workflow makes a
+    product's passwords for both environments in one pull request (runbooks database-product-add, cache-product-add)."""
     for environment in ENVIRONMENTS:
         if path.startswith(tuple(f"secrets/{environment}/{engine}/" for engine in DATABASE_PASSWORDS)):
             return None

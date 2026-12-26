@@ -130,5 +130,80 @@ class DatabasesModel(unittest.TestCase):
                     self.assertTrue((ROOT / login["file"]).is_file())
 
 
+class CacheLogins(unittest.TestCase):
+    """Spec 007, data-model.md "Cache login" and "Products list"."""
+
+    def logins(self, cache):
+        return databases_model.model(["lumen"], cache=cache)["valkey"]["logins"]
+
+    def test_none_until_switched_on(self):
+        self.assertEqual(self.logins(None), [])
+        self.assertEqual(databases_model.model(["lumen"])["valkey"]["logins"], [])
+
+    def test_an_empty_list_gives_each_environment_its_metrics_login(self):
+        self.assertEqual(
+            [(login["environment"], login["name"], login["kind"], login["file"]) for login in self.logins([])],
+            [
+                ("prod", "metrics", "metrics", "secrets/prod/valkey/metrics.sops.yaml"),
+                ("staging", "metrics", "metrics", "secrets/staging/valkey/metrics.sops.yaml"),
+            ],
+        )
+        self.assertTrue(all("prefix" not in login for login in self.logins([])))
+
+    def test_a_name_gets_a_login_in_each_environment_with_its_prefix(self):
+        products = [login for login in self.logins(["lumen", "peel"]) if login["kind"] == "product"]
+        self.assertEqual(
+            {(login["environment"], login["name"], login["prefix"], login["file"]) for login in products},
+            {
+                (e, name, f"{name}:", f"secrets/{e}/valkey/{name}.sops.yaml")
+                for e in ("prod", "staging")
+                for name in ("lumen", "peel")
+            },
+        )
+        for login in self.logins(["lumen"]):
+            self.assertEqual((login["engine"], login["target"]), ("valkey", login["environment"]))
+
+    def test_a_name_need_not_have_a_database(self):
+        names = {login["name"] for login in databases_model.model([], cache=["peel"])["valkey"]["logins"]}
+        self.assertEqual(names, {"metrics", "peel"})
+
+    def test_refused_names(self):
+        for name in ("Peel", "a", "with_underscore", "1st", "x" * 21, "metrics", "backup", "proofa", "proofb", 7):
+            with self.subTest(name=name):
+                self.assertNotEqual(databases_model.cache_faults(["lumen", name]), [])
+        self.assertEqual(
+            databases_model.cache_faults(["lumen", "lumen"]),
+            ["environments/products.yml: cache 'lumen' is listed twice"],
+        )
+        self.assertEqual(databases_model.cache_faults("lumen"), ["environments/products.yml: cache must be a list"])
+        self.assertEqual(databases_model.cache_faults(None), [])
+        self.assertEqual(databases_model.cache_faults([]), [])
+
+    def test_the_cache_logins_files_are_those_passwords_py_makes(self):
+        files = {
+            passwords.password_path(*entry).as_posix()
+            for entry in passwords.logins(["lumen"], cache=["lumen"])
+            if entry[1] == "valkey"
+        }
+        self.assertEqual(files, {login["file"] for login in self.logins(["lumen"])})
+
+    def test_read_cache(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "environments").mkdir()
+            (root / "environments/products.yml").write_text("products: []\n", encoding="utf-8")
+            self.assertIsNone(databases_model.read_cache(root))
+            (root / "environments/products.yml").write_text("products: []\ncache: []\n", encoding="utf-8")
+            self.assertEqual(databases_model.read_cache(root), [])
+            (root / "environments/products.yml").write_text("products: []\ncache: [lumen]\n", encoding="utf-8")
+            self.assertEqual(databases_model.read_cache(root), ["lumen"])
+            self.assertEqual(
+                [login["name"] for login in databases_model.build(root)["valkey"]["logins"]],
+                ["metrics", "lumen", "metrics", "lumen"],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
