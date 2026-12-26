@@ -1,0 +1,4 @@
+# Written by pons (spec 007, research.md R10): the {{ cache_environment }} cache must run here (spec 003's ServiceDown).
+# HELP pons_expected_container A container that must be running here.
+# TYPE pons_expected_container gauge
+pons_expected_container{project="cache-{{ cache_environment }}",service="valkey"} 1

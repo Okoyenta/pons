@@ -56,6 +56,20 @@
     state: absent
   when: monitoring_drill != 'service-down'
 
+# Spec 007: Alloy watches a cache once the cache role has written its metrics password, so a run before the first
+# cache run, or on app, leaves the caches out instead of failing.
+- name: Find the caches' metrics passwords
+  ansible.builtin.stat:
+    path: /opt/pons/cache-{{ item }}/metrics/password
+  loop: "{{ cache_stores.keys() | list if monitoring_stack else [] }}"
+  register: monitoring_cache_files
+
+- name: Know which caches to watch
+  ansible.builtin.set_fact:
+    monitoring_caches: >-
+      {{ monitoring_cache_files.results | selectattr('stat.exists', 'defined') | selectattr('stat.exists')
+         | map(attribute='item') | sort | list }}
+
 - name: Collector settings
   ansible.builtin.template:
     src: config.alloy.j2

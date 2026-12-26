@@ -53,13 +53,14 @@ class Compare(unittest.TestCase):
     def test_every_playbook_in_order(self):
         code, out, report = self.run_compare()
         self.assertEqual(code, 0)
-        server, monitoring, databases, backups = (
-            out.index(f"ran playbooks/{name}.yml") for name in ("server", "monitoring", "databases", "backups")
+        server, monitoring, databases, backups, cache = (
+            out.index(f"ran playbooks/{name}.yml") for name in ("server", "monitoring", "databases", "backups", "cache")
         )
         self.assertLess(server, monitoring)
         self.assertLess(monitoring, databases)
         self.assertLess(databases, backups)
-        for name in ("server", "monitoring", "databases", "backups"):
+        self.assertLess(backups, cache)
+        for name in ("server", "monitoring", "databases", "backups", "cache"):
             self.assertIn(f"report for {name}", report)
 
     def test_databases_preview_every_target_and_only_compares(self):
@@ -67,6 +68,8 @@ class Compare(unittest.TestCase):
         for name in ("databases", "backups"):
             line = next(line for line in out.splitlines() if line.startswith(f"ran playbooks/{name}.yml"))
             self.assertIn("--check --diff --extra-vars scope=all drill=none", line)
+        line = next(line for line in out.splitlines() if line.startswith("ran playbooks/cache.yml"))
+        self.assertIn("--check --diff --extra-vars scope=all", line)
         for name in ("server", "monitoring"):
             other = next(line for line in out.splitlines() if line.startswith(f"ran playbooks/{name}.yml"))
             self.assertNotIn("scope", other)
@@ -89,11 +92,14 @@ class Compare(unittest.TestCase):
         self.assertEqual(self.run_compare(**{"CODE_PROTECTED-IMAGES": "3"})[0], 3)
 
     def test_uat_has_no_monitoring_or_databases(self):
-        code, out, report = self.run_compare("uat", CODE_MONITORING="1", CODE_DATABASES="1", CODE_BACKUPS="1")
+        code, out, report = self.run_compare(
+            "uat", CODE_MONITORING="1", CODE_DATABASES="1", CODE_BACKUPS="1", CODE_CACHE="1"
+        )
         self.assertEqual(code, 0)
         self.assertNotIn("monitoring", out + report)
         self.assertNotIn("databases", out + report)
         self.assertNotIn("backups", out + report)
+        self.assertNotIn("cache", out + report)
         self.assertNotIn("deploy", out + report)
         self.assertNotIn("protected", out + report)
 

@@ -1,0 +1,106 @@
+# One environment's cache on workers (spec 007, contracts/store.md). Started by playbooks/cache.yml once per store,
+# with: cache_environment (prod or staging), cache_store (its entry in cache_stores), cache_logins (its logins from
+# scripts/databases_model.py) and cache_passwords (login name to password, no_log; absent in check mode).
+#
+# A preview (check mode) compares the folder, valkey.conf, compose.yml and the expected-container file. users.acl and
+# the metrics password need the passwords, so their tasks are skipped there, as in the databases role.
+- name: Know this store's folder
+  ansible.builtin.set_fact:
+    cache_folder: /opt/pons/cache-{{ cache_environment }}
+
+- name: The store's folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ cache_folder }}", group: root, mode: "0755" }
+    # The metrics password: the store reads it for its health check, through its group (data-model.md Files).
+    - { path: "{{ cache_folder }}/metrics", group: "{{ cache_uid }}", mode: "0750" }
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: The store's settings and project
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ cache_folder }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [valkey.conf, compose.yml]
+  vars:
+    cache_private_address: "{{ ansible_facts.default_ipv4.address }}"
+  register: cache_settings
+
+# research.md R5: SHA-256 hashes only; the file never holds a password.
+- name: The logins
+  ansible.builtin.template:
+    src: users.acl.j2
+    dest: "{{ cache_folder }}/users.acl"
+    owner: "{{ cache_uid }}"
+    group: "{{ cache_uid }}"
+    mode: "0400"
+  no_log: true
+  register: cache_acl
+  when: not ansible_check_mode
+
+# research.md R9: for the health check (VALKEYCLI_AUTH) and Alloy (redis_password_file).
+- name: The metrics login's password
+  ansible.builtin.copy:
+    content: "{{ cache_passwords['metrics'] }}"
+    dest: "{{ cache_folder }}/metrics/password"
+    owner: root
+    group: "{{ cache_uid }}"
+    mode: "0440"
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Expect the store to run (spec 003's ServiceDown alert)
+  ansible.builtin.template:
+    src: expected.prom.j2
+    dest: "{{ cache_metrics_folder }}/cache-{{ cache_environment }}.prom"
+    owner: root
+    group: root
+    mode: "0644"
+  # uat has no monitoring (its folder is made by the monitoring role).
+  when: cache_expected | default(true)
+
+# The preview shows the files above; the project is not dry-run, because on a new server its files do not exist yet.
+- name: Start the store, or replace it if its image or project changed
+  community.docker.docker_compose_v2:
+    project_src: "{{ cache_folder }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+    wait: true
+    wait_timeout: 120
+  register: cache_compose
+  when: not ansible_check_mode
+
+# research.md R8: valkey.conf and users.acl are read at start only, so a change to either restarts the store, which
+# empties it. Not when the project was just replaced: the new container read them already.
+- name: Restart the store to read changed settings or logins (it starts empty)
+  community.docker.docker_compose_v2:
+    project_src: "{{ cache_folder }}"
+    state: restarted
+    services: [valkey]
+    wait: true
+    wait_timeout: 120
+  when: >-
+    not ansible_check_mode and cache_compose is not changed
+    and ((cache_settings.results | selectattr('item', 'equalto', 'valkey.conf') | map(attribute='changed') | first)
+         or cache_acl is changed)
+
+- name: Wait until the metrics login gets an answer
+  ansible.builtin.command:
+    cmd: >-
+      docker compose --project-directory {{ cache_folder }} exec -T valkey
+      sh -c 'VALKEYCLI_AUTH="$(cat /run/pons/password)" valkey-cli --no-auth-warning --user metrics ping'
+  register: cache_ping
+  until: cache_ping.stdout == 'PONG'
+  retries: 24
+  delay: 5
+  changed_when: false
+  when: not ansible_check_mode

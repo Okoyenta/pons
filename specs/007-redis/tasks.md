@@ -41,33 +41,34 @@ story. Tasks marked **(owner)** need the owner: a merge, an approval, or a run t
 - [x] T007 [P] Tests for T006 in `tests/test_passwords.py`: valkey files listed and made for both environments; `add_cache` keeps the file's comments, refuses a repeated or invalid name, and reads back
 - [x] T008 [P] Add `valkey` to `.sops.yaml` as rules of their own for staging and prod (`secrets/<env>/valkey/`), not for shared; extend `scripts/check_secrets.py` and `tests/test_check_secrets.py` so that each valkey file has the environment's key and the recovery key, and a file without a login (or a login without a file) is refused
 - [x] T009 Add the inputs `cache_logins` (once) and `cache` (a name; empty: none) to `.github/workflows/passwords.yml`, and `valkey` to `renew`; each with its pull request title; update the run name and the runbook references (`docs/runbook.md` `cache-logins-switch-on`, `cache-product-add`); `scripts/versions.py` lets one pull request add both environments' cache passwords
-- [ ] T010 Run `scripts/checks.sh`; open PR 1 "Teach the passwords workflow to make cache passwords (no server changes)"; merge after review **(owner)**
-- [ ] T011 Run the `passwords` workflow with `cache_logins` to write `cache: []` and make the two `metrics` files; review and merge its pull request **(owner)**
+- [x] T010 Run `scripts/checks.sh`; open PR 1 "Teach the passwords workflow to make cache passwords (no server changes)"; merge after review **(owner)**
+- [x] T011 Run the `passwords` workflow with `cache_logins` to write `cache: []` and make the two `metrics` files; review and merge its pull request **(owner)**
 
 ### PR 2, first part: the stores
 
-- [ ] T012 Create `roles/cache/defaults/main.yml`: `cache_image` from T002 (data-model.md Store.Image), the folder `/opt/pons/cache-<env>/` and the metrics folder (data-model.md Files on workers)
-- [ ] T013 Add `cache_stores` to `inventory/group_vars/all.yml`: prod port 6380, memory 128m, maxmemory 90mb; staging 6381, 64m, 44mb (data-model.md Store.Port, Store.Container limit, Store.Data ceiling)
-- [ ] T014 [P] Create `roles/cache/templates/valkey.conf.j2` from contracts/store.md `valkey.conf` (data-model.md Store.Data ceiling, Store.Eviction, Store.Persistence)
-- [ ] T015 [P] Create `roles/cache/templates/compose.yml.j2` from contracts/store.md `compose.yml`: project `cache-<env>`, user 999, read-only, tmpfs `/data`, no capabilities, ports on `127.0.0.1` and the private address from facts, the health check (data-model.md Store.Compose project, Store.Port, Store.Container limit, Store.Persistence)
-- [ ] T016 [P] Create `roles/cache/templates/users.acl.j2` from contracts/store.md `users.acl`: `default` off, `metrics`, then the product logins sorted by name, each with `#<sha256>` from the login's password (data-model.md Store.Logins, Cache login.kind, Cache login.prefix)
-- [ ] T017 [P] Create `roles/cache/templates/expected.prom.j2`: `pons_expected_container{project="cache-<env>",service="valkey"} 1` (research.md R10)
-- [ ] T018 Write `roles/cache/tasks/main.yml` and `roles/cache/handlers/main.yml` for one environment (`cache_environment`):
+- [x] T012 Create `roles/cache/defaults/main.yml`: `cache_image` from T002 (data-model.md Store.Image), the folder `/opt/pons/cache-<env>/` and the metrics folder (data-model.md Files on workers)
+- [x] T013 Add `cache_stores` to `inventory/group_vars/all.yml`: prod port 6380, memory 128m, maxmemory 90mb; staging 6381, 64m, 44mb (data-model.md Store.Port, Store.Container limit, Store.Data ceiling)
+- [x] T014 [P] Create `roles/cache/templates/valkey.conf.j2` from contracts/store.md `valkey.conf` (data-model.md Store.Data ceiling, Store.Eviction, Store.Persistence)
+- [x] T015 [P] Create `roles/cache/templates/compose.yml.j2` from contracts/store.md `compose.yml`: project `cache-<env>`, user 999, read-only, tmpfs `/data`, no capabilities, ports on `127.0.0.1` and the private address from facts, the health check (data-model.md Store.Compose project, Store.Port, Store.Container limit, Store.Persistence)
+- [x] T016 [P] Create `roles/cache/templates/users.acl.j2` from contracts/store.md `users.acl`: `default` off, `metrics`, then the product logins sorted by name, each with `#<sha256>` from the login's password (data-model.md Store.Logins, Cache login.kind, Cache login.prefix)
+- [x] T017 [P] Create `roles/cache/templates/expected.prom.j2`: `pons_expected_container{project="cache-<env>",service="valkey"} 1` (research.md R10)
+- [x] T018 Write `roles/cache/tasks/main.yml` and `roles/cache/handlers/main.yml` for one environment (`cache_environment`):
   - make the folder;
   - render `valkey.conf` and `compose.yml`;
   - open each login's password with `community.sops` (`no_log`, skipped in check mode), render `users.acl` (0400, owner 999) and the metrics file (0440 root:999, folder 0750);
   - start the project with `community.docker.docker_compose_v2` and wait until healthy;
   - restart only when `valkey.conf` or `users.acl` changed;
   - write the expected-container file in `/var/lib/pons/metrics/`.
+  Built without a handlers file: the restart is a task after the project, as in the databases role.
 
   Cites data-model.md Files on workers and research.md R2, R8, R9.
-- [ ] T019 Create `playbooks/cache.yml`:
+- [x] T019 Create `playbooks/cache.yml`:
   - import `playbooks/expected-servers.yml`;
   - check that `target` is `staging`, `prod` or `uat`;
   - for `uat`, set up both stores with throwaway passwords made in memory and a throwaway product login, as `playbooks/databases.yml` does for uat (research.md R7);
   - otherwise set up the target's store only, on `role_workers`.
-- [ ] T020 [P] Create `roles/cache/README.md`: what the role does, its variables and where they come from, the restart rule (research.md R8), and that nothing is written to disk
-- [ ] T021 [P] Tests in `tests/test_cache.py`:
+- [x] T020 [P] Create `roles/cache/README.md`: what the role does, its variables and where they come from, the restart rule (research.md R8), and that nothing is written to disk
+- [x] T021 [P] Tests in `tests/test_cache.py`:
   - render `valkey.conf.j2`, `compose.yml.j2` and `users.acl.j2` with sample values and fixed sample passwords;
   - check maxmemory is at most 75% of the limit, persistence off, no `volumes:` for data, ports only on `127.0.0.1` and the private address, the health check never naming a password, `default off` first, and each product's `~<p>:*` and refused commands;
   - check `playbooks/cache.yml` refuses another target and marks every secret task `no_log`.
@@ -85,12 +86,13 @@ store.
 product login gets `NOPERM` outside its prefix and on admin commands, and containers on separate networks can't reach
 each other.
 
-- [ ] T022 [US2] Check in `tests/test_cache.py` that the rendered `users.acl` for staging and for prod contain no common hash from different sample passwords, and that `playbooks/cache.yml` for one target opens only `secrets/<target>/valkey/` (Constitution IV)
-- [ ] T023 [US2] Create `.github/workflows/cache.yml`:
+- [x] T022 [US2] Check in `tests/test_cache.py` that the rendered `users.acl` for staging and for prod contain no common hash from different sample passwords, and that `playbooks/cache.yml` for one target opens only `secrets/<target>/valkey/` (Constitution IV)
+- [x] T023 [US2] Create `.github/workflows/cache.yml`:
   - inputs `target` (`staging`, `prod`), `drill` (`none` only for now) and `proof` (`false` only for now);
   - a `preview` job: environment `staging`, no age key, `--check --diff` through `scripts/run-playbook.sh`, queue `servers-prod`;
   - an `apply` job: environment `${{ inputs.target }}`, `SOPS_AGE_KEY`, the run lock, summary naming the store it restarts (contracts/store.md "The `cache` workflow").
-- [ ] T024 [US2] Add `cache.yml` to the expectations of `tests/test_workflow_queues.py` and any workflow-list test (`tests/test_run_playbook.py`), and check the job timeouts
+  Built with `target` only; `drill` and `proof` arrive with PR 4 (contracts/store.md).
+- [x] T024 [US2] Add `cache.yml` to the expectations of `tests/test_workflow_queues.py` and any workflow-list test (`tests/test_run_playbook.py`), and check the job timeouts
 
 **Checkpoint**: each environment is set up by its own run with its own key.
 
@@ -103,9 +105,10 @@ each other.
 **Independent Test**: quickstart.md steps 1, 2 and 5. From `app`, `NOAUTH` (reached). From dev and uat, no connection.
 `ss -ltn` shows only `127.0.0.1` and the private address.
 
-- [ ] T025 [US3] Add the `cache_clients` rule and its drop to `roles/firewall/templates/firewall.nft.j2` after the AI database's rule (contracts/store.md "Firewall"); `cache_clients` in `inventory/group_vars/all.yml` (`[]`), `role_workers.yml` (app's address from facts) and `role_uat.yml` (`["{{ private_network }}"]`)
-- [ ] T026 [P] [US3] Extend `tests/test_firewall_rules.py`: the accept for `cache_clients` on 6380 and 6381, the drop after it, and the two rules that must never go still present
-- [ ] T027 [P] [US3] Document `cache_clients` in `roles/firewall/README.md`'s table and list of rules
+- [x] T025 [US3] Add the `cache_clients` rule and its drop to `roles/firewall/templates/firewall.nft.j2` after the AI database's rule (contracts/store.md "Firewall"); `cache_clients` in `inventory/group_vars/all.yml` (`[]`), `role_workers.yml` (app's address from facts) and `role_uat.yml` (`["{{ private_network }}"]`)
+  Corrected while building: the rule is `ct original proto-dst { 6380, 6381 }` in the forward chain, with no drop of its own (contracts/store.md "Firewall", research.md R4).
+- [x] T026 [P] [US3] Extend `tests/test_firewall_rules.py`: the accept for `cache_clients` on 6380 and 6381, the drop after it, and the two rules that must never go still present
+- [x] T027 [P] [US3] Document `cache_clients` in `roles/firewall/README.md`'s table and list of rules
 
 **Checkpoint**: the firewall rule can be tested on uat.
 
@@ -118,22 +121,23 @@ each other.
 **Independent Test**: quickstart.md steps 3, 6 and 7: `redis_up` 1 for both stores; the fill raises `CacheEvicting`
 and `CacheMemoryNearCeiling`; stopping staging raises `ServiceDown`.
 
-- [ ] T028 [US4] In `roles/monitoring/templates/compose.yml.j2`, mount `/opt/pons/cache-prod/metrics` and `/opt/pons/cache-staging/metrics` read-only into Alloy at `/etc/alloy/cache/<env>`, only where `cache_stores` is defined and on `workers` (data-model.md Files on workers)
-- [ ] T029 [US4] In `roles/monitoring/templates/config.alloy.j2`, add one `prometheus.exporter.redis` per environment with `redis_addr` (the private address and the store's port), `redis_user = "metrics"`, `redis_password_file`, `config_command = "-"`; scrape every 60 s; relabel `job="cache"`, `environment`, `service="valkey"`; keep only contracts/alerts.md "Metrics kept" (research.md R10, V7)
-- [ ] T030 [P] [US4] Create `roles/monitoring/files/rules/cache.yml` with `CacheNotAnswering`, `CacheMemoryNearCeiling` and `CacheEvicting` exactly as contracts/alerts.md, each with `severity`, `environment` in the summary, and its `runbook` annotation
-- [ ] T031 [P] [US4] Create `roles/monitoring/files/rule-tests/cache.test.yml`: each alert fires on its sample and does not just under its threshold; prod's `CacheNotAnswering` is critical and staging's warning
-- [ ] T032 [P] [US4] Add the "Cache" row to `roles/monitoring/files/dashboards/overview.json`: memory against ceiling, evictions per minute, connected clients, hit ratio, per environment; keep `tests/test_dashboards.py` passing
-- [ ] T033 [US4] Make sure the monitoring role deploys `cache.yml` and its tests run in the checks (`tests/test_alert_rules.py`, `scripts/checks.sh`'s `promtool` step), and that `tests/test_monitoring_labels.py` accepts the new labels and no others
-- [ ] T034 [P] [US4] Add the runbook entries of contracts/alerts.md to `docs/runbook.md`: `cache-not-answering`, `cache-memory-near-ceiling`, `cache-evicting`, `cache-password-rotate`, `cache-product-add`, `cache-product-remove`, `cache-needs-persistence`, and a cache paragraph in `service-down`
+- [x] T028 [US4] In `roles/monitoring/templates/compose.yml.j2`, mount `/opt/pons/cache-prod/metrics` and `/opt/pons/cache-staging/metrics` read-only into Alloy at `/etc/alloy/cache/<env>`, only where `cache_stores` is defined and on `workers` (data-model.md Files on workers)
+- [x] T029 [US4] In `roles/monitoring/templates/config.alloy.j2`, add one `prometheus.exporter.redis` per environment with `redis_addr` (the private address and the store's port), `redis_user = "metrics"`, `redis_password_file`, `config_command = "-"`; scrape every 60 s; relabel `job="cache"`, `environment`, `service="valkey"`; keep only contracts/alerts.md "Metrics kept" (research.md R10, V7)
+  Built with `127.0.0.1:<port>`, the password through `local.file` as a secret, label `env`, and only for stores whose metrics password exists (research.md R10).
+- [x] T030 [P] [US4] Create `roles/monitoring/files/rules/cache.yml` with `CacheNotAnswering`, `CacheMemoryNearCeiling` and `CacheEvicting` exactly as contracts/alerts.md, each with `severity`, `environment` in the summary, and its `runbook` annotation
+- [x] T031 [P] [US4] Create `roles/monitoring/files/rule-tests/cache.test.yml`: each alert fires on its sample and does not just under its threshold; prod's `CacheNotAnswering` is critical and staging's warning
+- [x] T032 [P] [US4] Add the "Cache" row to `roles/monitoring/files/dashboards/overview.json`: memory against ceiling, evictions per minute, connected clients, hit ratio, per environment; keep `tests/test_dashboards.py` passing
+- [x] T033 [US4] Make sure the monitoring role deploys `cache.yml` and its tests run in the checks (`tests/test_alert_rules.py`, `scripts/checks.sh`'s `promtool` step), and that `tests/test_monitoring_labels.py` accepts the new labels and no others
+- [x] T034 [P] [US4] Add the runbook entries of contracts/alerts.md to `docs/runbook.md`: `cache-not-answering`, `cache-memory-near-ceiling`, `cache-evicting`, `cache-password-rotate`, `cache-product-add`, `cache-product-remove`, `cache-needs-persistence`, and a cache paragraph in `service-down`
 
 **Checkpoint**: PR 2's content is complete.
 
 ### PR 2: uat, merge and the first runs
 
-- [ ] T035 Add `playbooks/cache.yml` (target `uat`) to `scripts/uat-test.sh` after `server.yml`, with the check from uat that a TCP connect to prod `workers`' private address on 6380 fails (quickstart.md step 1)
-- [ ] T036 Add `playbooks/cache.yml` (preview of both targets, reading no secret) to `scripts/compare.sh` for `drift`, and extend `tests/test_compare.py`
-- [ ] T037 [P] Update the build guide's memory budget in `pons Infrastructure Repository Build Guide.md`: the `workers` row "Valkey cache, Compose projects `cache-prod` and `cache-staging`: 128 MB + 64 MB", and the worker share falling to about 2.36 GB (research.md R13)
-- [ ] T038 [P] PATCH the constitution to 1.2.1 in `.specify/memory/constitution.md`: the Runtime row lists `cache-prod` and `cache-staging`; a dated line under Active Exceptions' history saying why
+- [x] T035 Add `playbooks/cache.yml` (target `uat`) to `scripts/uat-test.sh` after `server.yml`, with the check from uat that a TCP connect to prod `workers`' private address on 6380 fails (quickstart.md step 1)
+- [x] T036 Add `playbooks/cache.yml` (preview of both targets, reading no secret) to `scripts/compare.sh` for `drift`, and extend `tests/test_compare.py`
+- [x] T037 [P] Update the build guide's memory budget in `pons Infrastructure Repository Build Guide.md`: the `workers` row "Valkey cache, Compose projects `cache-prod` and `cache-staging`: 128 MB + 64 MB", and the worker share falling to about 2.36 GB (research.md R13)
+- [x] T038 [P] PATCH the constitution to 1.2.1 in `.specify/memory/constitution.md`: the Runtime row lists `cache-prod` and `cache-staging`; a dated line under Active Exceptions' history saying why
 - [ ] T039 Run `scripts/checks.sh`; open PR 2 "Run a Valkey cache for prod and for staging on workers, open to app only, with alerts"
 - [ ] T040 Create uat with terra's `uat` workflow; run uat from PR 2's branch (`server`, then `cache` target `uat` through `scripts/uat-test.sh`); a second run reports 0 changed; record the runs in PR 2; destroy uat **(owner)**
 - [ ] T041 Merge PR 2 **(owner)**; run `server` for prod (firewall, owner approves after the preview); run `cache` for `staging`, then for `prod` (owner approves); run each again and record 0 changed and 0 restarted (quickstart.md step 2, SC-005)

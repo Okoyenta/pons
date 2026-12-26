@@ -15,6 +15,10 @@ which carries terra's emergency access. `tests/test_firewall_rules.py` fails wit
   containers may not send to those ports, so staging cannot reach production's monitoring.
 - The AI database (spec 004): on `workers`, only the addresses in `database_clients` (app's) may reach port 5432,
   which the database publishes on the private address. Containers on `workers` reach it without crossing that drop.
+- The caches (spec 007): on `workers`, only the addresses in `cache_clients` (app's) may reach ports 6380 (prod) and
+  6381 (staging), which the stores publish on the private address. Docker has changed the port to the container's
+  6379 by the time the forward chain sees it, so the rule matches the original port (`ct original proto-dst`).
+  Containers on `workers` reach them without crossing the drop; each store's password keeps the other environment out.
 
 | Variable | From |
 |---|---|
@@ -22,3 +26,5 @@ which carries terra's emergency access. `tests/test_firewall_rules.py` fails wit
 | `monitoring_receiver_ports` | `inventory/group_vars/all.yml` (spec 003) |
 | `monitoring_senders` | `role_workers.yml`: app's address, from the facts read at the start of the run; `role_uat.yml`: uat's network. `all.yml`: empty elsewhere |
 | `database_clients` | `role_workers.yml`: app's address, from facts; `role_uat.yml`: uat's network. `all.yml`: empty elsewhere (spec 004) |
+| `cache_clients` | the same, for the caches (spec 007) |
+| `cache_stores` | `all.yml`: each cache's port (spec 007) |

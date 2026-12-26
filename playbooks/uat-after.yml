@@ -114,6 +114,53 @@
             test_forwarded.rc != 0
             or ('ip saddr ' ~ private_network ~ ' tcp dport 5432 accept') not in test_forwarded.stdout
             or test_forwarded.stdout.find('tcp dport 5432 accept') > test_forwarded.stdout.find('iifname')
+
+        # Spec 007 (contracts/store.md "Firewall"): the caches' line, loaded, above the same drop.
+        - name: The firewall admits only the cache clients to the caches' ports, before the drop
+          ansible.builtin.assert:
+            that:
+              - ('ip saddr ' ~ private_network ~ ' ct original proto-dst { 6380, 6381 } accept') in test_forwarded.stdout
+              - test_forwarded.stdout.find('proto-dst { 6380, 6381 }') < test_forwarded.stdout.find('iifname')
+            fail_msg: "The caches' firewall line is missing or below the drop:\n{{ test_forwarded.stdout }}"
+            quiet: true
+
+        # FR-007 (quickstart.md step 1): uat's network has no path to production's.
+        - name: uat cannot reach prod's cache
+          ansible.builtin.command:
+            cmd: timeout 5 bash -c '</dev/tcp/{{ prod_private_addresses.workers }}/6380'
+          register: test_prod_cache
+          changed_when: false
+          failed_when: test_prod_cache.rc == 0
+
+        # The throwaway logins of playbooks/cache.yml, from the files it kept on the runner for this job.
+        - name: Test each cache's logins
+          ansible.builtin.command:
+            cmd: docker exec -e VALKEYCLI_AUTH cache-{{ item.store }}-valkey-1 valkey-cli --no-auth-warning --user proofa {{ item.command }}
+          environment:
+            VALKEYCLI_AUTH: >-
+              {{ lookup('ansible.builtin.file', test_passwords ~ '/valkey-' ~ item.login ~ '-proofa') }}
+          register: test_cache
+          changed_when: false
+          # valkey-cli says a refusal on either stream, and its exit code differs between versions: the answer decides.
+          failed_when: item.answer not in (test_cache.stdout ~ test_cache.stderr)
+          no_log: true
+          loop:
+            # Control: its own prefix works.
+            - { store: staging, login: staging, command: "set proofa:uat 1", answer: OK }
+            - { store: staging, login: staging, command: "get proofa:uat", answer: "1" }
+            - { store: prod, login: prod, command: "set proofa:uat 1", answer: OK }
+            # Outside its prefix, and the commands no login may use.
+            - { store: staging, login: staging, command: "get other:uat", answer: NOPERM }
+            - { store: staging, login: staging, command: "flushall", answer: NOPERM }
+            - { store: staging, login: staging, command: "config get maxmemory", answer: NOPERM }
+            - { store: staging, login: staging, command: "keys *", answer: NOPERM }
+            # Staging's password at prod's store, and the other way round.
+            - { store: prod, login: staging, command: "ping", answer: WRONGPASS }
+            - { store: staging, login: prod, command: "ping", answer: WRONGPASS }
+          loop_control:
+            label: "{{ item.login }}'s password at {{ item.store }}: {{ item.command }} -> {{ item.answer }}"
+          vars:
+            test_passwords: "{{ lookup('ansible.builtin.env', 'RUNNER_TEMP', default='/tmp') }}/pons-uat-passwords"
       always:
         - name: Clean up
           ansible.builtin.command:

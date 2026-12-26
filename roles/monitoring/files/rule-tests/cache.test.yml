@@ -1,0 +1,71 @@
+# promtool test rules for the cache alerts (spec 007, contracts/alerts.md): each fires on its sample and stays silent
+# on the one beside it.
+rule_files: [../rules/cache.yml]
+evaluation_interval: 1m
+tests:
+  - name: a store not answering for 5 minutes, not for 4; prod critical, staging warning
+    interval: 1m
+    input_series:
+      - {series: 'redis_up{job="cache",env="prod",service="valkey",server="workers"}', values: '0x10'}
+      - {series: 'redis_up{job="cache",env="staging",service="valkey",server="workers"}', values: '1 1 1 1 1 1 0 0 0 0 0'}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CacheNotAnswering
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CacheNotAnswering
+        exp_alerts:
+          - exp_labels: {severity: critical, job: cache, env: prod, service: valkey, server: workers}
+            exp_annotations:
+              summary: The prod cache does not answer the metrics login on workers.
+              runbook: cache-not-answering
+      - eval_time: 10m
+        alertname: CacheNotAnswering
+        exp_alerts:
+          - exp_labels: {severity: critical, job: cache, env: prod, service: valkey, server: workers}
+            exp_annotations:
+              summary: The prod cache does not answer the metrics login on workers.
+              runbook: cache-not-answering
+          - exp_labels: {severity: warning, job: cache, env: staging, service: valkey, server: workers}
+            exp_annotations:
+              summary: The staging cache does not answer the metrics login on workers.
+              runbook: cache-not-answering
+
+  - name: memory at 95% of the ceiling for 10 minutes fires; 85% stays silent
+    interval: 1m
+    input_series:
+      - {series: 'redis_memory_used_bytes{job="cache",env="prod",server="workers"}', values: '95x15'}
+      - {series: 'redis_memory_max_bytes{job="cache",env="prod",server="workers"}', values: '100x15'}
+      - {series: 'redis_memory_used_bytes{job="cache",env="staging",server="workers"}', values: '85x15'}
+      - {series: 'redis_memory_max_bytes{job="cache",env="staging",server="workers"}', values: '100x15'}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CacheMemoryNearCeiling
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: CacheMemoryNearCeiling
+        exp_alerts:
+          - exp_labels: {severity: warning, job: cache, env: prod, server: workers}
+            exp_annotations:
+              summary: The prod cache has used more than 90% of its memory ceiling for 10 minutes.
+              runbook: cache-memory-near-ceiling
+
+  - name: evictions fire at once and resolve 15 minutes after they stop; a store that never evicts stays silent
+    interval: 1m
+    input_series:
+      - {series: 'redis_evicted_keys_total{job="cache",env="staging",server="workers"}', values: '0 0 0 40 80 80x20'}
+      - {series: 'redis_evicted_keys_total{job="cache",env="prod",server="workers"}', values: '0x25'}
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CacheEvicting
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: CacheEvicting
+        exp_alerts:
+          - exp_labels: {severity: warning, job: cache, env: staging, server: workers}
+            exp_annotations:
+              summary: The staging cache is full and evicting keys.
+              runbook: cache-evicting
+      - eval_time: 20m
+        alertname: CacheEvicting
+        exp_alerts: []

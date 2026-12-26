@@ -35,6 +35,12 @@ table inet pons {
 		# The AI database (spec 004, contracts/network.md). Only these addresses; containers on this server do not cross the drop below.
 		ip saddr {{ client }} tcp dport 5432 accept
 {% endfor %}
+{% for client in cache_clients %}
+		# The caches (spec 007, contracts/store.md): prod's on 6380, staging's on 6381. Docker has already changed the port
+		# to the container's 6379 here, so the rule matches the port the client asked for. Containers on this server reach
+		# them too: they do not cross the drop below, and each store's password keeps the other environment out.
+		ip saddr {{ client }} ct original proto-dst { {{ cache_stores.prod.port }}, {{ cache_stores.staging.port }} } accept
+{% endfor %}
 		# From another machine to a container. A port that another server needs is allowed above this line.
 		iifname "{{ ansible_facts.default_ipv4.interface }}" drop
 		# Containers may look names up, but not borrow the server's cloud identity: it opens the tunnel token.

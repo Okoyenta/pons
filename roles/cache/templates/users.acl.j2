@@ -1,0 +1,7 @@
+user default off resetpass resetkeys resetchannels -@all
+{% for login in cache_logins | selectattr('kind', 'equalto', 'metrics') %}
+user metrics on #{{ cache_passwords[login.name] | hash('sha256') }} resetkeys resetchannels -@all +ping +info +client|info +client|setname +slowlog|get +slowlog|len +latency|latest
+{% endfor %}
+{% for login in cache_logins | selectattr('kind', 'equalto', 'product') | sort(attribute='name') %}
+user {{ login.name }} on #{{ cache_passwords[login.name] | hash('sha256') }} resetkeys ~{{ login.prefix }}* resetchannels &{{ login.prefix }}* +@all -@admin -@dangerous -select -move -swapdb -scan -randomkey -function|load -function|delete -function|flush -function|restore -script|flush -script|kill
+{% endfor %}

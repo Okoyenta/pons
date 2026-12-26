@@ -30,6 +30,11 @@ def render(role):
         "monitoring_receiver_address": "10.10.2.35",
         "monitoring_receiver_ports": {"metrics": 12346, "logs": 12347},
         "ansible_facts": {"default_ipv4": {"address": "10.10.2.35"}},
+        "cache_stores": yaml.safe_load((ROOT / "inventory/group_vars/all.yml").read_text(encoding="utf-8"))[
+            "cache_stores"
+        ],
+        # Spec 007: the role finds both caches' password files on workers.
+        "monitoring_caches": ["prod", "staging"] if role == "workers" else [],
     }
     return environment.get_template("config.alloy.j2").render(variables)
 
@@ -51,14 +56,14 @@ class Labels(unittest.TestCase):
     def test_jobs_have_the_names_rules_use(self):
         for role, config in self.configs.items():
             jobs = re.findall(r'target_label\s*=\s*"job"\s*replacement\s*=\s*"([^"]+)"', config)
-            databases = ["mysql", "postgres"] if role == "workers" else []
+            databases = ["mysql", "postgres", "cache", "cache"] if role == "workers" else []
             self.assertEqual(sorted(jobs), sorted(["alloy", "apps", "containers", "host", *databases]))
 
     def test_database_connection_strings_stay_secret(self):
         # Spec 004, contracts/alerts.md: Alloy reads them from root-only files as secrets; the configuration never
         # holds one, and app's collector has none.
         workers = self.configs["workers"]
-        self.assertEqual(workers.count("is_secret = true"), 2)
+        self.assertEqual(workers.count("is_secret = true"), 4)
         self.assertIn("data_source_name  = local.file.mysql_dsn.content", workers)
         self.assertIn("data_source_names = [local.file.postgres_dsn.content]", workers)
         self.assertNotRegex(workers, r"metrics:[^@\s]+@|postgresql://")
@@ -71,6 +76,24 @@ class Labels(unittest.TestCase):
         self.assertEqual(task["ansible.builtin.copy"]["content"], "{{ item.dsn }}")
         for item in task["loop"]:
             self.assertFalse(item["dsn"].endswith("\n"), item["engine"])
+
+    def test_the_caches_are_watched_by_the_metrics_login_from_a_secret_file(self):
+        # Spec 007, contracts/alerts.md: one exporter per store, on its own port, no CONFIG, no key names.
+        workers = self.configs["workers"]
+        for environment, port in (("prod", 6380), ("staging", 6381)):
+            with self.subTest(environment=environment):
+                block = re.search(
+                    rf'prometheus\.exporter\.redis "cache_{environment}" \{{(.*?)\n\}}', workers, re.DOTALL
+                )
+                self.assertIsNotNone(block)
+                self.assertIn(f'redis_addr     = "127.0.0.1:{port}"', block.group(1))
+                self.assertIn('redis_user     = "metrics"', block.group(1))
+                self.assertIn(f"redis_password = local.file.cache_{environment}_password.content", block.group(1))
+                self.assertIn('config_command = "-"', block.group(1))
+                self.assertNotIn("check_keys", block.group(1))
+                self.assertIn(f'filename  = "/etc/alloy/cache/{environment}/password"', workers)
+                self.assertIn(f'replacement  = "{environment}"', workers)
+        self.assertNotIn("redis", self.configs["app"])
 
     def test_container_identity_is_dropped(self):
         for config in self.configs.values():

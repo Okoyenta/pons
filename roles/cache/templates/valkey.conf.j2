@@ -1,0 +1,17 @@
+# Written by pons (spec 007, research.md R2, R3; contracts/store.md). The {{ cache_environment }} cache: nothing is
+# written to disk, and a restart empties it. Logins are in users.acl.
+bind 0.0.0.0
+port {{ cache_container_port }}
+protected-mode yes
+aclfile /etc/valkey/users.acl
+maxmemory {{ cache_store.maxmemory }}
+maxmemory-policy allkeys-lru
+maxmemory-samples 5
+lazyfree-lazy-eviction yes
+maxclients {{ cache_maxclients }}
+io-threads 1
+save ""
+appendonly no
+dir /data
+loglevel notice
+logfile ""
