@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Make every database password the repository still lacks, encrypted with public keys only (spec 004, R3).
+"""Make every database and cache password the repository still lacks, encrypted with public keys only (spec 004, R3;
+spec 007, research.md R6).
 
-usage: scripts/passwords.py [--add <product> | --renew <mysql|postgres> | --drill-logins] [repository folder]
+usage: scripts/passwords.py [--add <product> | --cache <name> | --cache-logins | --renew <mysql|postgres|valkey> |
+                             --drill-logins] [repository folder]
 
-With --add, first adds the product to environments/products.yml. With --drill-logins, first switches on the restore
+With --add, first adds the product to environments/products.yml. With --cache-logins, first switches on the caches'
+logins by writing `cache: []` to that file, which gives each environment's cache its `metrics` login (spec 007,
+research.md R6); with --cache, first adds a name to that list, which gives it a login in each cache. With --drill-logins, first switches on the restore
 drill's logins in environments/backups.yml (spec 005, research.md R7). Then, for every login of
-specs/004-databases/data-model.md "Login" whose file is missing, generates a password and writes it as
+specs/004-databases/data-model.md "Login" or specs/007-redis/data-model.md "Cache login" whose file is missing, generates a password and writes it as
 secrets/<env>/<engine>/<login>.sops.yaml, encrypted by sops for the keys .sops.yaml names for that path.
 With --renew, it makes every file of that engine again, existing or not: only for logins that do not exist on the
 servers yet, since a run never changes a password (runbook database-password-change).
@@ -39,7 +43,7 @@ ALPHABET = "".join(KINDS)
 LENGTH = 40
 EACH = 2
 PASSWORD = re.compile(r"(?=(?:.*[A-Z]){2})(?=(?:.*[a-z]){2})(?=(?:.*[0-9]){2})(?=(?:.*[-_.~]){2})[A-Za-z0-9_.~-]{40}")
-ENGINES = ("mysql", "postgres")
+ENGINES = ("mysql", "postgres", "valkey")
 
 
 class Refused(Exception):
@@ -75,10 +79,66 @@ def add_product(root, name):
         raise Refused(f"{PRODUCTS_FILE}: the list did not read back as written")
 
 
-def logins(products, drill_logins=False):
+# Written with `cache: []` by --cache-logins (spec 007, data-model.md "Products list").
+CACHE_LINES = """
+# The names that get a login in each environment's cache (spec 007, data-model.md "Products list"). Switched on by the
+# passwords workflow's `cache_logins`, with the caches' `metrics` passwords; add a name only with its `cache` input, which
+# adds it and its two encrypted passwords in one pull request (runbook cache-product-add). The same rules as a product's
+# name; it need not be in `products`. Each login may use only keys and channels that start with `<name>:`.
+cache: []
+"""
+
+
+def read_cache(root):
+    """environments/products.yml's `cache:` list (spec 007), checked as scripts/check_secrets.py checks it. None while
+    the caches' logins are not switched on."""
+    cache = databases_model.read_cache(root)
+    if faults := databases_model.cache_faults(cache):
+        raise Refused(faults[0])
+    return cache
+
+
+def switch_on_cache_logins(root):
+    """Append `cache: []`, with its comment, to environments/products.yml (spec 007)."""
+    if read_cache(root) is not None:
+        raise Refused("the caches' logins are already switched on")
+    path = root / PRODUCTS_FILE
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.rstrip("\n") + "\n" + CACHE_LINES, encoding="utf-8", newline="\n")
+    if read_cache(root) != []:
+        raise Refused(f"{PRODUCTS_FILE}: the cache list did not read back as written")
+
+
+def add_cache(root, name):
+    """Add one name to the `cache:` list, keeping the file's comments. The list is one line: cache: [a, b]."""
+    taken = RESERVED | databases_model.CACHE_RESERVED
+    if not PRODUCT_NAME.fullmatch(name) or name in taken:
+        raise Refused(
+            f"invalid cache name {name!r}: lower-case letters and digits, 2 to 20, starting with a letter,"
+            f" and not one of {', '.join(sorted(taken))}"
+        )
+    cache = read_cache(root)
+    if cache is None:
+        raise Refused(
+            "the caches' logins are not switched on yet: start the passwords workflow with cache_logins first"
+        )
+    if name in cache:
+        raise Refused(f"{name} already has a cache login")
+    path = root / PRODUCTS_FILE
+    text = path.read_text(encoding="utf-8")
+    line = re.compile(r"^cache:.*$", re.MULTILINE)
+    if len(line.findall(text)) != 1:
+        raise Refused(f"{PRODUCTS_FILE}: expected one line starting with 'cache:'")
+    text = line.sub(lambda _: f"cache: [{', '.join([*cache, name])}]", text)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    if read_cache(root) != [*cache, name]:
+        raise Refused(f"{PRODUCTS_FILE}: the cache list did not read back as written")
+
+
+def logins(products, drill_logins=False, cache=None):
     """Every (environment, engine, login) whose password the repository holds: scripts/databases_model.py's."""
-    built = databases_model.model(products, drill_logins=drill_logins)
-    for engine in ("mysql", "postgres"):
+    built = databases_model.model(products, drill_logins=drill_logins, cache=cache)
+    for engine in ENGINES:
         for login in built[engine]["logins"]:
             yield (login["environment"], engine, login["name"])
 
@@ -136,15 +196,22 @@ def encrypt(root, path):
 
 
 def main(arguments):
-    product = renew = None
-    drill = False
+    product = renew = cache = None
+    drill = cache_logins = False
     if arguments[:1] == ["--drill-logins"]:
         drill, arguments = True, arguments[1:]
+    elif arguments[:1] == ["--cache-logins"]:
+        cache_logins, arguments = True, arguments[1:]
     elif arguments[:1] == ["--add"]:
         if len(arguments) < 2:
             print(__doc__, file=sys.stderr)
             return 2
         product, arguments = arguments[1], arguments[2:]
+    elif arguments[:1] == ["--cache"]:
+        if len(arguments) < 2:
+            print(__doc__, file=sys.stderr)
+            return 2
+        cache, arguments = arguments[1], arguments[2:]
     elif arguments[:1] == ["--renew"]:
         if len(arguments) < 2 or arguments[1] not in ENGINES:
             print(__doc__, file=sys.stderr)
@@ -158,10 +225,16 @@ def main(arguments):
         if product is not None:
             add_product(root, product)
             print(f"added {product} to {PRODUCTS_FILE.as_posix()}")
+        if cache_logins:
+            switch_on_cache_logins(root)
+            print(f"switched on the caches' logins in {PRODUCTS_FILE.as_posix()}")
+        if cache is not None:
+            add_cache(root, cache)
+            print(f"added {cache} to {PRODUCTS_FILE.as_posix()}'s cache list")
         if drill:
             switch_on_drill_logins(root)
             print(f"switched on the drill's logins in {databases_model.BACKUPS_FILE.as_posix()}")
-        listed = list(logins(read_products(root), databases_model.read_drill_logins(root)))
+        listed = list(logins(read_products(root), databases_model.read_drill_logins(root), read_cache(root)))
         wanted = [password_path(*login) for login in listed]
         renewed = {password_path(*login) for login in listed if login[1] == renew}
     except (Refused, OSError, TypeError, yaml.YAMLError) as error:

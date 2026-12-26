@@ -472,6 +472,26 @@ take them away. In a preview, both count as a difference, so `drift` opens an is
 2. Either add it to the model by pull request, or have the owner approve dropping it, or revoking the right, by hand.
 3. "kept, not listed" is a product taken off the list: `database-product-remove`.
 
+## cache-logins-switch-on
+
+Once, before the caches are first set up (spec 007, research.md R6). Until then `environments/products.yml` has no
+`cache:` line and no cache login exists.
+
+1. Start the `passwords` workflow from `main` with `cache_logins` ticked. It writes `cache: []` and makes
+   `secrets/{prod,staging}/valkey/metrics.sops.yaml`, each encrypted to its own environment's key and the recovery
+   key: the statistics-only login each cache's health check and Alloy use.
+2. Open the pull request from the link in its summary and merge it.
+
+## cache-product-add
+
+Give a product a login in each environment's cache (spec 007, contracts/app-settings.md). Its login may use only keys
+and channels that start with `<name>:`.
+
+1. Start the `passwords` workflow from `main` with the name in `cache` (the product's name; it needs no database). It
+   adds the name to `cache:` and makes `secrets/{prod,staging}/valkey/<name>.sops.yaml`.
+2. Open the pull request from the link in its summary and merge it.
+3. The stores and the app setting arrive with spec 007's later pull requests; this entry gains their steps then.
+
 ## backup-failed
 
 `BackupFailed`: a nightly job (or the drill) ended with at least one database not stored (or not restored and checked).

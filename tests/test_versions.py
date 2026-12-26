@@ -487,6 +487,13 @@ class PullRequest(unittest.TestCase):
         repository.write("secrets/prod/postgres/ponstest_prod.sops.yaml", "# changed\n{}\n")
         self.assertEqual(self.faults(repository), [])
 
+    def test_cache_passwords_for_both_environments_pass(self):
+        # Spec 007: the passwords workflow adds a cache login's passwords for staging and prod in one pull request.
+        repository = self.branch()
+        repository.write("secrets/staging/valkey/lumen.sops.yaml", "# changed\n{}\n")
+        repository.write("secrets/prod/valkey/lumen.sops.yaml", "# changed\n{}\n")
+        self.assertEqual(self.faults(repository), [])
+
     def test_database_passwords_do_not_hide_another_environment(self):
         repository = self.branch()
         repository.write("secrets/staging/mysql/ponstest_staging.sops.yaml", "# changed\n{}\n")

@@ -17,6 +17,8 @@ ENVIRONMENTS = ("staging", "prod", "shared", "dev")
 FOLDER_ENVIRONMENTS = ("staging", "prod", "shared")
 # Spec 006: one file per app, under secrets/<env>/apps/, staging and prod only (data-model.md "App secrets").
 APP_ENVIRONMENTS = ("staging", "prod")
+# Spec 007: one file per cache login, under secrets/<env>/valkey/, staging and prod only (data-model.md "Cache login").
+CACHE_ENVIRONMENTS = ("staging", "prod")
 VALUE = "made-up-value-for-tests"
 
 
@@ -45,6 +47,8 @@ class CheckSecrets(unittest.TestCase):
         folder_keys=None,
         apps=APP_ENVIRONMENTS,
         app_keys=None,
+        caches=CACHE_ENVIRONMENTS,
+        cache_keys=None,
     ):
         lines = ["creation_rules:"]
         for e in ENVIRONMENTS:
@@ -59,6 +63,10 @@ class CheckSecrets(unittest.TestCase):
         for e in apps:
             names = (app_keys or {}).get(e, (changed or {}).get(e, (e, "recovery")))
             lines.append(f"  - path_regex: ^secrets[/\\\\]{e}[/\\\\]apps[/\\\\][a-z][a-z0-9-]*\\.sops\\.yaml$")
+            lines.append(f"    age: {','.join(self.keys[n] for n in names)}")
+        for e in caches:
+            names = (cache_keys or {}).get(e, (changed or {}).get(e, (e, "recovery")))
+            lines.append(f"  - path_regex: ^secrets[/\\\\]{e}[/\\\\]valkey[/\\\\][a-z0-9_]+\\.sops\\.yaml$")
             lines.append(f"    age: {','.join(self.keys[n] for n in names)}")
         (self.root / ".sops.yaml").write_text("\n".join(lines) + "\n")
 
@@ -289,6 +297,81 @@ class CheckSecrets(unittest.TestCase):
     def test_app_rule_with_other_keys(self):
         self.rules(app_keys={"staging": ("prod", "recovery")})
         self.assert_fault(".sops.yaml: staging's app secrets files need the same keys as secrets/staging.sops.yaml")
+
+    def cache_file(self, environment="prod", login="metrics", keys=None, text=None):
+        """Encrypt a cache login's password as secrets/<environment>/valkey/<login>.sops.yaml (spec 007)."""
+        return self.secret(
+            f"{environment}/valkey/{login}", keys=keys, text=text or f"password: {VALUE}\n", environment=environment
+        )
+
+    def test_valid_cache_files(self):
+        self.rules()
+        self.cache_file("prod")
+        self.cache_file("staging")
+        code, output = self.run_check()
+        self.assertEqual(code, 0, output)
+
+    def test_cache_file_of_another_environment(self):
+        self.rules()
+        self.cache_file("staging", keys=("prod", "recovery"))
+        self.assert_fault("secrets/staging/valkey/metrics.sops.yaml: not encrypted for the staging key")
+
+    def test_cache_file_holds_only_the_password(self):
+        self.rules()
+        self.cache_file("prod", text=f"password: {VALUE}\nother: {VALUE}\n")
+        self.assert_fault("secrets/prod/valkey/metrics.sops.yaml: must hold password and nothing else")
+
+    def test_cache_files_in_unknown_places(self):
+        self.rules()
+        for name in ("shared/valkey/metrics.sops.yaml", "dev/valkey/metrics.sops.yaml", "prod/valkey/Bad.sops.yaml"):
+            path = self.root / "secrets" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x: 1\n")
+            self.assert_fault(f"secrets/{name}: not the secrets file of a known environment")
+            path.unlink()
+
+    def test_cache_file_without_its_rule(self):
+        self.rules(caches=("staging",))
+        self.cache_file("prod")
+        self.assert_fault(".sops.yaml: no rule for prod's cache password files")
+
+    def test_cache_rule_with_other_keys(self):
+        self.rules(cache_keys={"prod": ("staging", "recovery")})
+        self.assert_fault(".sops.yaml: prod's cache password files need the same keys as secrets/prod.sops.yaml")
+
+    def test_the_cache_logins_need_their_files_once_switched_on(self):
+        # Spec 007, research.md R6: no list, no cache login; `cache: []`, the two metrics logins; a name, two more.
+        root = Path(tempfile.mkdtemp())
+        (root / "environments").mkdir()
+        products = root / "environments/products.yml"
+        products.write_text("products: [lumen]\n", encoding="utf-8")
+        self.assertNotIn("valkey", " ".join(check_secrets.password_file_faults(root, [])))
+        products.write_text("products: [lumen]\ncache: [peel]\n", encoding="utf-8")
+        faults = check_secrets.password_file_faults(root, ["secrets/prod/valkey/metrics.sops.yaml"])
+        missing = "missing; start the passwords workflow (runbook database-password-missing)"
+        self.assertEqual(
+            [f for f in faults if "valkey" in f],
+            [
+                f"secrets/prod/valkey/peel.sops.yaml: {missing}",
+                f"secrets/staging/valkey/metrics.sops.yaml: {missing}",
+                f"secrets/staging/valkey/peel.sops.yaml: {missing}",
+            ],
+        )
+        products.write_text("products: [lumen]\ncache: []\n", encoding="utf-8")
+        faults = check_secrets.password_file_faults(root, ["secrets/prod/valkey/old.sops.yaml"])
+        self.assertIn("secrets/prod/valkey/old.sops.yaml: no login needs it; remove it by pull request", faults)
+
+    def test_cache_names_are_refused_by_the_checks(self):
+        for name in ("Peel", "with_underscore", "metrics", "proofa"):
+            with self.subTest(name=name):
+                root = Path(tempfile.mkdtemp())
+                (root / "environments").mkdir()
+                (root / "environments/products.yml").write_text(
+                    f"products: [lumen]\ncache: [{name}]\n", encoding="utf-8"
+                )
+                faults = check_secrets.password_file_faults(root, [])
+                self.assertIn(f"environments/products.yml: {name!r} is not a valid cache name", " ".join(faults))
+                self.assertNotIn("missing", " ".join(faults))
 
     def test_every_listed_login_has_exactly_its_file(self):
         root = Path(tempfile.mkdtemp())

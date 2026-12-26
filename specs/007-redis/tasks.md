@@ -25,8 +25,8 @@ story. Tasks marked **(owner)** need the owner: a merge, an approval, or a run t
 
 ## Phase 1: Setup
 
-- [ ] T001 Commit `specs/007-redis/` (spec, plan, research, data model, contracts, quickstart, tasks, checklist) on branch `007-redis`; open PR 0 "Plan Redis for apps: one Valkey cache per environment on workers (no server changes)"; merge after review **(owner)**
-- [ ] T002 [P] Look up the newest stable `valkey/valkey` Debian tag and its index digest, check that the index lists `linux/arm64` (research.md R1, V1), and note both in `specs/007-redis/research.md` R1 for T012
+- [x] T001 Commit `specs/007-redis/` (spec, plan, research, data model, contracts, quickstart, tasks, checklist) on branch `007-redis`; open PR 0 "Plan Redis for apps: one Valkey cache per environment on workers (no server changes)"; merge after review **(owner)**
+- [x] T002 [P] Look up the newest stable `valkey/valkey` Debian tag and its index digest, check that the index lists `linux/arm64` (research.md R1, V1), and note both in `specs/007-redis/research.md` R1 for T012
 
 ---
 
@@ -34,15 +34,15 @@ story. Tasks marked **(owner)** need the owner: a merge, an approval, or a run t
 
 ### PR 1: passwords for a third engine (no server change)
 
-- [ ] T003 [P] Add `cache: []` to `environments/products.yml`, with a comment saying what the list is and that the `passwords` workflow adds to it (data-model.md Products list)
-- [ ] T004 Teach `scripts/databases_model.py` the engine `valkey`: read `cache:`, check its names as `product_faults` does plus the reserved `proofa`, `proofb`, and list per environment (`prod`, `staging`) one `metrics` login and one product login per name, each with `kind`, `prefix` and `file` (data-model.md Cache login.name, Cache login.environment, Cache login.kind, Cache login.prefix, Cache login.file)
-- [ ] T005 [P] Tests for T004 in `tests/test_databases_model.py`: an empty list gives two `metrics` logins; a name gives two product logins with prefix `<name>:`; an invalid, reserved or repeated name is refused; a name needn't be in `products:`
-- [ ] T006 Extend `scripts/passwords.py` (`ENGINES`, `logins()`) to make missing `secrets/<env>/valkey/<login>.sops.yaml` files, and add `add_cache(root, name)`, which edits the one-line `cache:` list as `add_product` edits `products:` (data-model.md Cache login.file)
-- [ ] T007 [P] Tests for T006 in `tests/test_passwords.py`: valkey files listed and made for both environments; `add_cache` keeps the file's comments, refuses a repeated or invalid name, and reads back
-- [ ] T008 [P] Add `valkey` to the staging and prod per-file rules in `.sops.yaml` (`(mysql|postgres|valkey)`), not to shared's; extend `scripts/check_secrets.py` and `tests/test_check_secrets.py` so that each valkey file has the environment's key and the recovery key, and a file without a login (or a login without a file) is refused
-- [ ] T009 Add the input `cache` (a name; empty: none) to `.github/workflows/passwords.yml`: it calls `add_cache`, then makes missing files, with the pull request title naming it; update the run name and the runbook reference
+- [x] T003 [P] Teach `scripts/passwords.py` `--cache-logins`, which appends `cache: []` with its comment to `environments/products.yml`; until then the line is absent and no cache login exists, as `drill_logins` does for the drill, so `main` never lists a login without its file (data-model.md Products list; corrected during implementation: adding `cache: []` by hand would have needed the two `metrics` files in the same pull request, and the workflow runs only from `main`)
+- [x] T004 Teach `scripts/databases_model.py` the engine `valkey`: read `cache:`, check its names as `product_faults` does plus the reserved `proofa`, `proofb`, and list per environment (`prod`, `staging`) one `metrics` login and one product login per name, each with `kind`, `prefix` and `file` (data-model.md Cache login.name, Cache login.environment, Cache login.kind, Cache login.prefix, Cache login.file)
+- [x] T005 [P] Tests for T004 in `tests/test_databases_model.py`: an empty list gives two `metrics` logins; a name gives two product logins with prefix `<name>:`; an invalid, reserved or repeated name is refused; a name needn't be in `products:`
+- [x] T006 Extend `scripts/passwords.py` (`ENGINES`, `logins()`) to make missing `secrets/<env>/valkey/<login>.sops.yaml` files, and add `add_cache(root, name)`, which edits the one-line `cache:` list as `add_product` edits `products:` (data-model.md Cache login.file)
+- [x] T007 [P] Tests for T006 in `tests/test_passwords.py`: valkey files listed and made for both environments; `add_cache` keeps the file's comments, refuses a repeated or invalid name, and reads back
+- [x] T008 [P] Add `valkey` to `.sops.yaml` as rules of their own for staging and prod (`secrets/<env>/valkey/`), not for shared; extend `scripts/check_secrets.py` and `tests/test_check_secrets.py` so that each valkey file has the environment's key and the recovery key, and a file without a login (or a login without a file) is refused
+- [x] T009 Add the inputs `cache_logins` (once) and `cache` (a name; empty: none) to `.github/workflows/passwords.yml`, and `valkey` to `renew`; each with its pull request title; update the run name and the runbook references (`docs/runbook.md` `cache-logins-switch-on`, `cache-product-add`); `scripts/versions.py` lets one pull request add both environments' cache passwords
 - [ ] T010 Run `scripts/checks.sh`; open PR 1 "Teach the passwords workflow to make cache passwords (no server changes)"; merge after review **(owner)**
-- [ ] T011 Run the `passwords` workflow with no input to make the two `metrics` files; review and merge its pull request **(owner)**
+- [ ] T011 Run the `passwords` workflow with `cache_logins` to write `cache: []` and make the two `metrics` files; review and merge its pull request **(owner)**
 
 ### PR 2, first part: the stores
 

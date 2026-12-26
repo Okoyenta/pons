@@ -126,6 +126,7 @@ pons/
 │   ├── shared.sops.yaml          # Keycloak and Kill Bill; encrypted to the shared age key
 │   ├── dev.sops.yaml
 │   ├── <env>/<mysql|postgres>/<login>.sops.yaml   # one generated database password each (spec 004)
+│   ├── <env>/valkey/<login>.sops.yaml  # one generated cache password each, staging and prod (spec 007)
 │   └── <env>/apps/<app>.sops.yaml      # an app's own secrets, one file per app and environment (spec 006)
 ├── inventory/
 │   ├── prod.oci.yml  uat.oci.yml  dev.oci.yml   # dynamic inventory, one per set of servers

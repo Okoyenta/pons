@@ -6,8 +6,10 @@ and recorded in the proof (`docs/proofs/0007-cache.md`); if one fails, the plan 
 ## R1. Image and version
 
 **Decision**: Valkey from its project's image `valkey/valkey` on Docker Hub, the newest stable release at
-implementation (9.0 or later, at least 8.1), Debian variant, pinned in `roles/cache/defaults/main.yml` by **index
-digest** after checking that the index holds `linux/arm64`, as spec 004 R5 did for pgvector.
+implementation, Debian variant, pinned in `roles/cache/defaults/main.yml` by **index digest** after checking that the
+index holds `linux/arm64`, as spec 004 R5 did for pgvector. Chosen on 2026-12-26 (T002):
+`valkey/valkey:9.2.2-trixie@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d`, published
+2026-12-22; the registry's index lists `linux/arm64`. The Debian variant is now trixie.
 
 **Rationale**: the owner chose Valkey (spec Q3) for its BSD licence. The project's own image is multi-arch and
 publishes patch tags; the Debian variant matches the other images' C library and ships `valkey-cli` and
@@ -117,8 +119,11 @@ login, R10). Any command the exporter needs beyond the list is added only if it 
 **Decision**: `scripts/databases_model.py` gains an engine `valkey` with logins per environment (`prod`, `staging`):
 `metrics`, and each name in a new list `cache: [...]` in `environments/products.yml`. Their files are
 `secrets/<env>/valkey/<login>.sops.yaml` (`password: <value>`), encrypted to the environment's key and the recovery key
-by new `.sops.yaml` rules. `scripts/passwords.py` makes missing ones, and the `passwords` workflow gains one input,
-`cache`, which adds a name to the `cache:` list and makes its two files in the same pull request. `scripts/check_secrets.py`
+by new `.sops.yaml` rules. `scripts/passwords.py` makes missing ones, and the `passwords` workflow gains two inputs:
+`cache_logins`, once, which writes `cache: []` and makes the two `metrics` files, and `cache`, which adds a name to the
+list and makes its two files, each in one pull request. While the line is absent there is no cache login, as the drill's
+logins wait for `drill_logins` (spec 005, R7): a list written by hand would need its files in the same pull request,
+which only the workflow can make, and it runs from `main` only (corrected during implementation). `scripts/check_secrets.py`
 checks the new path's keys. The list starts empty; a cache name follows `PRODUCT_NAME` and `RESERVED` and need not be in
 `products:` (a product may want a cache and no database).
 

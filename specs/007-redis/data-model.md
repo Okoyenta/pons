@@ -43,7 +43,8 @@ but the refused ones; `metrics` reaches no key. `default` is off.
 
 ## Products list
 
-`environments/products.yml` gains one line, `cache: []`, next to `products:`. A name in `cache:` may or may not be in
+`environments/products.yml` gains one line, `cache: []`, after `products:`, written by the `passwords` workflow's
+`cache_logins` together with the two `metrics` files. While it is absent there is no cache login. A name in `cache:` may or may not be in
 `products:`. Removing a name removes its login from both stores on their next runs; its password files are removed in
 the same pull request.
 
