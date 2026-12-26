@@ -12,6 +12,8 @@
     group: root
     mode: "0755"
 
+# Not /etc/pons itself: the firewall role keeps it, at 0755. Both setting it, at different modes, made every backups
+# and server run undo the other (drift, 2026-12-24 to 2026-12-26).
 - name: Its folders
   ansible.builtin.file:
     path: "{{ item }}"
@@ -20,7 +22,6 @@
     group: root
     mode: "0700"
   loop:
-    - "{{ backups_config_folder | dirname }}"
     - "{{ backups_work_folder | dirname }}"
     - "{{ backups_work_folder }}"
 
