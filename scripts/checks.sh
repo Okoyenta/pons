@@ -34,11 +34,17 @@ check "alert rules" rules
 check "Python lint" ruff check .
 check "Python format" ruff format --check --diff .
 check "secrets are encrypted" python3 scripts/check_secrets.py
+# Spec 006 (contracts/versions.md): the version files and app configuration, and prod runs only what staging has run.
+check "version files" python3 scripts/versions.py
+check "promotion" python3 scripts/versions.py --promotion
 check "script tests" python3 -m unittest discover --start-directory tests
 
 # Spec 004, SC-008: on a pull request, say which databases and logins it adds. Information, never a failure.
 # Spec 005, data-model.md "Replacement number.Checks": a replacement number may only grow, and a line never goes.
-if [[ -n "${GITHUB_BASE_REF:-}" ]] && git fetch --quiet --depth=1 origin "$GITHUB_BASE_REF"; then
+if [[ -n "${GITHUB_BASE_REF:-}" ]] && git fetch --quiet origin "$GITHUB_BASE_REF"; then
+  # Spec 006: one environment per pull request; the release bot changes the entries of its file and nothing else.
+  # Its author comes from the event (GITHUB_EVENT_PATH).
+  check "pull request rules" python3 scripts/versions.py --pull-request FETCH_HEAD
   python3 scripts/databases_diff.py FETCH_HEAD >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
   replaced_before="$(mktemp)"
   git show FETCH_HEAD:environments/replaced.yml > "$replaced_before" 2>/dev/null || : > "$replaced_before"

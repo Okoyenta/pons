@@ -1,0 +1,4 @@
+# Every app in staging and how it runs (spec 006, contracts/versions.md, data-model.md "App configuration"). A product
+# is added to staging's two files in one pull request and to prod's in a later one. No secret here: an app's secrets
+# go in secrets/staging/apps/<app>.sops.yaml. Checked by scripts/versions.py.
+apps: {}
