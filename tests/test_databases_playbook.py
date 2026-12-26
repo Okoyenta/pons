@@ -93,7 +93,22 @@ class Workflow(unittest.TestCase):
         inputs = self.workflow[True]["workflow_dispatch"]["inputs"]
         self.assertEqual(inputs["target"]["options"], ["prod", "staging", "shared"])
         self.assertEqual(inputs["drill"]["options"], ["none", "postgres-down"])
-        self.assertEqual({"target", "proof", "drill", "search_logs"}, set(inputs))
+        self.assertEqual({"target", "proof", "drill", "search_logs", "action", "product"}, set(inputs))
+        self.assertEqual(inputs["action"]["options"], ["setup", "remove"])
+        self.assertEqual(inputs["action"]["default"], "setup")
+
+    def test_remove_runs_its_own_playbook_for_prod_only(self):
+        preview, apply = (self.workflow["jobs"][name]["steps"] for name in ("preview", "apply"))
+        refuse = next(step for step in preview if step.get("name") == "Refuse a removal with other inputs")
+        self.assertIn('"$TARGET" != prod', refuse["run"])
+        removes = [step for step in preview + apply if "database-remove.yml" in step.get("run", "")]
+        self.assertEqual(len(removes), 2)
+        for step in removes:
+            self.assertEqual(step["if"], "inputs.action == 'remove'")
+            self.assertNotIn("SOPS_AGE_KEY", step["env"])
+        for step in preview + apply:
+            if "playbooks/databases.yml" in step.get("run", ""):
+                self.assertEqual(step["if"], "inputs.action == 'setup'")
 
     def test_only_from_main(self):
         self.assertEqual(self.workflow["jobs"]["preview"]["if"], "github.ref == 'refs/heads/main'")
@@ -108,6 +123,54 @@ class Workflow(unittest.TestCase):
     def test_the_target_opens_only_its_own_files(self):
         for name in ("apply", "proof", "search"):
             self.assertEqual(self.workflow["jobs"][name]["environment"], "${{ inputs.target }}")
+
+
+class Remove(unittest.TestCase):
+    """playbooks/database-remove.yml (spec 006, contracts/deploy.md "database-remove")."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.plays = load(ROOT / "playbooks/database-remove.yml")
+        cls.checks = {task["name"]: task for task in cls.plays[1]["tasks"]}
+
+    def test_server_list_first_and_every_play_stops_everywhere(self):
+        self.assertEqual(self.plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
+        for play in self.plays[1:]:
+            self.assertIs(play["any_errors_fatal"], True)
+        self.assertEqual(self.plays[2]["hosts"], "role_workers")
+
+    def test_refusals_come_before_any_change(self):
+        names = list(self.checks)
+        for refusal in (
+            "Refuse any other target, and a name that is not a product's",
+            "Refuse a product that is still listed",
+            "Refuse a product an app still uses",
+            "Refuse a database with no copy from today",
+        ):
+            self.assertIn(refusal, names)
+        self.assertIn("target == 'prod'", self.checks[names[0]]["ansible.builtin.assert"]["that"])
+        self.assertIn("product not in remove_products", str(self.checks["Refuse a product that is still listed"]))
+        copies = self.checks["Find today's copy of each database in its store"]
+        self.assertEqual(copies["loop"], ["prod", "staging"])
+        self.assertIn("scripts/store_copies.py", str(copies["ansible.builtin.command"]["argv"]))
+        self.assertIs(copies["check_mode"], False)
+
+    def test_it_drops_the_two_databases_and_logins_only(self):
+        play = self.plays[2]
+        self.assertEqual(play["vars"]["remove_names"], ["{{ product }}_prod", "{{ product }}_staging"])
+        drops = [
+            task for task in play["tasks"] if "ansible.mysql.mysql_user" in task or "ansible.mysql.mysql_db" in task
+        ]
+        self.assertEqual(len(drops), 2)
+        for task in drops:
+            module = task.get("ansible.mysql.mysql_user") or task["ansible.mysql.mysql_db"]
+            self.assertEqual((module["state"], task["loop"]), ("absent", "{{ remove_names }}"))
+
+    def test_the_administrator_is_never_shown(self):
+        for task in tasks(self.plays):
+            if re.search(r"remove_admin|pons-mysql-admin", yaml.safe_dump(task)) and "fail" not in str(list(task)):
+                with self.subTest(task=task["name"]):
+                    self.assertIs(task.get("no_log"), True)
 
 
 if __name__ == "__main__":

@@ -416,9 +416,15 @@ Give a new product its two databases and logins (spec 004, US5).
 Taking a product off `environments/products.yml` drops nothing: its databases, logins and data stay, and every run
 reports them as "kept, not listed".
 
-1. Back up its databases (the nightly backup, or by hand) and agree the removal with the owner.
-2. Drop its databases and logins by hand as the administrator, from `workers`, after the owner's approval for that
-   change. Remove its password files by pull request.
+1. Agree the removal with the owner. Its apps must be gone from both `environments/*/config.yml` first
+   (`product-remove`), and its name off `environments/products.yml` by pull request.
+2. The removal needs a complete copy of `<product>_prod` and `<product>_staging` from the same UTC day. The nightly
+   jobs keep copying them until the next `backups` run installs jobs without them: so remove after a night's copy
+   and before any `backups` run, or start `backups` with `start: mysql` for each environment before merging step 1.
+3. Run `databases` from `main` with `action: remove`, target `prod`, and the product's name. The preview checks the
+   refusals and says what it would drop; approve `apply`. It drops both databases and both logins.
+4. Remove `secrets/{prod,staging}/mysql/<product>_*.sops.yaml` by pull request, then run `databases` for prod and
+   staging: the backup logins lose their rights on the dropped databases.
 
 ## database-password-change
 
@@ -588,3 +594,113 @@ day of every MySQL database.
 2. `restore` each MySQL database of the model from its latest copy: `lumen_prod` with target prod, `lumen_staging`
    with target staging, `keycloak` with target shared, `into` the same name each time.
 3. Deploy the apps and Keycloak again, and check each signs in.
+
+## deploy-failed
+
+A `deploy` run failed (spec 006). Its message starts with the step and names the app or container:
+
+| Message starts with | Meaning | Do |
+|---|---|---|
+| `listing:` or a connection error | as in `connection-failed` | that entry |
+| `environments/` | the files on `main` are not valid, or prod names an image staging never ran | `promotion-refused`, or fix the files by pull request |
+| a secret's name, `pons-registry-fetch` | a secret or the registry's login is missing | `registry-login`, or add the secret to `secrets/<env>/apps/<app>.sops.yaml` by pull request |
+| `...is for amd64, not arm64` | fabrica built the wrong platform | nothing changed; fabrica makes an arm64 release |
+| `...has no HEALTHCHECK` | the image has no health check and the configuration gives none | nothing changed; fabrica adds one, or set `health` in `environments/<env>/config.yml` |
+| `<app>: its migration` | a database change failed | `deploy-migration-failed` |
+| `up:` | a container did not become healthy in its `wait` | below |
+| `routes:` | the proxy refused the new routes | the old routes are back and nothing was reloaded: fix `environments/<env>/config.yml` (a duplicate `host_port`?) |
+| `<app>-api: ...health answered` | the API runs but does not answer `"status":"ok"` | below |
+
+Nothing is rolled back by the deploy itself. For `up:` and an API that does not answer, the new containers are running:
+
+1. Open the `logs` dashboard for that container; the `containers` dashboard shows its memory and restarts.
+2. If the release is at fault, roll back: `rollback-staging` or `rollback-prod`. If the cause is outside it (a
+   secret, the database, memory), fix that by pull request and run `deploy` again.
+3. A run that failed before `up:` changed no container; running it again after the fix is safe.
+
+## rollback-staging
+
+Staging runs a bad release. Rolling back is reverting the version change; there is no other way (constitution II).
+
+1. On GitHub, revert the commit that changed `environments/staging/versions.yml` (the release bot's pull request,
+   "Revert"). One pull request, staging's file only. Merge it after `checks` passes.
+2. The merge starts `deploy` for staging by itself. Its summary shows the earlier version and digest.
+3. The earlier image must still be in the registry: the clean-up keeps the image before the last change of each
+   entry (`image-not-protected`). Its migration does not run again if the database was already migrated to it;
+   migrations only add, so the older version works with the newer database.
+
+## rollback-prod
+
+Prod runs a bad release.
+
+1. Revert the commit that changed `environments/prod/versions.yml` (the promotion pull request), in a pull request
+   of its own. The earlier digest ran in staging before, so `checks` and the promotion check pass. Merge it.
+2. Start `deploy` from `main` with `environment: prod`. Read the preview: it names the earlier version. Approve `apply`.
+3. If a later prod change was merged between the preview and the approval, `apply` refuses: start a new deploy.
+4. Staging may keep the newer version while it is fixed; or roll it back too (`rollback-staging`).
+
+## promotion-refused
+
+`checks` or a prod deploy says `environments/prod/versions.yml: images.<image>: <digest> never ran in staging`: prod
+names a digest that no commit of `main`'s staging file ever named. Prod runs only what staging ran (constitution).
+
+1. Copy the digest from `environments/staging/versions.yml` exactly, image and digest together; a digest typed by
+   hand or from another image is refused.
+2. If the release has not reached staging yet, wait for the bot's pull request to merge and staging to deploy it,
+   then promote.
+3. A promotion pull request changes `environments/prod/` only. Never change both files in one pull request.
+
+## registry-login
+
+The deploy could not read `pons-registry-fetch`, or the servers could not fetch an image with it.
+
+1. `scripts/read_secret.py` names the secret and the cloud's status: a status 404 means terra has not made it,
+   401 or 403 that the run's identity lost its right. Both are terra changes (its `docs/pons/image-registry.md`).
+2. `...names another registry than registry_host`: terra's output changed; copy `registry_host` and
+   `registry_repositories` into `inventory/group_vars/all.yml` by pull request (a uat run is needed for `inventory/`).
+3. A fetch refused after the token was rotated: run `deploy` again for each environment, which logs the servers in
+   with the new token (terra's `registry-token-rotate`).
+4. uat and dev have no registry login: a deploy there is not possible by design.
+
+## deploy-migration-failed
+
+A deploy stopped at `<app>: its migration (...) failed with exit code N; no container was replaced`. The old version
+still runs everywhere; nothing on the servers changed except the new image being fetched and the files written.
+
+1. The migration's output is not in the run's log, which is public: the app may print its settings. Read it by
+   running the same release's migration in fabrica's own test setup.
+2. Fix the migration in fabrica, and let its release bot bump staging to the new release. Migrations must only add
+   (a nullable column, a new table), never drop or rename, so that the running version keeps working.
+3. To stop retrying the failed release meanwhile, revert its version commit (`rollback-staging`). The next deploy
+   with a new digest runs the migration again; a digest whose migration passed is never run again.
+
+## product-add
+
+A new product's apps, after its databases exist (`database-product-add`). Configuration only (FR-003):
+
+1. terra makes its addresses (`<app>-api.appliedintelligent.com`, `<app>-api-staging...`) and its registry
+   repository; copy `registry_repositories` into `inventory/group_vars/all.yml` by pull request.
+2. Add its secrets with `sops` to `secrets/staging/apps/<app>.sops.yaml`, and its entry to
+   `environments/staging/config.yml` (an unused `host_port` in staging's range), in one pull request.
+3. fabrica's bot names its first image in `environments/staging/versions.yml`; staging deploys it.
+4. For prod: `secrets/prod/apps/<app>.sops.yaml` and `environments/prod/config.yml` in one pull request; then
+   promote the image staging runs, and start `deploy` with `environment: prod`.
+
+## product-remove
+
+1. Remove the app's entry from `environments/staging/config.yml` and `versions.yml` in one pull request: the next
+   staging deploy stops its containers, removes their files and its routes. Then the same for prod, deployed by hand.
+2. Remove its `secrets/<env>/apps/<app>.sops.yaml` files by pull request.
+3. Its databases stay until `database-product-remove`.
+
+## image-not-protected
+
+`drift` reports `protected-images`: an image the registry's clean-up must keep cannot be fetched from `app`
+(`<environment> <image> current|previous <reference>: not fetchable`). A rollback to a missing `previous` image, or a
+new server for a missing `current` one, would fail.
+
+1. Every line failing at once: the servers' registry login is the cause, not the clean-up (`registry-login`).
+2. One image: terra's clean-up removed it, or fabrica deleted it. Tell terra's owner with the line from the report:
+   its clean-up must keep it (pons's `specs/006-release-pipeline/contracts/registry-cleanup.md`).
+3. A missing `current` image: fabrica rebuilds the same release and its bot bumps the digest; the running containers
+   keep working meanwhile. A missing `previous` one: no rollback to it is possible until a new release replaces it.

@@ -1,0 +1,74 @@
+# data-model.md "On the servers": the project's Compose file (no secret) and one environment file per container (0600,
+# never shown). A preview shows the Compose file's changes; it reads no secret, so environment files are not compared.
+- name: The project's folder
+  ansible.builtin.file:
+    path: "{{ apps_plan.folder }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: apps_here | length > 0
+
+# The project's own network (research.md R7), made here and not by Compose, so that a migration can join it before the
+# first start.
+- name: The project's network
+  community.docker.docker_network:
+    name: "{{ apps_plan.network }}"
+    state: present
+  when: apps_here | length > 0 and not ansible_check_mode
+
+- name: The Compose file
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ apps_plan.folder }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  when: apps_here | length > 0
+  register: apps_compose_file
+
+- name: Each container's environment file
+  ansible.builtin.template:
+    src: container.env.j2
+    dest: "{{ apps_plan.folder }}/{{ item.service }}.env"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  no_log: true
+  loop: "{{ apps_here }}"
+  loop_control:
+    label: "{{ item.service }}"
+  register: apps_env_files
+  when: not ansible_check_mode
+
+- name: Say which environment files changed, without their contents
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Environment files are not compared in a preview, which reads no secret.' if ansible_check_mode
+         else (apps_env_files.results | default([]) | selectattr('changed') | map(attribute='item.service') | list
+               | join(', ') or 'none') ~ ' changed' }}
+  when: apps_here | length > 0
+
+# An app left out of the configuration leaves with the next deploy (research.md R4 "Removal").
+- name: Know the files this server keeps
+  ansible.builtin.set_fact:
+    apps_keep: >-
+      {{ (apps_here | map(attribute='service') | map('regex_replace', '$', '.env') | list)
+         + (apps_migrations_here | map(attribute='app') | map('regex_replace', '$', '.migrated') | list) }}
+
+- name: Find files of containers and apps no longer here
+  ansible.builtin.find:
+    paths: "{{ apps_plan.folder }}"
+    patterns: ["*.env", "*.migrated"]
+  register: apps_old_files
+
+- name: Remove them
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: >-
+    {{ apps_old_files.files
+       | rejectattr('path', 'in', apps_keep | map('regex_replace', '^', apps_plan.folder ~ '/') | list) | list }}
+  loop_control:
+    label: "{{ item.path | basename }}"

@@ -2,6 +2,7 @@
 """Check the version files and app configuration of both environments (spec 006, contracts/versions.md).
 
 usage: scripts/versions.py [--promotion [--main <ref>]] [--pull-request <base> [--author <login>]] [folder]
+       scripts/versions.py --protected [--main <ref>] [folder]
 
 With no mode: the schema of environments/{staging,prod}/{versions,config}.yml and environments/release.yml, each
 image known to registry_repositories, images and apps matching, API host ports unique across both environments, no
@@ -11,6 +12,10 @@ setting named like a secret.
 --pull-request <base>: refuses a change to both environments' files (once their version files are on main); if the
   author (--author, else the pull request's author in GITHUB_EVENT_PATH) is the release bot, refuses any change but
   entries of the bot's file.
+--protected: prints the images the registry's clean-up must keep (contracts/registry-cleanup.md), from main: per
+  environment and image, the digest now and the one the entry held before its last change. One line each:
+  `<environment> <image> current|previous <registry_host>/<repository>@<digest>` (the digest alone when the registry is
+  not named yet). Prints nothing when no file names an image.
 
 Prints one line per fault: file, key, reason. Names files, keys, images and digests only, never a setting's value.
 Exit 0: all good. 1: a fault. 2: wrong usage.
@@ -321,6 +326,38 @@ def promotion_faults(root, ref=None):
     ]
 
 
+def protected(root, ref=None):
+    """[(environment, image, 'current' | 'previous', digest)], from the version files on main (data-model.md)."""
+    ref = ref or main_ref(root)
+    found = []
+    for environment in ENVIRONMENTS:
+        name = versions_file(environment)
+        commits = git(root, "rev-list", "--first-parent", ref, "--", name).split()
+        current = digests_at(root, ref, name)
+        for image, digest in sorted(current.items()):
+            found.append((environment, image, "current", digest))
+            # Newest first: the first commit holding another value is the one before the entry's last change.
+            for commit in commits:
+                held = digests_at(root, commit, name).get(image)
+                if held != digest:
+                    if held:
+                        found.append((environment, image, "previous", held))
+                    break
+    return sorted(found)
+
+
+def reference(root, image, digest):
+    try:
+        settings = yaml.safe_load((root / REGISTRY_FILE).read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        settings = {}
+    repositories = settings.get("registry_repositories")
+    host = settings.get("registry_host")
+    if isinstance(repositories, dict) and host and repositories.get(image):
+        return f"{host}/{repositories[image]}@{digest}"
+    return digest
+
+
 def environment_of(path):
     """staging, prod or None: which environment's files a path belongs to."""
     for environment in ENVIRONMENTS:
@@ -386,6 +423,7 @@ def allowed_existed(root, commit, name):
 def main(arguments):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--promotion", action="store_true")
+    parser.add_argument("--protected", action="store_true")
     parser.add_argument("--main")
     parser.add_argument("--pull-request", dest="base")
     parser.add_argument("--author")
@@ -400,6 +438,10 @@ def main(arguments):
         print(__doc__, file=sys.stderr)
         return 2
     try:
+        if options.protected:
+            for environment, image, kind, digest in protected(root, options.main):
+                print(environment, image, kind, reference(root, image, digest))
+            return 0
         if options.promotion:
             faults, done = promotion_faults(root, options.main), "promotion"
         elif options.base:

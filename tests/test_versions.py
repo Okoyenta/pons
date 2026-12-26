@@ -375,6 +375,81 @@ class Promotion(unittest.TestCase):
             versions.promotion_faults(repository.root)
 
 
+class Protected(unittest.TestCase):
+    """data-model.md "Version file" Protected set; contracts/registry-cleanup.md."""
+
+    def test_current_and_the_digest_before_the_last_change(self):
+        repository = Repository(git=True)
+        repository.release("staging", ONE)
+        repository.commit("staging 1")
+        repository.release("staging", TWO)
+        repository.commit("staging 2")
+        repository.release("staging", THREE)
+        repository.commit("staging 3")
+        repository.release("prod", ONE)
+        repository.commit("prod 1")
+        self.assertEqual(
+            versions.protected(repository.root, "main"),
+            [
+                ("prod", "pons-test", "current", ONE),
+                ("staging", "pons-test", "current", THREE),
+                ("staging", "pons-test", "previous", TWO),
+            ],
+        )
+
+    def test_a_revert_keeps_the_digest_it_reverted_from(self):
+        repository = Repository(git=True)
+        repository.release("staging", ONE)
+        repository.commit("staging 1")
+        repository.release("staging", TWO)
+        repository.commit("staging 2")
+        repository.release("staging", ONE)
+        repository.commit("Revert staging 2")
+        self.assertEqual(
+            versions.protected(repository.root, "main"),
+            [("staging", "pons-test", "current", ONE), ("staging", "pons-test", "previous", TWO)],
+        )
+
+    def test_a_change_elsewhere_in_the_file_is_not_a_change_of_the_entry(self):
+        repository = Repository(git=True)
+        repository.release("staging", ONE)
+        repository.commit("staging 1")
+        repository.write(
+            "environments/staging/versions.yml",
+            "# a comment\nimages:\n  pons-test:\n    version: '1'\n    digest: " + ONE + "\n",
+        )
+        repository.commit("a comment")
+        self.assertEqual(versions.protected(repository.root, "main"), [("staging", "pons-test", "current", ONE)])
+
+    def test_main_is_read_not_the_working_copy(self):
+        repository = Repository(git=True)
+        repository.release("staging", ONE)
+        repository.commit("staging 1")
+        repository.release("staging", TWO)
+        self.assertEqual(versions.protected(repository.root, "main"), [("staging", "pons-test", "current", ONE)])
+
+    def test_printed_with_the_registry_reference(self):
+        repository = Repository(git=True)
+        repository.write(
+            "inventory/group_vars/all.yml",
+            {"registry_host": "ocir.example.invalid", "registry_repositories": {"pons-test": "ns/fabrica/pons-test"}},
+        )
+        repository.release("staging", ONE)
+        repository.commit("staging 1")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = versions.main(["--protected", "--main", "main", str(repository.root)])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue(), f"staging pons-test current ocir.example.invalid/ns/fabrica/pons-test@{ONE}\n")
+
+    def test_nothing_named_prints_nothing(self):
+        repository = Repository(git=True)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(versions.main(["--protected", "--main", "main", str(repository.root)]), 0)
+        self.assertEqual(out.getvalue(), "")
+
+
 class PullRequest(unittest.TestCase):
     def branch(self):
         repository = Repository(git=True)

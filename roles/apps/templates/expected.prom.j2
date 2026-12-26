@@ -1,0 +1,6 @@
+# Written by pons's deploy for {{ apps_plan.environment }} (spec 006, data-model.md Expected service).
+# HELP pons_expected_container A container that must be running here.
+# TYPE pons_expected_container gauge
+{% for container in apps_here %}
+pons_expected_container{project="{{ apps_plan.project }}",service="{{ container.service }}"} 1
+{% endfor %}

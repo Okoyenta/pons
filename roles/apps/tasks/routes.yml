@@ -1,0 +1,64 @@
+# research.md R6: this environment's routes in their own file, which the Caddyfile imports. The whole configuration is
+# checked before Caddy reloads; an invalid one is put back and the run fails, so the proxy keeps its working routes.
+- name: The proxy's routes folder
+  ansible.builtin.stat:
+    path: "{{ apps_sites_folder }}"
+  register: apps_sites
+
+- name: Stop if the proxy cannot import routes yet
+  ansible.builtin.assert:
+    that: apps_sites.stat.isdir | default(false)
+    fail_msg: "{{ apps_sites_folder }} is missing: run server for prod first (it comes with the caddy role)"
+    quiet: true
+
+- name: Write the routes, check the whole configuration, and put the old routes back if it fails
+  block:
+    - name: Write this environment's routes
+      ansible.builtin.template:
+        src: site.caddy.j2
+        dest: "{{ apps_sites_folder }}/{{ apps_plan.environment }}.caddy"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: apps_routes
+
+    - name: Check the proxy's whole configuration
+      ansible.builtin.command:
+        argv: [caddy, validate, --adapter, caddyfile, --config, "{{ apps_caddyfile }}"]
+      changed_when: false
+      when: apps_routes is changed and not ansible_check_mode
+
+    - name: Reload the proxy, keeping its connections
+      ansible.builtin.systemd_service:
+        name: caddy
+        state: reloaded
+      when: apps_routes is changed and not ansible_check_mode
+  rescue:
+    - name: Put the old routes back
+      ansible.builtin.copy:
+        src: "{{ apps_routes.backup_file }}"
+        dest: "{{ apps_sites_folder }}/{{ apps_plan.environment }}.caddy"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      when: apps_routes.backup_file is defined
+
+    - name: Remove the routes, which had none before
+      ansible.builtin.file:
+        path: "{{ apps_sites_folder }}/{{ apps_plan.environment }}.caddy"
+        state: absent
+      when: apps_routes.backup_file is not defined
+
+    - name: Stop, naming the step
+      ansible.builtin.fail:
+        msg: >-
+          routes: the proxy refused {{ apps_plan.environment }}'s routes; the previous ones are back and Caddy was not
+          reloaded (runbook deploy-failed)
+
+- name: Remove the backup the routes left
+  ansible.builtin.file:
+    path: "{{ apps_routes.backup_file }}"
+    state: absent
+  when: apps_routes.backup_file is defined

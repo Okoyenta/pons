@@ -1,0 +1,128 @@
+# Drop a removed product's databases and logins on the managed MySQL (spec 006, contracts/deploy.md
+# "database-remove"). Started by the databases workflow with `action: remove`, prod only, after the owner's approval.
+# Runbook: database-product-remove.
+#
+# Refuses, before any change: a product still listed in environments/products.yml or used by an app of either
+# environment; and one whose databases lack a complete copy from today (UTC) in their backup stores. Then drops
+# <product>_prod and <product>_staging and their logins, from workers, as terra's administrator. Its passwords' files
+# are removed by pull request afterwards. A preview shows what it would drop and checks the same refusals.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the product may be removed, and read the administrator
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    remove_root: "{{ playbook_dir }}/.."
+    remove_products: "{{ (lookup('ansible.builtin.file', remove_root ~ '/environments/products.yml') | from_yaml).products }}"
+  tasks:
+    - name: Refuse any other target, and a name that is not a product's
+      ansible.builtin.assert:
+        that:
+          - target == 'prod'
+          - product | default('') is match('^[a-z][a-z0-9]{1,19}$')
+        fail_msg: "target: {{ target }}, product: {{ product | default('') }}. Use target prod and a product's name."
+        quiet: true
+
+    - name: Refuse a product that is still listed
+      ansible.builtin.assert:
+        that: product not in remove_products
+        fail_msg: >-
+          {{ product }} is in environments/products.yml: take it off by pull request first (runbook
+          database-product-remove)
+        quiet: true
+
+    - name: Refuse a product an app still uses
+      ansible.builtin.assert:
+        that: >-
+          (lookup('ansible.builtin.file', remove_root ~ '/environments/' ~ item ~ '/config.yml') | from_yaml).apps
+          | default({}, true) | dict2items | selectattr('value.database', 'defined')
+          | selectattr('value.database', '==', product) | list | length == 0
+        fail_msg: "an app in environments/{{ item }}/config.yml still names database {{ product }}"
+        quiet: true
+      loop: [staging, prod]
+
+    # Names only; the store keys are read inside the script and never leave it.
+    - name: Find today's copy of each database in its store
+      ansible.builtin.command:
+        argv: [python3, "{{ remove_root }}/scripts/store_copies.py", "{{ item }}", mysql, "{{ product }}_{{ item }}"]
+      register: remove_copies
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      loop: [prod, staging]
+
+    - name: Refuse a database with no copy from today
+      ansible.builtin.fail:
+        msg: >-
+          {{ (item.stdout_lines + item.stderr_lines) | join(' / ') }}. Wait for the nightly copy, or start one with
+          the backups workflow before the product's databases leave its jobs (runbook database-product-remove)
+      loop: "{{ remove_copies.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.rc != 0
+
+    - name: Say which copies were found
+      ansible.builtin.debug:
+        msg: "{{ remove_copies.results | map(attribute='stdout') | list }}"
+
+    - name: Read the MySQL administrator from the vault
+      ansible.builtin.command:
+        argv: [python3, "{{ remove_root }}/scripts/read_secret.py", prod, pons-mysql-admin]
+      register: remove_admin_read
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      no_log: true
+
+    # Its error lines name the secret and the cloud's status, never a value (scripts/read_secret.py).
+    - name: Stop if the administrator could not be read
+      ansible.builtin.fail:
+        msg: "{{ remove_admin_read.stderr_lines[-3:] | join(' / ') }}"
+      when: remove_admin_read.rc != 0
+
+    - name: Keep the administrator
+      ansible.builtin.set_fact:
+        remove_mysql_admin: "{{ remove_admin_read.stdout | from_json }}"
+      no_log: true
+
+- name: Drop the product's databases and logins
+  hosts: role_workers
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    remove_admin: "{{ hostvars['localhost'].remove_mysql_admin }}"
+    remove_names: ["{{ product }}_prod", "{{ product }}_staging"]
+  tasks:
+    - name: Drop the logins
+      ansible.mysql.mysql_user:
+        login_host: "{{ mysql_address }}"
+        login_port: "{{ mysql_port }}"
+        check_hostname: false
+        login_user: "{{ remove_admin.username }}"
+        login_password: "{{ remove_admin.password }}"
+        name: "{{ item }}"
+        host_all: true
+        state: absent
+      loop: "{{ remove_names }}"
+      no_log: true
+
+    - name: Drop the databases
+      ansible.mysql.mysql_db:
+        login_host: "{{ mysql_address }}"
+        login_port: "{{ mysql_port }}"
+        check_hostname: false
+        login_user: "{{ remove_admin.username }}"
+        login_password: "{{ remove_admin.password }}"
+        name: "{{ item }}"
+        state: absent
+      loop: "{{ remove_names }}"
+      no_log: true
+
+    # The two tasks above hide their results, which hold the administrator; this says what they did.
+    - name: Say what was dropped
+      ansible.builtin.debug:
+        msg: >-
+          {{ remove_names | join(', ') }} and their logins {{ 'would be' if ansible_check_mode else 'are' }} dropped

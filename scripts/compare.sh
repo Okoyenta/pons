@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Compare a target's servers with the repository: the server base, then on production's servers monitoring (spec 003,
 # research.md R15), every target's databases and logins (spec 004, playbooks/databases.yml with scope=all) and the
-# backup jobs, their keys' files and the drill (spec 005 FR-029, playbooks/backups.yml with scope=all).
+# backup jobs, their keys' files and the drill (spec 005 FR-029, playbooks/backups.yml with scope=all), each
+# environment's apps (spec 006, playbooks/deploy.yml for staging and for prod) and the images the registry's clean-up
+# must keep (playbooks/protected-images.yml). Needs main's history: the promotion check and the protected images read it.
 # Changes nothing. Writes the result to the run's summary.
 #
 #   usage: scripts/compare.sh <target> [ansible options]
@@ -19,12 +21,17 @@ trap 'rm -rf "$work"' EXIT
 playbooks=(playbooks/server.yml)
 if [[ "$(python3 scripts/targets.py "$target")" == prod ]]; then
   playbooks+=(playbooks/monitoring.yml playbooks/databases.yml playbooks/backups.yml)
+  playbooks+=(playbooks/deploy.yml:staging playbooks/deploy.yml:prod playbooks/protected-images.yml)
 fi
 
 code=0
 full=""
-for playbook in "${playbooks[@]}"; do
-  name="$(basename "$playbook" .yml)"
+for entry in "${playbooks[@]}"; do
+  # playbook[:environment]: the deploy's preview, once per environment.
+  playbook="${entry%%:*}"
+  environment=""
+  if [[ "$entry" == *:* ]]; then environment="${entry#*:}"; fi
+  name="$(basename "$playbook" .yml)${environment:+-$environment}"
   log="$work/$name.log"
   ran=0
   extra=()
@@ -32,6 +39,8 @@ for playbook in "${playbooks[@]}"; do
   if [[ "$name" == databases ]]; then extra=(--extra-vars "scope=all drill=none"); fi
   # One preview covers prod's and staging's jobs and the drill; it reads no secret (playbooks/backups.yml).
   if [[ "$name" == backups ]]; then extra=(--extra-vars "scope=all drill=none"); fi
+  # One preview per environment's apps; it reads no secret (playbooks/deploy.yml).
+  if [[ -n "$environment" ]]; then extra=(--extra-vars "target=$environment"); fi
   scripts/run-playbook.sh "$target" "$playbook" --check --diff "${extra[@]}" "$@" 2>&1 | tee "$log" || ran=$?
 
   found=0

@@ -3,7 +3,7 @@
 # Runbook: database-* entries; drills: quickstart.md.
 name: databases
 run-name: >-
-  databases
+  databases${{ inputs.action == 'remove' && format(' remove {0},', inputs.product) || '' }}
   ${{ inputs.target }}${{ inputs.drill != 'none' && format(', drill {0}', inputs.drill) || '' }}${{ inputs.proof && ', with proof' || '' }}
 
 on:
@@ -15,6 +15,16 @@ on:
         required: true
         default: prod
         options: [prod, staging, shared]
+      action:
+        description: "remove drops a product taken off environments/products.yml (prod only; runbook database-product-remove)"
+        type: choice
+        required: true
+        default: setup
+        options: [setup, remove]
+      product:
+        description: The product whose databases remove drops
+        type: string
+        default: ""
       proof:
         description: After the run, prove each login works in its own database and is refused elsewhere
         type: boolean
@@ -61,7 +71,39 @@ jobs:
           echo "::error::The postgres-down drill is for target prod only."
           exit 2
 
+      - name: Refuse a removal with other inputs
+        if: inputs.action == 'remove'
+        env:
+          TARGET: ${{ inputs.target }}
+          PRODUCT: ${{ inputs.product }}
+          OTHERS: ${{ inputs.proof || inputs.search_logs || inputs.drill != 'none' }}
+        run: |
+          if [[ "$TARGET" != prod || ! "$PRODUCT" =~ ^[a-z][a-z0-9]{1,19}$ || "$OTHERS" == true ]]; then
+            echo "::error::remove needs target prod, a product's name, and no proof, search or drill."
+            exit 2
+          fi
+
+      - name: Show what would be dropped
+        if: inputs.action == 'remove'
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh staging playbooks/database-remove.yml --check --diff \
+            --extra-vars "target=prod product=$PRODUCT" 2>&1 | tee "$RUNNER_TEMP/preview.log" || ran=$?
+          { echo "### What remove would drop"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/preview.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
       - name: Show what would change
+        if: inputs.action == 'setup'
         env:
           OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
           OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
@@ -97,7 +139,27 @@ jobs:
           for: run
           timeout-minutes: 30
 
+      - name: Drop the product's databases and logins
+        if: inputs.action == 'remove'
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh prod playbooks/database-remove.yml --diff --extra-vars "product=$PRODUCT" 2>&1 \
+            | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          { echo "### What remove dropped"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
       - name: Set up the target's databases and logins
+        if: inputs.action == 'setup'
         env:
           OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
           OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}

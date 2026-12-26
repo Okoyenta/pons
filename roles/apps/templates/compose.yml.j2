@@ -1,0 +1,34 @@
+# Written by pons's deploy for {{ apps_plan.environment }} on {{ apps_server }} (spec 006). The next deploy rewrites it:
+# change environments/{{ apps_plan.environment }}/ instead. No secret here; those are in each container's .env file.
+name: {{ apps_plan.project }}
+
+services:
+{% for container in apps_here %}
+  {{ container.service }}:
+    image: {{ container.reference }}
+{% if container.command %}
+    command: {{ container.command | to_json }}
+{% endif %}
+    env_file: [./{{ container.service }}.env]
+    restart: unless-stopped
+    mem_limit: {{ container.memory }}
+    labels:
+      pons.app: {{ container.app | to_json }}
+      pons.version: {{ container.version | to_json }}
+{% if container.metrics_port %}
+      pons.metrics.port: "{{ container.metrics_port }}"
+{% endif %}
+{% if container.port %}
+    # On the server itself only: the proxy reaches it there, and no other project's container can.
+    ports: ["127.0.0.1:{{ container.host_port }}:{{ container.port }}"]
+{% endif %}
+{% if container.health %}
+    healthcheck:
+      test: {{ (['CMD'] + container.health if container.health is not string else ['CMD-SHELL', container.health]) | to_json }}
+{% endif %}
+{% endfor %}
+
+networks:
+  default:
+    name: {{ apps_plan.network }}
+    external: true

@@ -32,7 +32,8 @@ env file.
 
 ## `playbooks/deploy.yml` (new)
 
-`--extra-vars target=staging|prod`, and in previews `preview=true` (reads no secret: env files skipped and reported).
+`--extra-vars target=staging|prod`; a preview is the same playbook with `--check --diff` (reads no secret: env files
+skipped and reported).
 Imports `expected-servers.yml`; then the steps of research.md R4. Tags: none needed.
 
 Exit: as `run-playbook.sh`. A failure names the app, container and step.
@@ -58,5 +59,5 @@ applies of `databases`, `monitoring`, `backups`, `restore`, `passwords` where th
 
 ## `compare.sh` and `drift` (changed)
 
-Adds `playbooks/deploy.yml` with `preview=true` for `staging` and `prod`, and the registry check: every line of
+Adds `playbooks/deploy.yml` with `--check` for `staging` and `prod`, and the registry check: every line of
 `versions.py --protected` answers to `docker manifest inspect` on `app`. A missing one is a difference.
