@@ -50,6 +50,12 @@ database_clients: []
 prod_private_addresses:
   app: 10.10.1.137
   workers: 10.10.2.35
+# The image registry (terra spec 015, docs/pons/image-registry.md): terra's prod output `registry_host`, and the names
+# of `registry_repositories`. Their path, <namespace>/fabrica/, is left out on purpose: the deploy reads it from
+# pons-registry-fetch's repository_prefix at run time and never shows it, so the namespace is in no public file or log.
+registry_host: ocir.eu-frankfurt-1.oci.oraclecloud.com
+registry_repositories: [pons-test]
+
 # The managed MySQL, terra's output `mysql_endpoint`.
 mysql_address: 10.10.2.20
 mysql_port: 3306

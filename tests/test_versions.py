@@ -428,11 +428,12 @@ class Protected(unittest.TestCase):
         repository.release("staging", TWO)
         self.assertEqual(versions.protected(repository.root, "main"), [("staging", "pons-test", "current", ONE)])
 
-    def test_printed_with_the_registry_reference(self):
+    def test_printed_with_the_digest_only(self):
+        # The registry's path is never in the repository or the output (inventory/group_vars/all.yml).
         repository = Repository(git=True)
         repository.write(
             "inventory/group_vars/all.yml",
-            {"registry_host": "ocir.example.invalid", "registry_repositories": {"pons-test": "ns/fabrica/pons-test"}},
+            {"registry_host": "ocir.example.invalid", "registry_repositories": ["pons-test"]},
         )
         repository.release("staging", ONE)
         repository.commit("staging 1")
@@ -440,7 +441,7 @@ class Protected(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = versions.main(["--protected", "--main", "main", str(repository.root)])
         self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue(), f"staging pons-test current ocir.example.invalid/ns/fabrica/pons-test@{ONE}\n")
+        self.assertEqual(out.getvalue(), f"staging pons-test current {ONE}\n")
 
     def test_nothing_named_prints_nothing(self):
         repository = Repository(git=True)

@@ -5,9 +5,11 @@ configuration" Derived, research.md R4). Reads no secret: the deploy adds those 
 usage: scripts/apps_plan.py <staging|prod> [folder]
        scripts/apps_plan.py --summary <staging|prod> [folder]   a Markdown table for a run's summary
 
-Prints JSON: the project, its network and folder; each container with its server, image by digest, ports, limits and
+Prints JSON: the project, its network and folder, the registry's host; each container with its server, image name and
+digest, ports, limits and
 plain environment (APP_ENV, PORT, LOG_LEVEL, settings), the secrets it needs by name; the migrations; the routes of the
-proxy. Exit 0: printed. 1: the files are not valid (scripts/versions.py says why). 2: wrong usage.
+proxy. The registry's path (<namespace>/fabrica/) is not in the repository: the deploy reads it from pons-registry-fetch's
+repository_prefix and never shows it. Exit 0: printed. 1: the files are not valid (scripts/versions.py says why). 2: wrong usage.
 """
 
 import json
@@ -26,12 +28,9 @@ def host_name(app, environment):
     return f"{app}-api.{DOMAIN}" if environment == "prod" else f"{app}-api-{environment}.{DOMAIN}"
 
 
-def registry(root):
+def registry_host(root):
     settings = yaml.safe_load((Path(root) / versions.REGISTRY_FILE).read_text(encoding="utf-8")) or {}
-    repositories = settings.get("registry_repositories") or {}
-    if isinstance(repositories, list):
-        repositories = {}
-    return settings.get("registry_host"), repositories
+    return settings.get("registry_host")
 
 
 def plan(root, environment):
@@ -41,12 +40,9 @@ def plan(root, environment):
         raise ValueError("\n".join(faults))
     config = versions.read(root, versions.config_file(environment))["apps"]
     images = versions.read(root, versions.versions_file(environment))["images"]
-    host, repositories = registry(root)
+    host = registry_host(root)
     if images and not host:
         raise ValueError(f"{versions.REGISTRY_FILE}: registry_host: missing, and {environment} names images")
-
-    def reference(image):
-        return f"{host}/{repositories[image]}@{images[image]['digest']}"
 
     project = f"ai-{environment}"
     containers, migrations, routes = [], [], []
@@ -66,7 +62,7 @@ def plan(root, environment):
                     "app": app,
                     "server": spec["server"],
                     "image": spec["image"],
-                    "reference": reference(spec["image"]),
+                    "digest": images[spec["image"]]["digest"],
                     "version": str(images[spec["image"]]["version"]),
                     "command": spec.get("command"),
                     "port": spec.get("port"),
@@ -88,7 +84,6 @@ def plan(root, environment):
                 {
                     "app": app,
                     "image": migrate["image"],
-                    "reference": reference(migrate["image"]),
                     "digest": images[migrate["image"]]["digest"],
                     "command": migrate["command"],
                     # On the server of the app's first container, with that container's environment file.
@@ -101,10 +96,11 @@ def plan(root, environment):
         "project": project,
         "network": project,
         "folder": f"/srv/pons/{project}",
+        "registry_host": host,
         "containers": containers,
         "migrations": migrations,
         "routes": routes,
-        "images": sorted({container["reference"] for container in containers}),
+        "images": sorted({f"{container['image']}@{container['digest']}" for container in containers}),
     }
 
 
@@ -114,8 +110,9 @@ def summary(result):
         return f"No app in {result['environment']}: the deploy removes any that ran."
     lines = ["| Container | Server | Version | Digest |", "|---|---|---|---|"]
     for container in result["containers"]:
-        digest = container["reference"].rsplit("@", 1)[1]
-        lines.append(f"| {container['service']} | {container['server']} | {container['version']} | `{digest[:19]}` |")
+        lines.append(
+            f"| {container['service']} | {container['server']} | {container['version']} | `{container['digest'][:19]}` |"
+        )
     return "\n".join(lines)
 
 

@@ -656,8 +656,10 @@ The deploy could not read `pons-registry-fetch`, or the servers could not fetch 
 
 1. `scripts/read_secret.py` names the secret and the cloud's status: a status 404 means terra has not made it,
    401 or 403 that the run's identity lost its right. Both are terra changes (its `docs/pons/image-registry.md`).
-2. `...names another registry than registry_host`: terra's output changed; copy `registry_host` and
+2. `...names another registry than registry_host`: terra's output changed; copy `registry_host` and the names of
    `registry_repositories` into `inventory/group_vars/all.yml` by pull request (a uat run is needed for `inventory/`).
+   `...no repository_prefix`: the secret lacks `repository_prefix` (`<namespace>/fabrica/`), a terra change. The
+   prefix is never copied into the repository: the namespace stays out of every public file and log.
 3. A fetch refused after the token was rotated: run `deploy` again for each environment, which logs the servers in
    with the new token (terra's `registry-token-rotate`).
 4. uat and dev have no registry login: a deploy there is not possible by design.

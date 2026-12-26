@@ -1,11 +1,12 @@
 # Written by pons's deploy for {{ apps_plan.environment }} on {{ apps_server }} (spec 006). The next deploy rewrites it:
 # change environments/{{ apps_plan.environment }}/ instead. No secret here; those are in each container's .env file.
+# ${APPS_REGISTRY_PREFIX}, the registry's path, comes from this folder's .env, written from pons-registry-fetch.
 name: {{ apps_plan.project }}
 
 services:
 {% for container in apps_here %}
   {{ container.service }}:
-    image: {{ container.reference }}
+    image: {{ apps_plan.registry_host }}/${APPS_REGISTRY_PREFIX}{{ container.image }}@{{ container.digest }}
 {% if container.command %}
     command: {{ container.command | to_json }}
 {% endif %}

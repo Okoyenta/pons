@@ -27,6 +27,19 @@
   when: apps_here | length > 0
   register: apps_compose_file
 
+# Compose reads this folder's .env for ${APPS_REGISTRY_PREFIX} in the Compose file: the registry's path stays out of
+# the repository and of every log (inventory/group_vars/all.yml). Hidden, so the clean-up below never finds it.
+- name: The registry's path for Compose
+  ansible.builtin.copy:
+    content: "APPS_REGISTRY_PREFIX={{ apps_registry_prefix }}\n"
+    dest: "{{ apps_plan.folder }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  no_log: true
+  when: apps_here | length > 0 and not ansible_check_mode
+
 - name: Each container's environment file
   ansible.builtin.template:
     src: container.env.j2

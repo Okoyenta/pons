@@ -36,7 +36,7 @@ from plan.md "Delivery" (PR 1 to PR 10). Checkpoints mark where a pull request i
 
 - [X] T001 (owner) Ask terra for the clean-up change of `contracts/registry-cleanup.md` (its code and `docs/pons/image-registry.md`), and for proofs 7 and 12 of terra `docs/proofs/0015-app-image-registry.md` to be recorded; link the issue or pull request in `specs/006-release-pipeline/research.md` "Owner actions" O3
 - [ ] T002 (owner) Ask fabrica for the release bot (a GitHub App with `pull_requests: write` on pons only, pushing from its own fork), `pons-test` releases 1 to 5 of `contracts/runtime.md`, and the guide corrections listed there; link the request in `specs/006-release-pipeline/research.md` O3
-- [ ] T003 [P] Copy terra's prod outputs `registry_host` and `registry_repositories` into `inventory/group_vars/all.yml` with a comment naming terra spec 015 (values from terra's recorded outputs; ask the owner if they are not in terra's docs); no secret is involved
+- [X] T003 [P] Copy terra's prod outputs `registry_host` and `registry_repositories` into `inventory/group_vars/all.yml` with a comment naming terra spec 015 (values from terra's recorded outputs; ask the owner if they are not in terra's docs); no secret is involved (owner's decision 2026-12-26: `registry_host` and the repositories' names only; the path `<namespace>/fabrica/` is read from `pons-registry-fetch`'s `repository_prefix` at run time and never shown)
 - [X] T004 [P] Add `scripts/run_lock.py` and `scripts/run-lock.sh` to `scripts/server-level-paths.txt` (plan.md Source), on PR 1's branch
 
 ---

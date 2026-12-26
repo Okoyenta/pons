@@ -2,6 +2,9 @@
 apps_metrics_folder: /var/lib/pons/metrics
 apps_sites_folder: /etc/caddy/sites
 apps_caddyfile: /etc/caddy/Caddyfile
+# The registry's path, <namespace>/fabrica/, from pons-registry-fetch (read by playbooks/deploy.yml). Never in the
+# repository or a log: inventory/group_vars/all.yml has the host and the repositories' names only.
+apps_registry_prefix: "{{ hostvars['localhost'].apps_registry.repository_prefix }}"
 # A migration runs as a one-off container with this limit (research.md R11).
 apps_migrate_memory: 64m
 # How often the smoke check asks each API, after Compose has seen it healthy.

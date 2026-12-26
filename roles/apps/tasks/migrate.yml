@@ -33,7 +33,7 @@
 - name: Run each changed app's migration
   community.docker.docker_container:
     name: "{{ apps_plan.project }}-{{ item.app }}-migrate"
-    image: "{{ item.reference }}"
+    image: "{{ apps_full[item.image ~ '@' ~ item.digest] }}"
     command: "{{ item.command }}"
     env_file: "{{ apps_plan.folder }}/{{ item.service }}.env"
     networks:
