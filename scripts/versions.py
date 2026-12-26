@@ -8,8 +8,9 @@ image known to registry_repositories, images and apps matching, API host ports u
 setting named like a secret.
 --promotion: every digest in prod's version file appeared, for the same image, in staging's version file on main
   (first-parent history of <ref>, by default origin/main, else main).
---pull-request <base>: refuses a change to both environments' files; if the author (--author, else the pull request's
-  author in GITHUB_EVENT_PATH) is the release bot, refuses any change but entries of the bot's file.
+--pull-request <base>: refuses a change to both environments' files (once their version files are on main); if the
+  author (--author, else the pull request's author in GITHUB_EVENT_PATH) is the release bot, refuses any change but
+  entries of the bot's file.
 
 Prints one line per fault: file, key, reason. Names files, keys, images and digests only, never a setting's value.
 Exit 0: all good. 1: a fault. 2: wrong usage.
@@ -354,7 +355,10 @@ def pull_request_faults(root, base, author=None):
     start = git(root, "merge-base", base, "HEAD").strip()
     changed = [line for line in git(root, "diff", "--name-only", "--no-renames", start, "HEAD").splitlines() if line]
     faults = []
-    touched = {environment_of(path) for path in changed} - {None}
+    # An environment is one once its version file is on main: the pull request that first adds both is not a change
+    # to either (spec 006, PR 4). From then on the rule holds for every file of both.
+    existing = {e for e in ENVIRONMENTS if allowed_existed(root, start, versions_file(e))}
+    touched = {environment_of(path) for path in changed} & existing
     if len(touched) > 1:
         faults.append(
             "this pull request changes both staging's and prod's files; one environment per pull request (FR-004)"

@@ -402,6 +402,18 @@ class PullRequest(unittest.TestCase):
                     ],
                 )
 
+    def test_the_first_pull_request_adds_both_environments(self):
+        # Before PR 4, main had neither version file: adding both at once is how the environments begin.
+        repository = Repository()
+        for environment in versions.ENVIRONMENTS:
+            (repository.root / f"environments/{environment}/versions.yml").unlink()
+        repository.git("init", "--quiet", "--initial-branch=main")
+        repository.commit("before")
+        repository.git("switch", "--quiet", "--create", "change")
+        for environment in versions.ENVIRONMENTS:
+            repository.write(f"environments/{environment}/versions.yml", {"images": {}})
+        self.assertEqual(self.faults(repository), [])
+
     def test_one_environment_with_anything_else_passes(self):
         repository = self.branch()
         repository.release("prod", ONE)
