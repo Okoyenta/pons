@@ -477,6 +477,26 @@ class PullRequest(unittest.TestCase):
                     ],
                 )
 
+    def test_database_passwords_for_both_environments_pass(self):
+        # The passwords workflow adds a product's passwords for staging and prod in one pull request.
+        repository = self.branch()
+        repository.write("environments/products.yml", {"products": ["lumen", "ponstest"]})
+        repository.write("secrets/staging/mysql/ponstest_staging.sops.yaml", "# changed\n{}\n")
+        repository.write("secrets/prod/mysql/ponstest_prod.sops.yaml", "# changed\n{}\n")
+        repository.write("secrets/prod/postgres/ponstest_prod.sops.yaml", "# changed\n{}\n")
+        self.assertEqual(self.faults(repository), [])
+
+    def test_database_passwords_do_not_hide_another_environment(self):
+        repository = self.branch()
+        repository.write("secrets/staging/mysql/ponstest_staging.sops.yaml", "# changed\n{}\n")
+        repository.write("secrets/prod/mysql/ponstest_prod.sops.yaml", "# changed\n{}\n")
+        repository.write("environments/staging/config.yml", "# changed\n{}\n")
+        repository.write("secrets/prod/apps/pons-test.sops.yaml", "# changed\n{}\n")
+        self.assertEqual(
+            self.faults(repository),
+            ["this pull request changes both staging's and prod's files; one environment per pull request (FR-004)"],
+        )
+
     def test_the_first_pull_request_adds_both_environments(self):
         # Before PR 4, main had neither version file: adding both at once is how the environments begin.
         repository = Repository()
