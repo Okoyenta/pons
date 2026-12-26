@@ -1,0 +1,12 @@
+# Written by pons's deploy for {{ apps_plan.environment }} (spec 006, research.md R6); imported by /etc/caddy/Caddyfile.
+# The next deploy rewrites it: change environments/{{ apps_plan.environment }}/config.yml instead.
+{% for route in apps_plan.routes %}
+
+# {{ route.service }}
+http://{{ route.host }} {
+	bind 127.0.0.1
+	# An app's metrics are for the collector on the server, never through the tunnel.
+	respond /metrics* 404
+	reverse_proxy 127.0.0.1:{{ route.host_port }}
+}
+{% endfor %}

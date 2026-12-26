@@ -1,0 +1,195 @@
+# One environment's apps from its version file (spec 006, contracts/deploy.md, research.md R4). Staging deploys by
+# itself when its files change on main, or when release-merge merges the release bot's bump; prod only by hand: a
+# preview, then the owner's approval, then the same commit. Rolling back is reverting the version change and running
+# this again. Runbook: deploy-*, rollback-*, promotion-refused, registry-login.
+name: deploy
+run-name: deploy ${{ github.event_name == 'push' && 'staging' || inputs.environment }}
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - environments/staging/**
+      - secrets/staging/**
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which environment's apps
+        type: choice
+        required: true
+        default: staging
+        options: [staging, prod]
+
+permissions:
+  contents: read
+
+jobs:
+  # Needs no approval: staging deploys whenever its files on main change. It shows what would change, then applies.
+  staging:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.environment == 'staging')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      # main's head, not the commit that started the run: a queued run deploys what main says now.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+          timeout-minutes: 45
+
+      - name: Check the version files
+        run: python3 scripts/versions.py
+
+      - name: Show what would change
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh staging playbooks/deploy.yml --check --diff 2>&1 | tee "$RUNNER_TEMP/preview.log" || ran=$?
+          {
+            echo "### Staging at $(git rev-parse --short HEAD)"; echo
+            python3 scripts/apps_plan.py --summary staging; echo
+            echo "### What would change"; echo
+            python3 scripts/run_report.py "$RUNNER_TEMP/preview.log" || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+      - name: Deploy
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          # Opens secrets/staging/ for this run only.
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh staging playbooks/deploy.yml --diff 2>&1 | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          { echo "### What changed"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+  # In `staging`, which holds the same servers' credentials and needs no approval, so that the owner reads this before
+  # approving `apply`. It holds no age key of prod and reads no secret.
+  preview:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.environment == 'prod'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+          timeout-minutes: 30
+
+      - name: Record the commit the owner approves
+        id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # contracts/versions.md: every prod digest has run in staging on main.
+      - name: Check the version files, and that prod runs only what staging has run
+        run: |
+          python3 scripts/versions.py
+          python3 scripts/versions.py --promotion
+
+      - name: Show what would change
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh prod playbooks/deploy.yml --check --diff 2>&1 | tee "$RUNNER_TEMP/preview.log" || ran=$?
+          {
+            echo "### Prod at $(git rev-parse --short HEAD)"; echo
+            python3 scripts/apps_plan.py --summary prod; echo
+            echo "### What would change"; echo
+            python3 scripts/run_report.py "$RUNNER_TEMP/preview.log" || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+  apply:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: prod
+    # No queue: it may wait for the owner's approval, and a waiting job would hold up every run behind it, staging's
+    # deploys included. scripts/run-playbook.sh takes the servers' run lock instead (research.md R1).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preview.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+          timeout-minutes: 45
+
+      # What the owner approved is the preview of that commit: a later change to prod's files needs its own preview.
+      - name: Refuse if prod's files changed on main since the preview
+        env:
+          PREVIEWED: ${{ needs.preview.outputs.commit }}
+        run: |
+          git fetch --quiet origin main
+          if ! git diff --quiet "$PREVIEWED" FETCH_HEAD -- environments/prod secrets/prod; then
+            echo "::error::environments/prod/ or secrets/prod/ changed on main after the preview. Start a new deploy."
+            exit 1
+          fi
+
+      - name: Check again that prod runs only what staging has run
+        run: python3 scripts/versions.py --promotion
+
+      - name: Deploy the previewed commit
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          # Opens secrets/prod/ for this run only.
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh prod playbooks/deploy.yml --diff 2>&1 | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          { echo "### What changed in prod"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"

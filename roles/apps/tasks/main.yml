@@ -1,0 +1,38 @@
+# One environment's apps on one server (spec 006, research.md R4, data-model.md "Deploy run"). In this order, on both
+# servers at once: every server finishes a step before any starts the next, and a failure anywhere stops both
+# (any_errors_fatal), so a failed migration leaves the old containers running everywhere. Nothing is rolled back.
+- name: Know this server and its part of the plan
+  ansible.builtin.set_fact:
+    apps_server: "{{ group_names | select('match', '^role_') | first | regex_replace('^role_', '') }}"
+    apps_plan: "{{ hostvars['localhost'].apps_plan }}"
+
+- name: Know this server's containers
+  ansible.builtin.set_fact:
+    apps_here: "{{ apps_plan.containers | selectattr('server', '==', apps_server) | list }}"
+    apps_migrations_here: "{{ apps_plan.migrations | selectattr('server', '==', apps_server) | list }}"
+
+- name: Log in to the registry
+  ansible.builtin.import_tasks: login.yml
+
+- name: Write the project and its environment files
+  ansible.builtin.import_tasks: render.yml
+
+- name: Fetch the images and check them
+  ansible.builtin.import_tasks: pull.yml
+
+- name: Run the database changes first
+  ansible.builtin.import_tasks: migrate.yml
+
+- name: Start what changed and wait until healthy
+  ansible.builtin.import_tasks: up.yml
+
+- name: Route the APIs' addresses
+  ansible.builtin.import_tasks: routes.yml
+  when: apps_server == 'app'
+
+- name: Check that each API answers
+  ansible.builtin.import_tasks: smoke.yml
+  when: apps_server == 'app'
+
+- name: List what must run here
+  ansible.builtin.import_tasks: expected.yml

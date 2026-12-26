@@ -1,0 +1,41 @@
+# Every image by its digest, before anything starts (research.md R4 step 4). Refused before any change: an image that
+# is not for arm64 (FR-017), and an app container with no health check of its own or from the configuration (FR-014).
+- name: Fetch each image by its digest
+  community.docker.docker_image_pull:
+    name: "{{ item }}"
+    platform: linux/arm64
+  loop: >-
+    {{ (apps_here | map(attribute='reference') | list
+        + apps_migrations_here | map(attribute='reference') | list) | unique }}
+  when: not ansible_check_mode
+
+- name: Read each image's platform and health check
+  community.docker.docker_image_info:
+    name: "{{ apps_here | map(attribute='reference') | unique | list }}"
+  register: apps_images
+  when: apps_here | length > 0 and not ansible_check_mode
+
+- name: Refuse an image that is not for arm64
+  ansible.builtin.assert:
+    that: item.Architecture == 'arm64'
+    fail_msg: "{{ item.RepoDigests | first | default(item.Id) }} is for {{ item.Architecture }}, not arm64: nothing was changed"
+    quiet: true
+  loop: "{{ apps_images.images | default([]) }}"
+  loop_control:
+    label: "{{ item.RepoDigests | first | default(item.Id) }}"
+  when: not ansible_check_mode
+
+- name: Refuse a container with no health check
+  ansible.builtin.assert:
+    that: >-
+      item.health
+      or (apps_images.images | selectattr('RepoDigests', 'contains', item.reference) | map(attribute='Config.Healthcheck')
+          | select | list | length > 0)
+    fail_msg: >-
+      {{ item.service }}: its image has no HEALTHCHECK and environments/{{ apps_plan.environment }}/config.yml gives it
+      no health; nothing was changed
+    quiet: true
+  loop: "{{ apps_here }}"
+  loop_control:
+    label: "{{ item.service }}"
+  when: not ansible_check_mode

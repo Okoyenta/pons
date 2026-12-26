@@ -1,0 +1,9 @@
+# terra's docs/pons/image-registry.md: the token goes through Docker's API, never a command line, and is stored only in
+# root's Docker credential file. Read on the runner by playbooks/deploy.yml; nothing here in a preview.
+- name: Log this server in to the registry
+  community.docker.docker_login:
+    registry_url: "{{ hostvars['localhost'].apps_registry.registry }}"
+    username: "{{ hostvars['localhost'].apps_registry.username }}"
+    password: "{{ hostvars['localhost'].apps_registry.token }}"
+  no_log: true
+  when: apps_here | length > 0 and not ansible_check_mode

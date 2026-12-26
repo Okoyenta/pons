@@ -1,0 +1,61 @@
+# research.md R4 step 6: Compose recreates only what changed, and waits until every container is healthy, at most the
+# longest wait its configuration gives. A container that never becomes healthy fails the run, by name; nothing is
+# rolled back (constitution II): rolling back is reverting the version change and deploying again.
+- name: Start what changed, and name any container that is not healthy
+  when: apps_here | length > 0 and not ansible_check_mode
+  block:
+    - name: Start what changed, and wait until every container is healthy
+      community.docker.docker_compose_v2:
+        project_src: "{{ apps_plan.folder }}"
+        state: present
+        pull: never
+        remove_orphans: true
+        wait: true
+        wait_timeout: "{{ apps_here | map(attribute='wait') | max }}"
+      register: apps_up
+  rescue:
+    - name: Read each container's state
+      ansible.builtin.command:
+        argv:
+          - docker
+          - ps
+          - --all
+          - --filter
+          - label=com.docker.compose.project={{ apps_plan.project }}
+          - --format
+          - '{% raw %}{{.Label "com.docker.compose.service"}}: {{.Status}}{% endraw %}'
+      register: apps_states
+      changed_when: false
+      failed_when: false
+
+    - name: Stop, naming the containers that are not healthy (nothing is rolled back)
+      ansible.builtin.fail:
+        msg: >-
+          up: {{ apps_states.stdout_lines | reject('search', '\\(healthy\\)') | join('; ') or 'Compose failed' }}
+          on {{ apps_server }}; the containers that changed are running the new version (runbook deploy-failed)
+
+- name: Say which containers were replaced
+  ansible.builtin.debug:
+    msg: >-
+      {{ apps_up.actions | default([]) | selectattr('status', 'in', ['Creating', 'Recreating', 'Recreate', 'Create'])
+         | map(attribute='id') | unique | join(', ') or 'none' }}
+  when: apps_here | length > 0 and not ansible_check_mode
+
+# No container of this environment is left here: stop the project, then remove its folder.
+- name: See whether this environment had containers here
+  ansible.builtin.stat:
+    path: "{{ apps_plan.folder }}/compose.yml"
+  register: apps_old_project
+  when: apps_here | length == 0
+
+- name: Stop and remove them
+  community.docker.docker_compose_v2:
+    project_src: "{{ apps_plan.folder }}"
+    state: absent
+  when: apps_here | length == 0 and apps_old_project.stat.exists and not ansible_check_mode
+
+- name: Remove the project's folder
+  ansible.builtin.file:
+    path: "{{ apps_plan.folder }}"
+    state: absent
+  when: apps_here | length == 0

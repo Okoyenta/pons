@@ -1,0 +1,11 @@
+# Apps (spec 006, data-model.md "On the servers"). The plan itself comes from scripts/apps_plan.py, on the runner.
+apps_metrics_folder: /var/lib/pons/metrics
+apps_sites_folder: /etc/caddy/sites
+apps_caddyfile: /etc/caddy/Caddyfile
+# A migration runs as a one-off container with this limit (research.md R11).
+apps_migrate_memory: 64m
+# How often the smoke check asks each API, after Compose has seen it healthy.
+apps_smoke_tries: 6
+apps_smoke_delay: 5
+# What a healthy API's /health holds (terra's monitor expects the same).
+apps_health_ok: '"status"\s*:\s*"ok"'

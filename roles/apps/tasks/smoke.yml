@@ -1,0 +1,29 @@
+# research.md R4 step 7: each API answers through the proxy, as the tunnel would ask: status 200 and "status":"ok".
+- name: Ask each API for its health through the proxy
+  ansible.builtin.uri:
+    url: http://127.0.0.1/health
+    headers:
+      Host: "{{ item.host }}"
+    return_content: true
+    status_code: [-1, 200, 404, 500, 502, 503, 504]
+  register: apps_smoke
+  until: apps_smoke.status == 200 and apps_smoke.content | default('') is search(apps_health_ok)
+  retries: "{{ apps_smoke_tries }}"
+  delay: "{{ apps_smoke_delay }}"
+  failed_when: false
+  loop: "{{ apps_plan.routes }}"
+  loop_control:
+    label: "{{ item.host }}"
+  when: not ansible_check_mode
+
+- name: Stop if an API does not answer, naming it
+  ansible.builtin.fail:
+    msg: >-
+      {{ item.item.service }}: {{ item.item.host }}/health answered {{ item.status | default('nothing') }}, not 200 with
+      "status":"ok"; its new containers are running (runbook deploy-failed)
+  loop: "{{ apps_smoke.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.host }}"
+  when: >-
+    item is not skipped
+    and not (item.status | default(0) == 200 and item.content | default('') is search(apps_health_ok))

@@ -1,0 +1,76 @@
+# Database changes before the switch (research.md R4 step 5, data-model.md "Deploy run" migrated): for each app whose
+# migration image changed, its command once, as a one-off container with the new image and the new environment file.
+# A marker per app holds the digest whose migration passed, so a failed one runs again on the next deploy. A failure
+# stops the play on every server before any container is replaced (any_errors_fatal): the old version keeps running.
+- name: Read which digest each app's database was last migrated to
+  ansible.builtin.slurp:
+    src: "{{ apps_plan.folder }}/{{ item.app }}.migrated"
+  register: apps_migrated
+  failed_when: false
+  loop: "{{ apps_migrations_here }}"
+  loop_control:
+    label: "{{ item.app }}"
+
+- name: Start with no migration to run
+  ansible.builtin.set_fact:
+    apps_to_migrate: []
+
+- name: Know which apps need their migration
+  ansible.builtin.set_fact:
+    apps_to_migrate: "{{ apps_to_migrate + [item.item] }}"
+  loop: "{{ apps_migrated.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.app }}"
+  when: (item.content | default('') | b64decode | trim) != item.item.digest
+
+- name: Say which migrations a deploy would run
+  ansible.builtin.debug:
+    msg: "{{ apps_to_migrate | map(attribute='app') | join(', ') or 'none' }}"
+  when: apps_migrations_here | length > 0
+
+# The container's output is never shown: the app may print its environment, and run logs are public
+# (contracts/deploy.md). Only the app, the image and the exit code; the runbook says how to see the output privately.
+- name: Run each changed app's migration
+  community.docker.docker_container:
+    name: "{{ apps_plan.project }}-{{ item.app }}-migrate"
+    image: "{{ item.reference }}"
+    command: "{{ item.command }}"
+    env_file: "{{ apps_plan.folder }}/{{ item.service }}.env"
+    networks:
+      - name: "{{ apps_plan.network }}"
+    memory: "{{ apps_migrate_memory }}"
+    detach: false
+    cleanup: true
+    output_logs: true
+    pull: never
+    state: started
+  register: apps_migration
+  failed_when: false
+  no_log: true
+  loop: "{{ apps_to_migrate }}"
+  loop_control:
+    label: "{{ item.app }}"
+  when: not ansible_check_mode
+
+- name: Stop if a migration failed, naming the app (the old version keeps running)
+  ansible.builtin.fail:
+    msg: >-
+      {{ item.item.app }}: its migration ({{ item.item.command | join(' ') }}, {{ item.item.image }}
+      {{ item.item.digest[7:19] }}) failed with exit code {{ item.status | default('unknown') }}; no container was
+      replaced (runbook deploy-migration-failed)
+  loop: "{{ apps_migration.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.app }}"
+  when: not ansible_check_mode and (item.failed | default(false) or item.status | default(1) != 0)
+
+- name: Record each migration that passed
+  ansible.builtin.copy:
+    content: "{{ item.digest }}\n"
+    dest: "{{ apps_plan.folder }}/{{ item.app }}.migrated"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ apps_to_migrate }}"
+  loop_control:
+    label: "{{ item.app }}"
+  when: not ansible_check_mode

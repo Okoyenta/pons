@@ -1,0 +1,154 @@
+# One environment's apps on production's servers (spec 006, contracts/deploy.md, research.md R4). Started by the deploy
+# workflow: staging by itself from main, prod by hand after the owner's approval. Runbook entries: deploy-*,
+# rollback-*, registry-login, product-*.
+#
+# Driven only by environments/<target>/config.yml and versions.yml, the target's secrets and the database model. A
+# preview (--check) reads no secret: it shows the Compose files, routes and lists that would change, and says that
+# environment files are not compared. Nothing is rolled back: a failure is fixed by a revert and a new deploy.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target and its files, and read what the run needs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    apps_root: "{{ playbook_dir }}/.."
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that: target in ['staging', 'prod']
+        fail_msg: "target: {{ target }} is not allowed. Use staging or prod."
+        quiet: true
+
+    # contracts/versions.md: the files' schema, and for prod that every digest has run in staging on main.
+    - name: Check the version files and configuration
+      ansible.builtin.command:
+        argv: [python3, "{{ apps_root }}/scripts/versions.py", "{{ apps_root }}"]
+      changed_when: false
+      # Reads only: a preview runs it too.
+      check_mode: false
+
+    - name: Check that prod runs only what staging has run
+      ansible.builtin.command:
+        argv: [python3, "{{ apps_root }}/scripts/versions.py", --promotion, "{{ apps_root }}"]
+      changed_when: false
+      # Reads only: a preview runs it too.
+      check_mode: false
+      when: target == 'prod'
+
+    - name: Know what this environment runs
+      ansible.builtin.set_fact:
+        apps_plan: >-
+          {{ lookup('ansible.builtin.pipe', 'python3 ' ~ apps_root ~ '/scripts/apps_plan.py ' ~ target ~ ' '
+                    ~ apps_root) | from_json }}
+
+    - name: Show it
+      ansible.builtin.debug:
+        msg: >-
+          {{ apps_plan.containers | map(attribute='service') | zip(apps_plan.containers | map(attribute='version'))
+             | map('join', ' version ') | list or ['no app in ' ~ target] }}
+
+    # From here on the run reads secrets: never in a preview, and each task no_log. Only this environment's age key is
+    # in the job, so only its files open (research.md R7).
+    - name: Read the registry's login from the vault
+      ansible.builtin.command:
+        argv: [python3, "{{ apps_root }}/scripts/read_secret.py", "{{ target }}", pons-registry-fetch]
+      register: apps_registry_read
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when: apps_plan.containers | length > 0 and not ansible_check_mode
+
+    # Its error lines name the secret and the cloud's status, never a value (scripts/read_secret.py).
+    - name: Stop if the registry's login could not be read
+      ansible.builtin.fail:
+        msg: "{{ apps_registry_read.stderr_lines[-3:] | join(' / ') }} (runbook registry-login)"
+      when: apps_plan.containers | length > 0 and not ansible_check_mode and apps_registry_read.rc != 0
+
+    - name: Keep the registry's login
+      ansible.builtin.set_fact:
+        apps_registry: "{{ apps_registry_read.stdout | from_json }}"
+      no_log: true
+      when: apps_plan.containers | length > 0 and not ansible_check_mode
+
+    # terra's docs/pons/image-registry.md: registry, username, token.
+    - name: Check the login is for the registry the version files name
+      ansible.builtin.assert:
+        that:
+          - apps_registry.registry == registry_host
+          - apps_registry.username is string and apps_registry.username | length > 0
+          - apps_registry.token is string and apps_registry.token | length > 0
+        fail_msg: >-
+          pons-registry-fetch is missing a field or names another registry than registry_host; values are not shown
+          (runbook registry-login)
+        quiet: true
+      no_log: true
+      when: apps_plan.containers | length > 0 and not ansible_check_mode
+
+    # data-model.md "App configuration": DATABASE_URL for <product>_<env>, with that login's password.
+    - name: Open each app's database password
+      ansible.builtin.set_fact:
+        apps_database_passwords: >-
+          {{ apps_database_passwords | default({}) | combine({item: (lookup('community.sops.sops',
+               apps_root ~ '/secrets/' ~ target ~ '/mysql/' ~ item ~ '_' ~ target ~ '.sops.yaml') | from_yaml).password}) }}
+      loop: "{{ apps_plan.containers | map(attribute='database') | select | unique | list }}"
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Open each app's secrets file
+      ansible.builtin.set_fact:
+        apps_secret_files: >-
+          {{ apps_secret_files | default({}) | combine({item: lookup('community.sops.sops',
+               apps_root ~ '/secrets/' ~ target ~ '/apps/' ~ item ~ '.sops.yaml') | from_yaml}) }}
+      loop: >-
+        {{ apps_plan.containers | selectattr('secrets') | map(attribute='app') | unique | list }}
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Stop if a secret an app names is not in its file
+      ansible.builtin.assert:
+        that: item.secrets | difference(apps_secret_files[item.app] | default({}) | list) | length == 0
+        fail_msg: >-
+          {{ item.service }}: secrets/{{ target }}/apps/{{ item.app }}.sops.yaml lacks
+          {{ item.secrets | difference(apps_secret_files[item.app] | default({}) | list) | join(', ') }}
+        quiet: true
+      loop: "{{ apps_plan.containers | selectattr('secrets') | list }}"
+      loop_control:
+        label: "{{ item.service }}"
+      when: not ansible_check_mode
+
+    - name: Put each container's secret values together
+      ansible.builtin.set_fact:
+        apps_secret_env: >-
+          {{ apps_secret_env | default({}) | combine({item.service:
+               dict(item.secrets | zip(item.secrets | map('extract', apps_secret_files[item.app] | default({}))
+                                                     | map('string')))
+               | combine({'DATABASE_URL': 'mysql://' ~ item.database ~ '_' ~ target ~ ':'
+                                          ~ apps_database_passwords[item.database] | urlencode ~ '@'
+                                          ~ mysql_address ~ ':' ~ mysql_port ~ '/' ~ item.database ~ '_' ~ target}
+                         if item.database else {})}) }}
+      loop: "{{ apps_plan.containers }}"
+      loop_control:
+        label: "{{ item.service }}"
+      no_log: true
+      when: not ansible_check_mode
+
+    # One line per setting in an environment file: a line break would start another.
+    - name: Refuse a secret value with a line break
+      ansible.builtin.assert:
+        that: >-
+          apps_secret_env.values() | map('dict2items') | flatten | map(attribute='value')
+          | select('search', '[\r\n]') | list | length == 0
+        fail_msg: a secret value holds a line break, which an environment file cannot; values are not shown
+        quiet: true
+      no_log: true
+      when: not ansible_check_mode and apps_secret_env is defined
+
+- name: Deploy on both servers, a step at a time
+  hosts: role_app:role_workers
+  become: true
+  any_errors_fatal: true
+  roles:
+    - apps

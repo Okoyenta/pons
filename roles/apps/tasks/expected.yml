@@ -1,0 +1,15 @@
+# research.md R8: the containers that must run here, for ServiceDown and ServiceRestarting (spec 003). None: no file.
+- name: List this environment's containers that must run here
+  ansible.builtin.template:
+    src: expected.prom.j2
+    dest: "{{ apps_metrics_folder }}/apps-{{ apps_plan.environment }}.prom"
+    owner: root
+    group: root
+    mode: "0644"
+  when: apps_here | length > 0
+
+- name: Remove the list, with no container here
+  ansible.builtin.file:
+    path: "{{ apps_metrics_folder }}/apps-{{ apps_plan.environment }}.prom"
+    state: absent
+  when: apps_here | length == 0

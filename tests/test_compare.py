@@ -1,5 +1,5 @@
-"""scripts/compare.sh: the server base, then monitoring, the databases and the backups; a playbook that could not be
-compared wins."""
+"""scripts/compare.sh: the server base, then monitoring, the databases, the backups, each environment's apps and the
+images the registry must keep; a playbook that could not be compared wins."""
 
 import os
 import shutil
@@ -71,12 +71,31 @@ class Compare(unittest.TestCase):
             other = next(line for line in out.splitlines() if line.startswith(f"ran playbooks/{name}.yml"))
             self.assertNotIn("scope", other)
 
+    def test_each_environments_apps_then_the_protected_images(self):
+        code, out, report = self.run_compare()
+        self.assertEqual(code, 0)
+        lines = [line for line in out.splitlines() if line.startswith("ran ")]
+        self.assertEqual(
+            lines[-3:],
+            [
+                "ran playbooks/deploy.yml --check --diff --extra-vars target=staging",
+                "ran playbooks/deploy.yml --check --diff --extra-vars target=prod",
+                "ran playbooks/protected-images.yml --check --diff",
+            ],
+        )
+        for name in ("deploy-staging", "deploy-prod", "protected-images"):
+            self.assertIn(f"#### {name}", report)
+        self.assertEqual(self.run_compare(CODE_DEPLOY="3")[0], 3)
+        self.assertEqual(self.run_compare(**{"CODE_PROTECTED-IMAGES": "3"})[0], 3)
+
     def test_uat_has_no_monitoring_or_databases(self):
         code, out, report = self.run_compare("uat", CODE_MONITORING="1", CODE_DATABASES="1", CODE_BACKUPS="1")
         self.assertEqual(code, 0)
         self.assertNotIn("monitoring", out + report)
         self.assertNotIn("databases", out + report)
         self.assertNotIn("backups", out + report)
+        self.assertNotIn("deploy", out + report)
+        self.assertNotIn("protected", out + report)
 
     def test_differences_in_any(self):
         self.assertEqual(self.run_compare(CODE_SERVER="3")[0], 3)

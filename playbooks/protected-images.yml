@@ -1,0 +1,57 @@
+# Every image the registry's clean-up must keep can still be fetched (spec 006 FR-025, research.md R9,
+# contracts/registry-cleanup.md). Run by scripts/compare.sh, so daily by `drift`; reads and changes nothing on the
+# servers: `docker manifest inspect` on `app`, with the login the deploy stored. A missing image is reported as a
+# difference (a task that "changed"). Runbook: image-not-protected.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Know which images the clean-up must keep
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: List them from main's version files
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/../scripts/versions.py", --protected]
+      register: protected_list
+      changed_when: false
+      check_mode: false
+
+    - name: Keep them
+      ansible.builtin.set_fact:
+        protected_images: "{{ protected_list.stdout_lines | map('split') | list }}"
+
+- name: Ask the registry for each
+  hosts: role_app
+  gather_facts: false
+  become: true
+  vars:
+    protected_images: "{{ hostvars['localhost'].protected_images }}"
+  tasks:
+    - name: Ask for each image's manifest
+      ansible.builtin.command:
+        argv: [docker, manifest, inspect, "{{ item[3] }}"]
+      register: protected_answers
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      loop: "{{ protected_images }}"
+      loop_control:
+        label: "{{ item[:3] | join(' ') }}"
+
+    - name: An image the clean-up must keep cannot be fetched
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.item[:3] | join(' ') }} {{ item.item[3] }}: not fetchable (exit {{ item.rc }})
+          (runbook image-not-protected)
+      changed_when: true
+      loop: "{{ protected_answers.results | default([]) | rejectattr('rc', '==', 0) | list }}"
+      loop_control:
+        label: "{{ item.item[:3] | join(' ') }}"
+
+    - name: Say how many were found
+      ansible.builtin.debug:
+        msg: >-
+          {{ protected_answers.results | default([]) | selectattr('rc', '==', 0) | list | length }} of
+          {{ protected_images | length }} protected images can be fetched
