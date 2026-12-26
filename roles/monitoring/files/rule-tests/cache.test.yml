@@ -12,6 +12,13 @@ tests:
       - eval_time: 4m
         alertname: CacheNotAnswering
         exp_alerts: []
+      - eval_time: 10m
+        alertname: CacheNotAnswering
+        exp_alerts:
+          - exp_labels: {severity: critical, job: cache, env: prod, service: valkey, server: workers}
+            exp_annotations:
+              summary: The prod cache does not answer the metrics login on workers.
+              runbook: cache-not-answering
       - eval_time: 5m
         alertname: CacheNotAnswering
         exp_alerts:
@@ -19,7 +26,8 @@ tests:
             exp_annotations:
               summary: The prod cache does not answer the metrics login on workers.
               runbook: cache-not-answering
-      - eval_time: 10m
+      # Staging stops answering at minute 6, so it fires at minute 11.
+      - eval_time: 11m
         alertname: CacheNotAnswering
         exp_alerts:
           - exp_labels: {severity: critical, job: cache, env: prod, service: valkey, server: workers}

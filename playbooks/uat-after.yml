@@ -125,7 +125,7 @@
             quiet: true
 
         # FR-007 (quickstart.md step 1): uat's network has no path to production's.
-        - name: uat cannot reach prod's cache
+        - name: The test server cannot reach prod's cache
           ansible.builtin.command:
             cmd: timeout 5 bash -c '</dev/tcp/{{ prod_private_addresses.workers }}/6380'
           register: test_prod_cache
