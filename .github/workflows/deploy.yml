@@ -19,6 +19,10 @@ on:
         required: true
         default: staging
         options: [staging, prod]
+      proof:
+        description: "After the staging deploy, prove staging cannot reach prod (staging only; SC-009)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -192,4 +196,48 @@ jobs:
           scripts/run-playbook.sh prod playbooks/deploy.yml --diff 2>&1 | tee "$RUNNER_TEMP/apply.log" || ran=$?
           { echo "### What changed in prod"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
             >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+  # quickstart Step 13: from inside the staging test container, prod's API and database refused (SC-009). In `staging`,
+  # in the servers' queue; it reads no secret and changes nothing (playbooks/deploy-proof.yml).
+  proof:
+    needs: staging
+    if: inputs.proof && inputs.environment == 'staging'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+          timeout-minutes: 20
+
+      - name: Prove staging cannot reach prod
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh staging playbooks/deploy-proof.yml 2>&1 | tee "$RUNNER_TEMP/proof.log" || ran=$?
+          {
+            echo "### Staging cannot reach prod"
+            echo
+            echo "| Case | Expected | Result |"
+            echo "|---|---|---|"
+            grep -o 'PROOF | [^"]*' "$RUNNER_TEMP/proof.log" | sed 's/^PROOF //; s/$/ |/' || true
+          } >> "$GITHUB_STEP_SUMMARY"
           exit "$ran"

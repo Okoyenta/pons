@@ -27,3 +27,13 @@ fabrica's guide, "The runtime contract with pons", with these corrections. A fab
 | `5` | good, same as `2` with a new label | never deployed to staging: refused promotion |
 
 API by default, worker with `worker`, `migrate` with `migrate`. `/health` reports the release. Under 64 MB each.
+
+Every release also carries a `probe` command, for the isolation proof (SC-009, `playbooks/deploy-proof.yml`), run by
+`docker exec` inside the staging API container. It prints one word (`connected` or `refused`) and never a value:
+
+| Command | Does | Exit |
+|---|---|---|
+| `probe connect <host> <port>` | opens a TCP connection, 3-second timeout | 0 connected, 1 refused or timed out |
+| `probe login <database>` | connects with `DATABASE_URL`'s user, password and server to `<database>` instead | 0 logged in, 1 refused |
+
+Anything else, or bad arguments: exit 2.
