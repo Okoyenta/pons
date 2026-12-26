@@ -220,7 +220,7 @@ before they are recorded.
 |---|---|---|
 | O1 | Repository setting: fork workflows need approval for first-time contributors only; record in `docs/github-settings.md` | before PR 4 |
 | O2 | Approve the uat run of PRs 1 and 2, then each production run, each drill, each prod deploy, and the removal | as they come |
-| O3 | Ask fabrica for the release bot and the `pons-test` releases; ask terra for the clean-up change | now |
+| O3 | Ask fabrica for the release bot and the `pons-test` releases; ask terra for the clean-up change | now. terra done 2026-12-26: clean-up keeps what pons names (terra #108), proofs 7 and 12 recorded (terra #116, after the publisher policy fixes #110, #111, #115). fabrica: open |
 | O4 | Open the `passwords` run for `ponstest`, and later merge the removal | PR 6, PR 10 |
 
 ## Sources
