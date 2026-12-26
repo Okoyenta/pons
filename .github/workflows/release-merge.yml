@@ -1,0 +1,41 @@
+# Merges fabrica's release bot's staging bump once `checks` has passed on it, then starts staging's deploy (spec 006,
+# research.md R2, contracts/deploy.md). The rule is environments/release.yml on main: the bot's pull request, changing
+# environments/staging/versions.yml and nothing else, checks passed on its newest commit. Anything else is skipped,
+# with the reason in the summary. GitHub's own auto-merge cannot be limited to one author and one file.
+#
+# It follows `checks` like uat-required: GitHub uses main's copy of this file, and the token here can write, also for
+# a fork's pull request. So NEVER check out or run the pull request's code: scripts/release_merge.py reads it through
+# the API only. No environment and no server credential: a merge reaches no server; the deploy it starts asks for its
+# own.
+name: release-merge
+
+on:
+  workflow_run:
+    workflows: [checks]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: release-merge-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # main's own scripts and rule, not the pull request's.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Merge the release bot's bump, or say why not
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_merge.py

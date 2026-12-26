@@ -1,0 +1,5 @@
+# The release bot's rule (spec 006, research.md R2, data-model.md "Release rule"). release-merge merges a pull request
+# by itself only when its author is bot and it changes file and nothing else; checks refuses a bot pull request that
+# changes anything else. bot: fabrica's GitHub App, "<name>[bot]", once fabrica has made it; until then none.
+bot: null
+file: environments/staging/versions.yml

@@ -21,6 +21,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The promotion check reads staging's version file through main's whole history (spec 006, research.md R3).
+          fetch-depth: 0
 
       - uses: ./.github/actions/setup
         with:

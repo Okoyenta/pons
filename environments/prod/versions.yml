@@ -1,0 +1,7 @@
+# The exact image each app runs in prod (spec 006, contracts/versions.md). Changed only by promotions, which copy a
+# digest staging has run from environments/staging/versions.yml, and by reverts. The digest decides what runs; version
+# is for people. Keyed by image, a name of registry_repositories:
+#   images:
+#     pons-test: { version: "2", digest: "sha256:<64 hex digits>" }
+# Rolling back is reverting the commit that changed this file. Checked by scripts/versions.py.
+images: {}

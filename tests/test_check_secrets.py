@@ -15,6 +15,8 @@ import check_secrets
 ENVIRONMENTS = ("staging", "prod", "shared", "dev")
 # Spec 004: one file per database password, under secrets/<env>/<engine>/ (research.md R2).
 FOLDER_ENVIRONMENTS = ("staging", "prod", "shared")
+# Spec 006: one file per app, under secrets/<env>/apps/, staging and prod only (data-model.md "App secrets").
+APP_ENVIRONMENTS = ("staging", "prod")
 VALUE = "made-up-value-for-tests"
 
 
@@ -35,7 +37,15 @@ class CheckSecrets(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
 
-    def rules(self, changed=None, leave_out=(), folders=FOLDER_ENVIRONMENTS, folder_keys=None):
+    def rules(
+        self,
+        changed=None,
+        leave_out=(),
+        folders=FOLDER_ENVIRONMENTS,
+        folder_keys=None,
+        apps=APP_ENVIRONMENTS,
+        app_keys=None,
+    ):
         lines = ["creation_rules:"]
         for e in ENVIRONMENTS:
             if e not in leave_out:
@@ -45,6 +55,10 @@ class CheckSecrets(unittest.TestCase):
         for e in folders:
             names = (folder_keys or {}).get(e, (changed or {}).get(e, (e, "recovery")))
             lines.append(f"  - path_regex: ^secrets[/\\\\]{e}[/\\\\](mysql|postgres)[/\\\\][a-z0-9_]+\\.sops\\.yaml$")
+            lines.append(f"    age: {','.join(self.keys[n] for n in names)}")
+        for e in apps:
+            names = (app_keys or {}).get(e, (changed or {}).get(e, (e, "recovery")))
+            lines.append(f"  - path_regex: ^secrets[/\\\\]{e}[/\\\\]apps[/\\\\][a-z][a-z0-9-]*\\.sops\\.yaml$")
             lines.append(f"    age: {','.join(self.keys[n] for n in names)}")
         (self.root / ".sops.yaml").write_text("\n".join(lines) + "\n")
 
@@ -234,6 +248,47 @@ class CheckSecrets(unittest.TestCase):
     def test_password_rule_for_dev(self):
         self.rules(folders=(*FOLDER_ENVIRONMENTS, "dev"))
         self.assert_fault(".sops.yaml: a rule does not match exactly one environment's file, or repeats one")
+
+    def app_file(self, environment="prod", app="pons-test", keys=None):
+        """Encrypt an app's secrets as secrets/<environment>/apps/<app>.sops.yaml."""
+        return self.secret(
+            f"{environment}/apps/{app}", keys=keys, text=f"API_TOKEN: {VALUE}\n", environment=environment
+        )
+
+    def test_valid_app_files(self):
+        self.rules()
+        self.app_file("prod", "pons-test")
+        self.app_file("staging", "pons-test")
+        code, output = self.run_check()
+        self.assertEqual(code, 0, output)
+
+    def test_app_file_of_another_environment(self):
+        self.rules()
+        self.app_file("staging", keys=("prod", "recovery"))
+        self.assert_fault("secrets/staging/apps/pons-test.sops.yaml: not encrypted for the staging key")
+
+    def test_app_files_in_unknown_places(self):
+        self.rules()
+        for name in (
+            "shared/apps/x1.sops.yaml",
+            "dev/apps/x1.sops.yaml",
+            "prod/apps/Bad.sops.yaml",
+            "prod/apps/a/b.sops.yaml",
+        ):
+            path = self.root / "secrets" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x: 1\n")
+            self.assert_fault(f"secrets/{name}: not the secrets file of a known environment")
+            path.unlink()
+
+    def test_app_file_without_its_rule(self):
+        self.rules(apps=("staging",))
+        self.app_file("prod")
+        self.assert_fault(".sops.yaml: no rule for prod's app secrets files")
+
+    def test_app_rule_with_other_keys(self):
+        self.rules(app_keys={"staging": ("prod", "recovery")})
+        self.assert_fault(".sops.yaml: staging's app secrets files need the same keys as secrets/staging.sops.yaml")
 
     def test_every_listed_login_has_exactly_its_file(self):
         root = Path(tempfile.mkdtemp())

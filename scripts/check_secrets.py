@@ -4,9 +4,10 @@
 usage: scripts/check_secrets.py [repository folder]
 
 A file passes when its name belongs to an environment, every value is encrypted, and it can be opened
-by exactly that environment's key and the recovery key, as listed in .sops.yaml. Two kinds of file:
-secrets/<env>.sops.yaml, and since spec 004 one file per database password,
-secrets/<env>/<engine>/<login>.sops.yaml, which holds `password` and nothing else. Values are never
+by exactly that environment's key and the recovery key, as listed in .sops.yaml. Three kinds of file:
+secrets/<env>.sops.yaml; since spec 004 one file per database password,
+secrets/<env>/<engine>/<login>.sops.yaml, which holds `password` and nothing else; and since spec 006 one file per
+app and environment, secrets/<env>/apps/<app>.sops.yaml, staging and prod only. Values are never
 printed, only the names that lead to them. Exit 0: all good. 1: a fault. 2: wrong usage.
 """
 
@@ -22,6 +23,9 @@ ENVIRONMENTS = ("staging", "prod", "shared", "dev")
 # a new file. dev has no database.
 FOLDER_ENVIRONMENTS = ("staging", "prod", "shared")
 PASSWORD_FILE = re.compile(r"(staging|prod|shared)/(mysql|postgres)/[a-z0-9_]+\.sops\.yaml")
+# Spec 006 (data-model.md "App secrets"): an app's own secrets, per environment, made with the public keys only.
+APP_ENVIRONMENTS = ("staging", "prod")
+APP_FILE = re.compile(r"(staging|prod)/apps/[a-z][a-z0-9-]{1,30}\.sops\.yaml")
 ENCRYPTED = re.compile(r"ENC\[AES256_GCM,data:[^,\]]*,iv:[^,\]]+,tag:[^,\]]+,type:[a-z]+\]")
 READABLE_COMMENT = re.compile(r"(^|\s)#(?!ENC\[)")
 # Post-quantum keys only. Anyone can keep a copy of these files, the repository being public, and age
@@ -69,14 +73,15 @@ def readable_values(value, where=""):
 
 
 def read_rules(path):
-    """Return ({environment: its key}, recovery key, faults, environments with password files) from .sops.yaml."""
+    """Return ({environment: its key}, recovery key, faults, folders with rules) from .sops.yaml. A folder is an
+    environment (its password files) or <environment>/apps (its apps' files)."""
     config = load(path) if path.is_file() else None
     if config is None:
         return {}, None, [".sops.yaml: missing or not valid"], set()
     if set(config) != {"creation_rules"} or not isinstance(config["creation_rules"], list):
         return {}, None, [".sops.yaml: must hold creation_rules and nothing else"], set()
 
-    recipients, folders, faults = {}, {}, []
+    recipients, folders, apps, faults = {}, {}, {}, []
     for rule in config["creation_rules"]:
         if not isinstance(rule, dict) or set(rule) != {"path_regex", "age"}:
             faults.append(".sops.yaml: every rule must hold path_regex and age, and nothing else")
@@ -84,10 +89,14 @@ def read_rules(path):
         # The path accepts both slashes, so that SOPS finds the rule on Windows too.
         names = [e for e in ENVIRONMENTS if rule["path_regex"] == rf"^secrets[/\\]{e}\.sops\.yaml$"]
         folder = [e for e in FOLDER_ENVIRONMENTS if rule["path_regex"] == folder_rule(e)]
+        app = [e for e in APP_ENVIRONMENTS if rule["path_regex"] == app_rule(e)]
         keys = rule["age"].split(",") if isinstance(rule["age"], str) else rule["age"] or []
         keys = [str(key).strip() for key in keys]
         if folder and folder[0] not in folders:
             folders[folder[0]] = set(keys)
+            continue
+        if app and app[0] not in apps:
+            apps[app[0]] = set(keys)
             continue
         if not names or names[0] in recipients:
             faults.append(".sops.yaml: a rule does not match exactly one environment's file, or repeats one")
@@ -106,18 +115,29 @@ def read_rules(path):
         for e, keys in folders.items()
         if e in recipients and keys != recipients[e]
     ]
+    faults += [
+        f".sops.yaml: {e}'s app secrets files need the same keys as secrets/{e}.sops.yaml"
+        for e, keys in apps.items()
+        if e in recipients and keys != recipients[e]
+    ]
     if faults:
         return {}, None, faults, set()
     common = set.intersection(*recipients.values())
     if len(common) != 1 or len(set.union(*recipients.values())) != len(ENVIRONMENTS) + 1:
         return {}, None, [".sops.yaml: needs five different keys, with only the recovery key in every rule"], set()
     recovery = common.pop()
-    return {e: (keys - {recovery}).pop() for e, keys in recipients.items()}, recovery, [], set(folders)
+    with_rules = set(folders) | {f"{e}/apps" for e in apps}
+    return {e: (keys - {recovery}).pop() for e, keys in recipients.items()}, recovery, [], with_rules
 
 
 def folder_rule(environment):
     """The path_regex of an environment's password files, accepting both slashes as the other rules do."""
     return rf"^secrets[/\\]{environment}[/\\](mysql|postgres)[/\\][a-z0-9_]+\.sops\.yaml$"
+
+
+def app_rule(environment):
+    """The path_regex of an environment's app secrets files (spec 006)."""
+    return rf"^secrets[/\\]{environment}[/\\]apps[/\\][a-z][a-z0-9-]*\.sops\.yaml$"
 
 
 def check_file(path, name, environment, keys, recovery):
@@ -172,7 +192,11 @@ def check(root):
         if environment is None and PASSWORD_FILE.fullmatch(inside):
             environment = inside.split("/", 1)[0]
             if recovery is not None and environment not in folders:
-                missing_rules.add(environment)
+                missing_rules.add(f"{environment}'s password files")
+        elif environment is None and APP_FILE.fullmatch(inside):
+            environment = inside.split("/", 1)[0]
+            if recovery is not None and f"{environment}/apps" not in folders:
+                missing_rules.add(f"{environment}'s app secrets files")
         if environment is None:
             faults.append(f"{name}: not the secrets file of a known environment")
         elif path.is_symlink():
@@ -181,7 +205,7 @@ def check(root):
             faults += check_file(path, name, environment, keys, recovery)
         elif not isinstance((load(path) or {}).get("sops"), dict):
             faults.append(f"{name}: not encrypted")
-    faults += [f".sops.yaml: no rule for {e}'s password files" for e in sorted(missing_rules)]
+    faults += [f".sops.yaml: no rule for {kind}" for kind in sorted(missing_rules)]
     faults += password_file_faults(root, [p.relative_to(root).as_posix() for p in files])
     return faults
 
