@@ -69,7 +69,9 @@ Changing the servers:
 - **`cache`** sets up one environment's Valkey cache (`target`: `staging` or `prod`) on `workers` from
   `playbooks/cache.yml`: Compose project `cache-<env>`, a memory ceiling, no data on disk, one login per product
   limited to its own keys, open to `app` only. It shows a preview and waits for approval for `prod`. A changed setting
-  or login restarts the store, empty ([runbook](docs/runbook.md#cache-product-add)).
+  or login restarts the store, empty ([runbook](docs/runbook.md#cache-product-add)). `proof` proves a store with two
+  temporary logins; `drill` (`fill`, `down`) rehearses a full and a stopped staging store; target `dev` with `proof`
+  checks that dev cannot connect ([runbook](docs/runbook.md#cache-proof-and-drills)).
 - **`backups`** installs the nightly copies for one `target` (`prod` or `staging`) from `playbooks/backups.yml`:
   `pons-backup` and its timers on `workers`, which copy every database of the target to its R2 store from 02:00 UTC
   and report to their outside checks; prod's also run the restore drill on the 1st of each month. It shows a preview
@@ -95,7 +97,7 @@ Runs that change the same servers never overlap: they wait in one queue, and job
 lock on the servers instead, so a prod deploy waiting for the owner never holds up staging.
 
 Every day at 08:23 UTC, **`drift`** compares production with the repository, the server base, the monitoring, the
-databases, the backup jobs and the apps (and that every image a version file names can still be fetched), and opens an issue labelled
+databases, the caches, the backup jobs and the apps (and that every image a version file names can still be fetched), and opens an issue labelled
 `drift` for the owner if they differ ([runbook](docs/runbook.md#servers-differ)).
 
 ## Versions

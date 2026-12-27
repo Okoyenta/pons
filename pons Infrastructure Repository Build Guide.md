@@ -460,7 +460,7 @@ The work is split into 13 briefs in `brainstorm/`, one spec each (14 Dec 2026; b
 | [ ] | 10. MySQL admin password rotation, any time | 4 |
 | [ ] | 11. Shared login (Keycloak) with Google sign-in, when a product needs sign-in | 3 to 5; a constitution amendment |
 | [ ] | 12. Billing with Kill Bill, only when a product is about to charge | 3 to 7, and 11 |
-| [ ] | 13. Redis for apps (one per environment on `workers`), when a product needs it | 3 to 6; a product that needs it |
+| [ ] | 13. Redis for apps (one per environment on `workers`), when a product needs it (Valkey caches live since 2026-12-27, `docs/proofs/0007-cache.md`; the week's memory peaks open) | 3 to 6; a product that needs it |
 
 The briefs are numbered in working order (renumbered 24 Dec 2026, the owner's decision): what lets fabrica ship a
 product comes first, and the login and billing services wait until a product needs them. Old numbers, which terra's
