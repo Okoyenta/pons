@@ -521,11 +521,15 @@
           - cache-{{ target }}-valkey-1
           - sh
           - -c
-          - VALKEYCLI_AUTH="$(cat /run/pons/password)" valkey-cli --no-auth-warning --user metrics info errorstats
+          - >-
+            VALKEYCLI_AUTH="$(cat /run/pons/password)" valkey-cli --no-auth-warning --user metrics info errorstats;
+            VALKEYCLI_AUTH="$(cat /run/pons/password)" valkey-cli --no-auth-warning --user metrics info commandstats
+            | grep -v 'rejected_calls=0,'
       register: proof_errors
       changed_when: false
 
-    - name: The error counts
+    # Store run 52093048616 found NOPERM twice in 150 seconds; commandstats names the refused commands.
+    - name: The error counts, and each command with refused calls
       ansible.builtin.debug:
         var: proof_errors.stdout_lines
 
