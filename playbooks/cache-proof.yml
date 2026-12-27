@@ -185,6 +185,23 @@
            valkey-cli, --no-auth-warning, --user, metrics, ping]
       when: proof_server == 'workers'
 
+    # T042 and research.md V7: Alloy's exporter logs in as `metrics` and its series reach Prometheus under these names.
+    - name: Prometheus has the store's statistics
+      ansible.builtin.uri:
+        url: >-
+          http://127.0.0.1:9090/api/v1/query?query={{ ('max by (__name__) ({__name__=~"redis_up|redis_memory_max_bytes|'
+          ~ 'redis_evicted_keys_total|redis_connected_clients", job="cache", env="' ~ target ~ '"})') | urlencode }}
+        return_content: true
+      register: proof_metrics
+      until: >-
+        proof_metrics.json is defined
+        and (proof_metrics.json.data.result | selectattr('metric.__name__', 'equalto', 'redis_up')
+             | map(attribute='value') | map('last') | list) == ['1']
+      retries: 12
+      delay: 15
+      failed_when: false
+      when: proof_server == 'workers'
+
     - name: Keep those outcomes too
       ansible.builtin.set_fact:
         proof_outcomes: >-
@@ -198,8 +215,15 @@
                 'passed': proof_container_checks.results[0].rc == 0 and proof_container_checks.results[0].stdout == ''},
                {'check': 'workers: the store is healthy',
                 'passed': proof_container_checks.results[1].stdout == 'healthy'},
+               {'check': 'workers: Prometheus has redis_up 1 and the store\'s statistics',
+                'passed': (proof_series | map(attribute='metric.__name__') | sort)
+                          == ['redis_connected_clients', 'redis_evicted_keys_total', 'redis_memory_max_bytes', 'redis_up']
+                          and (proof_series | selectattr('metric.__name__', 'equalto', 'redis_up')
+                               | map(attribute='value') | map('last') | list) == ['1']},
                {'check': 'workers: the health check needs the metrics password',
                 'passed': 'WRONGPASS' in (proof_container_checks.results[2].stdout ~ proof_container_checks.results[2].stderr)}] }}
+      vars:
+        proof_series: "{{ proof_metrics.get('json', {}).get('data', {}).get('result', []) }}"
       when: proof_server == 'workers'
 
     - name: The outcomes
