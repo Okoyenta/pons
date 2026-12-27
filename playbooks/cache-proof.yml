@@ -354,6 +354,7 @@
       ansible.builtin.set_fact:
         fill_errors: "{{ fill_lines | map('regex_search', 'errors=(\\d+)', '\\1') | map('first') | map('int') | sum }}"
         fill_peak: "{{ fill_lines | map('regex_search', 'peak=(\\d+)', '\\1') | map('first') | map('int') | max }}"
+        fill_evicted: "{{ fill_info.stdout | regex_search('evicted_keys:(\\d+)', '\\1') | first }}"
       vars:
         fill_lines: "{{ fill_run.stdout_lines | select('match', '^part=') | list }}"
 
@@ -365,7 +366,7 @@
           limit_bytes: "{{ fill_limit }}"
           write_errors: "{{ fill_errors }}"
           peak_bytes: "{{ fill_peak }}"
-          evicted_keys: "{{ fill_info.stdout | regex_search('evicted_keys:(\\d+)', '\\1') | first }}"
+          evicted_keys: "{{ fill_evicted }}"
           used_memory: "{{ fill_info.stdout | regex_search('used_memory:(\\d+)', '\\1') | first }}"
           mem_fragmentation_ratio: "{{ fill_info.stdout | regex_search('mem_fragmentation_ratio:([0-9.]+)', '\\1') | first }}"
           health: "{{ fill_health.stdout }}"
@@ -373,7 +374,7 @@
     - name: It evicted, every write was taken, and it stayed healthy
       ansible.builtin.assert:
         that:
-          - (fill_info.stdout | regex_search('evicted_keys:(\d+)', '\1') | first | int) > 0
+          - fill_evicted | int > 0
           - fill_errors | int == 0
           - fill_health.stdout == 'healthy'
         fail_msg: The fill drill did not behave as configured; see the record above
