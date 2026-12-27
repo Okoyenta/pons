@@ -55,7 +55,7 @@ appears; after it, the right tool opens. Try with another account: refused.
    after it the coding-agent workspace opens.
 3. **Given** an account that is not the owner's, or CI's service token, **When** it opens either address, **Then** it
    is refused at the Access login.
-4. **Given** either tool, **When** it is reached past the Access login, **Then** it asks for no second password: the
+4. **Given** either tool, **When** it is reached past the Access login, **Then** it asks for no password set by pons (T3 Code may ask once to pair the browser): the
    Access login is the only one, which is safe only while the tool listens on the server itself (Constitution VI).
 
 ---
@@ -205,8 +205,9 @@ owner's workspace folders and agent sign-ins are untouched by both runs.
 - **FR-002**: `dev` MUST run the coding-agent workspace (T3 Code) for the owner's user, answering at
   `code.appliedintelligent.com` through terra's route.
 - **FR-003**: Each tool MUST listen on the server's own loopback address only, on the port terra's route names. Neither
-  MAY have a second password while it does; if a tool ever needed another address, it would need its own login first
-  (Constitution VI).
+  needs a password set by pons while it does; T3 Code's own one-time device pairing is allowed (research R3). Each tool's
+  own ways of being reached from elsewhere (T3 Code's relay, LAN pairing) MUST be switched off. If a tool ever needed
+  another address, it would need its own login first (Constitution VI).
 - **FR-004**: Both tools MUST start at every boot of `dev` and restart by themselves after a crash, with no pons run.
 - **FR-005**: Each tool's version MUST be pinned in the repository, and installed from its publisher's release for
   arm64, checked against a pinned checksum.
@@ -217,7 +218,8 @@ owner's workspace folders and agent sign-ins are untouched by both runs.
   the repository, each with a version where its source allows one. Adding or removing one MUST be a change to the
   list only.
 - **FR-007**: Editor extensions MUST come from the open extension registry the editor uses; the checks MUST refuse an
-  extension id that the list does not pin, or that the registry does not have.
+  extension entry that is not pinned to a version, and the setup MUST fail, naming the extension, when the registry does
+  not have it.
 - **FR-008**: The setup MUST NOT remove anything it did not install: the owner's own installs, files and settings are
   left alone.
 
