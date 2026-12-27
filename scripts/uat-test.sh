@@ -51,6 +51,8 @@ fi
 
 # Spec 008: the dev setup, rehearsed here because the dev environment takes runs from main only (research.md R8).
 step "The dev setup"
+# Its preview first, on a server it has never seen, as the dev workflow runs it (run 52188162104 failed there).
+scripts/run-playbook.sh uat playbooks/dev.yml --check --diff
 scripts/run-playbook.sh uat playbooks/dev.yml
 scripts/run-playbook.sh uat playbooks/dev.yml | tee "$work/dev.log"
 if ! python3 scripts/run_report.py "$work/dev.log"; then
