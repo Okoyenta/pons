@@ -380,6 +380,37 @@
         fail_msg: The fill drill did not behave as configured; see the record above
         quiet: true
 
+    # T059: the two alerts reach Alertmanager on this server (CacheMemoryNearCeiling holds for 10 minutes first). Names,
+    # labels and start times only; the mails' times are read in the owner's inbox.
+    - name: Wait for CacheEvicting and CacheMemoryNearCeiling to fire for this store
+      ansible.builtin.uri:
+        url: >-
+          http://127.0.0.1:9093/api/v2/alerts?active=true&filter={{ ('env="' ~ target ~ '"') | urlencode }}&filter={{
+          'alertname=~"CacheEvicting|CacheMemoryNearCeiling"' | urlencode }}
+        return_content: true
+      register: fill_alerts
+      until: >-
+        fill_alerts.json is defined
+        and (fill_alerts.json | map(attribute='labels.alertname') | unique | sort)
+            == ['CacheEvicting', 'CacheMemoryNearCeiling']
+      retries: 56
+      delay: 15
+      failed_when: false
+
+    - name: The alerts
+      ansible.builtin.debug:
+        msg: >-
+          {{ fill_alerts.json | default([]) | map(attribute='labels.alertname')
+             | zip(fill_alerts.json | default([]) | map(attribute='startsAt')) | map('join', ' since ') | list }}
+
+    - name: Both fired
+      ansible.builtin.assert:
+        that: >-
+          (fill_alerts.json | default([]) | map(attribute='labels.alertname') | unique | sort)
+          == ['CacheEvicting', 'CacheMemoryNearCeiling']
+        fail_msg: Not both cache alerts reached Alertmanager within 14 minutes; see the list above
+        quiet: true
+
 - name: The down drill (staging)
   hosts: role_workers
   gather_facts: false
