@@ -549,6 +549,23 @@ evictions stop. Short bursts after a release are normal; steady eviction means a
 1. The store keeps no count per product: compare the products' own metrics and recent releases with the memory curve.
 2. Then as `cache-memory-near-ceiling`.
 
+## cache-proof-and-drills
+
+The `cache` workflow's `proof` and `drill` inputs (spec 007, quickstart.md steps 4 to 8) run `playbooks/cache-proof.yml`.
+Each restarts the store, which empties it.
+
+- `proof` (staging or prod): adds two temporary logins, `proofa` and `proofb`, whose passwords exist only in the run;
+  checks store and read from `app` and `workers`, the refusals, a restart, and the health check; then sets the store up
+  again without them. Each check is listed as pass or fail.
+- `drill: fill` (staging): writes three times the ceiling; expect `CacheEvicting` at once and
+  `CacheMemoryNearCeiling` after 10 minutes. The temporary logins stay until the next `cache` run without a drill,
+  which empties the store and clears both alerts.
+- `drill: down` (staging): stops the store; expect `ServiceDown` within 10 minutes. The next `cache` run starts it.
+- target `dev` with `proof`: while dev runs, checks that dev cannot connect to either cache.
+
+If a proof stops halfway, the temporary logins stay in the store with passwords nobody has; the next `cache` run
+removes them.
+
 ## cache-needs-persistence
 
 A product wants data in the cache to survive a restart. The caches keep nothing on disk (spec 007, Q1): every change

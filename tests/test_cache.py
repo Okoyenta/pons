@@ -224,3 +224,79 @@ class ListeningCheck(unittest.TestCase):
             line("10.20.1.232", 6380, "valkey-server"),
         ):
             self.assertNotRegex(other, pattern)
+
+
+class Proof(unittest.TestCase):
+    """playbooks/cache-proof.yml and the workflow's proof, drills and dev check (spec 007, research.md R12)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.plays = yaml.safe_load((ROOT / "playbooks/cache-proof.yml").read_text(encoding="utf-8"))
+        cls.workflow = (ROOT / ".github/workflows/cache.yml").read_text(encoding="utf-8")
+
+    def tasks(self):
+        for play in self.plays:
+            for task in play.get("tasks", []):
+                yield task, False
+                for inner in task.get("block", []):
+                    yield inner, task.get("no_log") is True
+
+    def test_every_task_holding_a_temporary_password_is_no_log(self):
+        for task, inside_no_log in self.tasks():
+            # A role's include prints no variable; the role's own password tasks are no_log (Playbook above).
+            if "cache_proof_passwords" in yaml.safe_dump(task) and "ansible.builtin.include_role" not in task:
+                with self.subTest(task=task["name"]):
+                    self.assertTrue(task.get("no_log") is True or inside_no_log, task["name"])
+
+    def test_the_drills_are_for_staging_only_and_never_a_preview(self):
+        check = self.plays[0]["tasks"][0]["ansible.builtin.assert"]["that"]
+        self.assertIn("drill | default('none') == 'none' or target == 'staging'", check)
+        self.assertIn("not ansible_check_mode", check)
+        self.assertIn("target in ['staging', 'prod']", check)
+        self.assertIn('if [[ "$DRILL" != none && ( "$TARGET" != staging || "$PROOF" == true ) ]]', self.workflow)
+
+    def test_the_proof_ends_without_the_temporary_logins(self):
+        last = self.plays[-1]
+        self.assertEqual(last["name"], "Set the store up again without the temporary logins")
+        role = next(t for t in last["tasks"] if "ansible.builtin.include_role" in t)
+        self.assertNotIn("proof", role["vars"]["cache_logins"])
+        self.assertNotIn("proof", role["vars"]["cache_passwords"])
+        gone = next(t for t in last["tasks"] if t["name"] == "The temporary login is refused now")
+        self.assertIn("WRONGPASS", gone["failed_when"])
+
+    def test_the_temporary_logins_live_in_memory_only(self):
+        make = next(p for p in self.plays if p.get("name") == "Make the temporary logins")["tasks"][0]
+        self.assertIs(make["no_log"], True)
+        self.assertEqual(yaml.safe_dump(make).count("'/dev/null'"), 2)
+        # playbooks/cache.yml, which every normal run uses, knows nothing of them.
+        self.assertNotIn("cache_proof", PLAYBOOK.read_text(encoding="utf-8"))
+
+    def test_dev_only_reads(self):
+        plays = yaml.safe_load((ROOT / "playbooks/cache-dev-check.yml").read_text(encoding="utf-8"))
+        self.assertEqual(plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
+        self.assertEqual(plays[1]["hosts"], "role_dev")
+        self.assertNotIn("become", plays[1])
+        for task in plays[1]["tasks"][1:]:
+            self.assertIn(next(iter(set(task) & {"ansible.builtin.command", "ansible.builtin.debug"})), task)
+            self.assertIs(task.get("changed_when", False), False)
+
+
+class Repository(unittest.TestCase):
+    """The store stays as the repository says (spec 007 US6)."""
+
+    def test_the_role_never_writes_a_secret_file(self):
+        for path in [*(ROLE / "tasks").glob("*.yml"), PLAYBOOK, ROOT / "playbooks/cache-proof.yml"]:
+            for task in yaml.safe_load(path.read_text(encoding="utf-8")) or []:
+                for inner in [task, *(task.get("tasks") or []), *(task.get("block") or [])]:
+                    for module in ("ansible.builtin.copy", "ansible.builtin.template", "ansible.builtin.file"):
+                        dest = str((inner.get(module) or {}).get("dest", (inner.get(module) or {}).get("path", "")))
+                        self.assertNotIn("secrets/", dest, f"{path.name}: {inner.get('name')}")
+
+    def test_a_store_restarts_only_when_its_files_change(self):
+        tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
+        restarts = [t for t in tasks if "restarted" in yaml.safe_dump(t)]
+        self.assertEqual(len(restarts), 1)
+        when = restarts[0]["when"]
+        self.assertIn("cache_compose is not changed", when)
+        self.assertIn("cache_acl is changed", when)
+        self.assertIn("'valkey.conf'", when)

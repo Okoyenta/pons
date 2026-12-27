@@ -181,7 +181,8 @@ same address an app gets.
 
 **Independent Test**: quickstart.md steps 6 and 8.
 
-- [ ] T050 [US5] Create `playbooks/cache-proof.yml` for one target (research.md R12):
+- [x] T050 [US5] Create `playbooks/cache-proof.yml` for one target (research.md R12):
+  Built so that `playbooks/cache.yml` is untouched: the proof sets the store up as the repository has it, then again with the temporary logins, then without them. The dev check is `playbooks/cache-dev-check.yml`, run by the workflow with target `dev`.
   - make `proofa` and `proofb` with passwords in memory (`no_log`);
   - re-render `users.acl` with them and restart the store;
   - run the checks below from throwaway `valkey-cli` containers of `cache_image` on `app` and on `workers`, recording pass or fail per check, never a value;
@@ -192,9 +193,9 @@ same address an app gets.
   - step 8's restart test (`proofa:r` gone and `DBSIZE` 0 after a container restart);
   - `docker diff` empty (research.md V2);
   - the health check, unhealthy without `metrics` (V6).
-- [ ] T051 [US5] Add the `fill` drill to `playbooks/cache-proof.yml`: staging only; `valkey-benchmark` as `proofa` writes `SETRANGE proofa:__rand_int__ 10239 x` until three times `maxmemory` has been written. Record `evicted_keys`, health, the container's peak memory and `mem_fragmentation_ratio`, and refuse to go on if the peak passes 90% of the limit (research.md R3, V3)
-- [ ] T052 [US5] Add the inputs `drill` (`none`, `fill`, `down`; `fill` and `down` refused for prod) and `proof` to `.github/workflows/cache.yml`; `down` stops `cache-staging` until the next run without a drill, which starts it again
-- [ ] T053 [P] [US5] Tests: `tests/test_cache.py` checks that the proof playbook marks every task holding a password `no_log`, refuses `fill` and `down` for prod, and always ends by restarting without the proof logins; `tests/test_workflow_queues.py` still passes
+- [x] T051 [US5] Add the `fill` drill to `playbooks/cache-proof.yml`: staging only; `valkey-benchmark` as `proofa` writes `SETRANGE proofa:__rand_int__ 10239 x` until three times `maxmemory` has been written. Record `evicted_keys`, health, the container's peak memory and `mem_fragmentation_ratio`, and refuse to go on if the peak passes 90% of the limit (research.md R3, V3)
+- [x] T052 [US5] Add the inputs `drill` (`none`, `fill`, `down`; `fill` and `down` refused for prod) and `proof` to `.github/workflows/cache.yml`; `down` stops `cache-staging` until the next run without a drill, which starts it again
+- [x] T053 [P] [US5] Tests: `tests/test_cache.py` checks that the proof playbook marks every task holding a password `no_log`, refuses `fill` and `down` for prod, and always ends by restarting without the proof logins; `tests/test_workflow_queues.py` still passes
 - [ ] T054 [US5] Run `scripts/checks.sh`; open PR 4 "Add the cache's proof and drills (changes a store only when run)"; merge after review **(owner)**
 
 **Checkpoint**: the proof can run.
@@ -208,7 +209,7 @@ same address an app gets.
 **Independent Test**: quickstart.md step 2's second runs; a `drift` run after a hand change on uat or staging reports
 it.
 
-- [ ] T055 [US6] Extend `tests/test_cache.py`: `cache_image` has a `@sha256:` digest; the role never makes or changes a password (only `scripts/passwords.py` writes under `secrets/`); every task that could restart a store is gated on a changed file
+- [x] T055 [US6] Extend `tests/test_cache.py`: `cache_image` has a `@sha256:` digest; the role never makes or changes a password (only `scripts/passwords.py` writes under `secrets/`); every task that could restart a store is gated on a changed file
 - [ ] T056 [US6] Run `drift` by hand after T041 and check that the cache previews show no difference (quickstart.md step 2) **(owner)**
 
 ---
