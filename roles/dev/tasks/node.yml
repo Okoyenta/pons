@@ -45,13 +45,22 @@
     force: true
   loop: [node, npm, npx]
 
-# Global packages go to the user's own folder, so the owner and the agents install them without root.
+# Global packages go to the user's own folder, so the owner and the agents install them without root. A Node.js
+# tarball reads its global settings from its own etc/npmrc, not /etc/npmrc (found on uat, 2026-12-27).
+- name: Make the folder for npm's global settings
+  ansible.builtin.file:
+    path: "{{ dev_node_root }}/{{ dev_tools.node.version }}/etc"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Let npm install global packages in the user's home
   ansible.builtin.copy:
     content: |
       # Written by pons (spec 008, research.md R4).
       prefix=${HOME}/.npm-global
-    dest: /etc/npmrc
+    dest: "{{ dev_node_root }}/{{ dev_tools.node.version }}/etc/npmrc"
     owner: root
     group: root
     mode: "0644"
@@ -59,7 +68,7 @@
 - name: Put those packages on the user's path
   ansible.builtin.copy:
     content: |
-      # Written by pons (spec 008): global npm packages (/etc/npmrc).
+      # Written by pons (spec 008): global npm packages (npm's global settings).
       case ":$PATH:" in *":$HOME/.npm-global/bin:"*) ;; *) PATH="$HOME/.npm-global/bin:$PATH" ;; esac
     dest: /etc/profile.d/pons-npm-global.sh
     owner: root

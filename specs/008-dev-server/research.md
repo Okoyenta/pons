@@ -80,7 +80,7 @@ runbook says which applies.
 **Decision**:
 - **Node.js 26 LTS** (`v26.15.1`, "Lithium", 2026-12-17), the official `linux-arm64.tar.xz`, checked against the
   release's `SHASUMS256.txt` (`47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420`), unpacked to
-  `/opt/node/v26.15.1/` with `node`, `npm`, `npx` linked in `/usr/local/bin`. `/etc/npmrc` sets npm's global prefix
+  `/opt/node/v26.15.1/` with `node`, `npm`, `npx` linked in `/usr/local/bin`. npm's global settings (`/opt/node/<version>/etc/npmrc`, where a tarball's npm reads them; `/etc/npmrc` is ignored, found on uat) set its global prefix
   to `~/.npm-global`, so the owner and the agents install global packages without root.
 - **Coding agents**: Claude Code (`@anthropic-ai/claude-code`) and Codex (`@openai/codex`), installed by npm as
   `ubuntu` **if absent**, with no version pinned. Both update themselves, and T3 Code offers to update them; pinning
