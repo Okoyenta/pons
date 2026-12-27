@@ -290,28 +290,47 @@
       ansible.builtin.meta: end_play
       when: drill | default('none') != 'fill'
 
-    - name: Write one part, then read the container's peak memory
+    # research.md V3: the script stops itself once the container's peak memory passes 90% of its limit (fill run
+    # 52075180296 showed a failed loop item does not stop the loop). Its lines hold counts and bytes only.
+    - name: Write three times the ceiling in ten parts, reading the container's peak memory after each
       ansible.builtin.shell:
-        cmd: >-
-          set -o pipefail;
-          errors="$(seq {{ item * (fill_part | int) }} {{ (item + 1) * (fill_part | int) - 1 }}
-          | sed 's/.*/SETRANGE proofa:& 10239 x/'
-          | docker run --rm -i --env VALKEYCLI_AUTH {{ cache_image }} valkey-cli --no-auth-warning
-            -h {{ fill_address }} -p {{ fill_store.port }} --user proofa
-          | grep -cvx 10240 || true)";
-          id="$(docker inspect --format '{{ fill_id_format }}' {{ fill_container }})";
-          echo "errors=$errors peak=$(cat /sys/fs/cgroup/system.slice/docker-$id.scope/memory.peak)"
+        cmd: |
+          set -o pipefail
+          id="$(docker inspect --format '{{ fill_id_format }}' {{ fill_container }})"
+          peak_file="/sys/fs/cgroup/system.slice/docker-$id.scope/memory.peak"
+          if [ ! -r "$peak_file" ]; then echo "stopped: no memory.peak for the container"; exit 4; fi
+          for part in $(seq 0 9); do
+            errors="$(seq $((part * {{ fill_part }})) $(((part + 1) * {{ fill_part }} - 1)) \
+              | sed 's/.*/SETRANGE proofa:& 10239 x/' \
+              | docker run --rm -i --env VALKEYCLI_AUTH {{ cache_image }} valkey-cli --no-auth-warning \
+                  -h {{ fill_address }} -p {{ fill_store.port }} --user proofa \
+              | grep -cvx 10240 || true)"
+            peak="$(cat "$peak_file")"
+            echo "part=$part errors=$errors peak=$peak"
+            if [ "$peak" -gt {{ ((fill_limit | int) * 0.9) | int }} ]; then
+              echo "stopped: peak above 90% of the limit"; exit 5
+            fi
+          done
         executable: /bin/bash
       environment:
         VALKEYCLI_AUTH: "{{ hostvars['localhost'].cache_proof_passwords.proofa }}"
-      register: fill_parts
+      register: fill_run
       changed_when: true
-      # research.md V3: stop before the container's limit.
-      failed_when: >-
-        fill_parts.rc != 0
-        or (fill_parts.stdout | regex_search('peak=(\d+)', '\1') | first | int) > (fill_limit | int) * 0.9
+      failed_when: false
       no_log: true
-      loop: "{{ range(10) | list }}"
+
+    - name: What each part did
+      ansible.builtin.debug:
+        msg:
+          rc: "{{ fill_run.rc }}"
+          lines: "{{ fill_run.stdout_lines }}"
+          errors: "{{ fill_run.stderr_lines | map('truncate', 200) | list }}"
+
+    - name: All ten parts were written
+      ansible.builtin.assert:
+        that: fill_run.rc == 0
+        fail_msg: The fill drill stopped; see the lines above
+        quiet: true
 
     - name: Read the store's statistics as the metrics login
       ansible.builtin.command:
@@ -336,7 +355,7 @@
         fill_errors: "{{ fill_lines | map('regex_search', 'errors=(\\d+)', '\\1') | map('first') | map('int') | sum }}"
         fill_peak: "{{ fill_lines | map('regex_search', 'peak=(\\d+)', '\\1') | map('first') | map('int') | max }}"
       vars:
-        fill_lines: "{{ fill_parts.results | map(attribute='stdout') | list }}"
+        fill_lines: "{{ fill_run.stdout_lines | select('match', '^part=') | list }}"
 
     - name: The record
       ansible.builtin.debug:
