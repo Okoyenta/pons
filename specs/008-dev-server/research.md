@@ -80,7 +80,7 @@ runbook says which applies.
 **Decision**:
 - **Node.js 26 LTS** (`v26.15.1`, "Lithium", 2026-12-17), the official `linux-arm64.tar.xz`, checked against the
   release's `SHASUMS256.txt` (`47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420`), unpacked to
-  `/opt/node/v26.15.1/` with `node`, `npm`, `npx` linked in `/usr/local/bin`. `/etc/npmrc` sets npm's global prefix
+  `/opt/node/v26.15.1/` with `node`, `npm`, `npx` linked in `/usr/local/bin`. npm's global settings (`/opt/node/<version>/etc/npmrc`, where a tarball's npm reads them; `/etc/npmrc` is ignored, found on uat) set its global prefix
   to `~/.npm-global`, so the owner and the agents install global packages without root.
 - **Coding agents**: Claude Code (`@anthropic-ai/claude-code`) and Codex (`@openai/codex`), installed by npm as
   `ubuntu` **if absent**, with no version pinned. Both update themselves, and T3 Code offers to update them; pinning
@@ -119,6 +119,10 @@ Code are therefore inside the agents' ceiling; the editor keeps at least 1 GB it
 Memory on the 6 GB server: editors up to 2 GB (1 GB guaranteed), agents up to 3.5 GB, the rest (about 0.5 GB of the
 usable 5.7 GB, plus whatever the editors leave) for the operating system, `cloudflared` and SSH. The guarantee is what
 matters: `MemoryMin` makes the kernel reclaim from the agents' slice before the editor's.
+
+**Added during implementation**: a cgroup's guaranteed memory counts only up to its parents' guarantee, so the role
+gives `user-<uid>.slice` and `user@<uid>.service` the same `MemoryMin` as the editors' slice (system drop-ins
+`pons-dev.conf`); and the agents' slice has `MemorySwapMax=0`, so work past its ceiling stops instead of swapping.
 
 **Known limit**: T3 Code's own web server shares the agents' slice with its agents, so at the ceiling it is slowed
 with them but not killed (it is smaller than any agent). The spec's 2-second target (SC-004) is measured on the code

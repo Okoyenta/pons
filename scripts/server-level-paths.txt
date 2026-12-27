@@ -26,3 +26,5 @@ scripts/run_lock.py
 scripts/run-lock.sh
 roles/cache/
 playbooks/cache.yml
+roles/dev/
+playbooks/dev.yml

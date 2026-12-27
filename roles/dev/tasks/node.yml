@@ -1,0 +1,76 @@
+# Node.js from its official arm64 tarball, checked against the release's SHASUMS256.txt (research.md R4).
+- name: Make the download folder
+  ansible.builtin.file:
+    path: "{{ dev_downloads }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Fetch Node.js
+  ansible.builtin.get_url:
+    url: https://nodejs.org/dist/{{ dev_tools.node.version }}/node-{{ dev_tools.node.version }}-linux-arm64.tar.xz
+    dest: "{{ dev_downloads }}/node-{{ dev_tools.node.version }}-linux-arm64.tar.xz"
+    checksum: sha256:{{ dev_tools.node.sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+  register: dev_node_fetch
+
+- name: Make its folder
+  ansible.builtin.file:
+    path: "{{ dev_node_root }}/{{ dev_tools.node.version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Unpack it
+  ansible.builtin.unarchive:
+    src: "{{ dev_downloads }}/node-{{ dev_tools.node.version }}-linux-arm64.tar.xz"
+    dest: "{{ dev_node_root }}/{{ dev_tools.node.version }}"
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    owner: root
+    group: root
+    creates: "{{ dev_node_root }}/{{ dev_tools.node.version }}/bin/node"
+  # A preview downloads nothing, so there is nothing to unpack yet.
+  when: not (ansible_check_mode and dev_node_fetch is changed)
+
+- name: Put node, npm and npx on the path
+  ansible.builtin.file:
+    src: "{{ dev_node_root }}/{{ dev_tools.node.version }}/bin/{{ item }}"
+    dest: /usr/local/bin/{{ item }}
+    state: link
+    force: true
+  loop: [node, npm, npx]
+
+# Global packages go to the user's own folder, so the owner and the agents install them without root. A Node.js
+# tarball reads its global settings from its own etc/npmrc, not /etc/npmrc (found on uat, 2026-12-27).
+- name: Make the folder for npm's global settings
+  ansible.builtin.file:
+    path: "{{ dev_node_root }}/{{ dev_tools.node.version }}/etc"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Let npm install global packages in the user's home
+  ansible.builtin.copy:
+    content: |
+      # Written by pons (spec 008, research.md R4).
+      prefix=${HOME}/.npm-global
+    dest: "{{ dev_node_root }}/{{ dev_tools.node.version }}/etc/npmrc"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Put those packages on the user's path
+  ansible.builtin.copy:
+    content: |
+      # Written by pons (spec 008): global npm packages (npm's global settings).
+      case ":$PATH:" in *":$HOME/.npm-global/bin:"*) ;; *) PATH="$HOME/.npm-global/bin:$PATH" ;; esac
+    dest: /etc/profile.d/pons-npm-global.sh
+    owner: root
+    group: root
+    mode: "0644"

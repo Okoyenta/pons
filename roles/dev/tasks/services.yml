@@ -1,0 +1,127 @@
+# Both tools as user services of the owner's user, in two memory slices, started at every boot by lingering
+# (spec 008 US2 and US5, research.md R1, R2, R5).
+- name: Install what user services need
+  ansible.builtin.apt:
+    name: dbus-user-session
+    lock_timeout: 900
+
+- name: Start the user's services at boot, without a login
+  ansible.builtin.command:
+    cmd: loginctl enable-linger {{ dev_user }}
+    creates: /var/lib/systemd/linger/{{ dev_user }}
+
+- name: Wait for the user's service manager
+  ansible.builtin.wait_for:
+    path: /run/user/{{ dev_uid }}/systemd/private
+    timeout: 60
+  when: not ansible_check_mode
+
+# A slice's guaranteed memory counts only up to its parents' guarantee, so the user's own slice and service manager
+# carry the editors' guarantee too (research.md R5).
+- name: Make room for the guarantee in the user's slices
+  ansible.builtin.file:
+    path: /etc/systemd/system/{{ item }}.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: ["user-{{ dev_uid }}.slice", "user@{{ dev_uid }}.service"]
+
+- name: Pass the editors' guarantee down to them
+  ansible.builtin.copy:
+    content: |
+      # Written by pons (spec 008, research.md R5): the editors' slice keeps this much.
+      [{{ 'Slice' if item.endswith('.slice') else 'Service' }}]
+      MemoryMin={{ dev_limits.editors_min }}
+    dest: /etc/systemd/system/{{ item }}.d/pons-dev.conf
+    owner: root
+    group: root
+    mode: "0644"
+  loop: ["user-{{ dev_uid }}.slice", "user@{{ dev_uid }}.service"]
+  register: dev_guarantee
+
+# Not a handler: the services below need it before they start, and handlers run later.
+- name: Let systemd read them  # noqa: no-handler
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: dev_guarantee is changed
+
+- name: Write the slices and the units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ dev_units }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [dev-editors.slice, dev-agents.slice, code-server.service, t3code.service]
+  register: dev_unit_files
+
+- name: Let the user's service manager read them
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+    scope: user
+  become: true
+  become_user: "{{ dev_user }}"
+  environment:
+    XDG_RUNTIME_DIR: /run/user/{{ dev_uid }}
+  when: dev_unit_files is changed and not ansible_check_mode
+
+- name: Make the folder for the editor's machine settings
+  ansible.builtin.file:
+    path: "{{ dev_home }}/.local/share/code-server/Machine"
+    state: directory
+    owner: "{{ dev_user }}"
+    group: "{{ dev_user }}"
+    mode: "0755"
+
+# Only the terminal profile and the extension pin; the owner's own settings are in User/, which pons never touches.
+- name: Open the editor's terminals in the agents' slice
+  ansible.builtin.template:
+    src: machine-settings.json.j2
+    dest: "{{ dev_home }}/.local/share/code-server/Machine/settings.json"
+    owner: "{{ dev_user }}"
+    group: "{{ dev_user }}"
+    mode: "0644"
+
+- name: Start both services now and at every boot
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    scope: user
+  become: true
+  become_user: "{{ dev_user }}"
+  environment:
+    XDG_RUNTIME_DIR: /run/user/{{ dev_uid }}
+  loop: [code-server.service, t3code.service]
+  # A preview on a new dev has no units to start yet.
+  when: not (ansible_check_mode and dev_unit_files is changed)
+
+- name: Restart what changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until both answer on this server's own address
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ item }}"
+    timeout: 120
+  loop: [8080, 3773]
+  when: not ansible_check_mode
+
+- name: List what listens on the tools' ports
+  ansible.builtin.command:
+    cmd: ss -ltnH
+  register: dev_listening
+  changed_when: false
+  check_mode: false
+
+- name: Stop if either tool listens beyond this server
+  ansible.builtin.assert:
+    that:
+      - dev_beyond | length == 0
+    fail_msg: "listening: {{ dev_beyond | join(', ') }} is reachable from outside this server. Runbook: dev-tool-not-answering"
+    quiet: true
+  vars:
+    dev_beyond: >-
+      {{ dev_listening.stdout_lines | map('split') | map(attribute=3)
+         | select('search', ':(8080|3773)$') | reject('match', '^(127\.0\.0\.1|\[::1\]):') | list }}

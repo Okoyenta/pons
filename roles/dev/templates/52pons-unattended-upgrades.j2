@@ -1,0 +1,11 @@
+// Written by pons (spec 008, research.md R6). dev is off at night, so updates install after it starts. It never
+// reboots for them: the nightly stop at 22:00 UTC does, and a new kernel runs from the next start.
+#clear Unattended-Upgrade::Allowed-Origins;
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Allowed-Origins {
+  "${distro_id}:${distro_codename}";
+  "${distro_id}:${distro_codename}-security";
+  "${distro_id}ESMApps:${distro_codename}-apps-security";
+  "${distro_id}ESM:${distro_codename}-infra-security";
+};
+Unattended-Upgrade::Automatic-Reboot "false";

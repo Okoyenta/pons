@@ -1,0 +1,6 @@
+# Paths only; versions, checksums and limits live in inventory/group_vars/role_dev.yml (spec 008, data-model.md).
+dev_user: ubuntu
+dev_downloads: /var/cache/pons-dev
+dev_node_root: /opt/node
+dev_t3code_root: /opt/t3code
+dev_units: /etc/systemd/user

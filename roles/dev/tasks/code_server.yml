@@ -1,0 +1,21 @@
+# The editor in the browser from its pinned arm64 .deb (research.md R1). It runs from pons's own user unit
+# (services.yml), not the package's code-server@.service.
+- name: Fetch code-server
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/coder/code-server/releases/download/v{{ dev_tools.code_server.version }}/code-server_{{
+      dev_tools.code_server.version }}_arm64.deb
+    dest: "{{ dev_downloads }}/code-server_{{ dev_tools.code_server.version }}_arm64.deb"
+    checksum: sha256:{{ dev_tools.code_server.sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+  register: dev_code_server_fetch
+
+- name: Install it
+  ansible.builtin.apt:
+    deb: "{{ dev_downloads }}/code-server_{{ dev_tools.code_server.version }}_arm64.deb"
+    lock_timeout: 900
+  # A preview downloads nothing, so there is nothing to install yet.
+  when: not (ansible_check_mode and dev_code_server_fetch is changed)
+  notify: Restart the editor

@@ -1,0 +1,7 @@
+# The development server. It never holds production's CI key, nor any prod, staging or shared secret (spec 008).
+
+# As terra's stacks/dev keys: the owner's key and the uat-and-dev CI key (terra docs/pons/credentials.md). Another key
+# of the owner's is added here by pull request; one added on the server by hand is removed by the next run.
+login_keys:
+  - { name: owner, key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuuRHIygiBoTPEmteyTvBP7Ei4GqRQGCVXovBNNlIdT }
+  - { name: pons-ci-uat-dev, key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILyz0USefdYHkW6ppnORVdeiAQf1zeLsQew3AexLqtRL }

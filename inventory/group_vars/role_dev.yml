@@ -1,0 +1,36 @@
+# The development server (spec 008, data-model.md DevTools and DevLimits). Also loaded by playbooks/dev.yml for the
+# uat rehearsal. Public: no secret may be added here. Adding a tool or extension: runbook dev-tool-add.
+
+dev_tools:
+  # The editor in the browser, from its arm64 .deb on GitHub. The project publishes no checksum file, so pons records
+  # its own when it pins a version (research.md R1).
+  code_server:
+    version: 4.151.0
+    sha256: a7bfacea27dd6540399102df2f4e82197090e933081212d1187b170a809466f2
+  # The coding-agent workspace, stable releases only, as in the release's SHA256SUMS (research.md R2).
+  t3code:
+    version: 0.1.18
+    sha256: 2ca70437fa3e5ab01db0c9f97a8d4a8e9cd5f774815522816536f1ba6ed09bb5
+  # An LTS release, as in its SHASUMS256.txt (research.md R4).
+  node:
+    version: v26.15.1
+    sha256: 47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
+  # Ubuntu's own versions; security updates keep them current.
+  packages: [git, python3, python3-venv, python3-pip, build-essential, ripgrep, jq, unzip, tmux]
+  # Installed once if absent, with no version: the agents update themselves (research.md R4).
+  npm_global: ["@anthropic-ai/claude-code", "@openai/codex"]
+  # From Open VSX, each pinned (FR-007).
+  extensions:
+    - anthropic.claude-code@2.1.358
+    - redhat.ansible@26.13.1
+    - redhat.vscode-yaml@2.1.2026122508
+    - ms-python.python@2026.14.0
+    - eamodio.gitlens@2026.12.240408
+
+# The editor keeps at least editors_min; T3 Code, its agents and every editor terminal share agents_max
+# (research.md R5). tests/test_dev.py keeps editors_max + agents_max within 5.5 GB.
+dev_limits:
+  editors_min: 1G
+  editors_max: 2G
+  agents_high: 3G
+  agents_max: 3584M

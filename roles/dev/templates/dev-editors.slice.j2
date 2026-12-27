@@ -1,0 +1,8 @@
+# Written by pons (spec 008, research.md R5). The editor, its extension host and language servers. It keeps
+# editors_min however busy the agents are.
+[Unit]
+Description=The editors on dev
+
+[Slice]
+MemoryMin={{ dev_limits.editors_min }}
+MemoryMax={{ dev_limits.editors_max }}

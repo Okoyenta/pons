@@ -1,0 +1,49 @@
+# The tool list (spec 008 US4, data-model.md DevTools). Nothing unlisted is removed: dev is the owner's workspace, and
+# what they install by hand stays (FR-008).
+- name: Install the listed Ubuntu packages
+  ansible.builtin.apt:
+    name: "{{ dev_tools.packages }}"
+    lock_timeout: 900
+
+- name: See which agents are installed
+  ansible.builtin.command:
+    cmd: npm ls --global --depth=0 --json
+  become: true
+  become_user: "{{ dev_user }}"
+  register: dev_npm_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# Installed once, at the newest version; afterwards they update themselves (research.md R4).
+- name: Install a listed agent that is missing
+  ansible.builtin.command:
+    cmd: npm install --global {{ item }}
+  become: true
+  become_user: "{{ dev_user }}"
+  loop: "{{ dev_tools.npm_global }}"
+  changed_when: true
+  when: item not in ((dev_npm_installed.stdout | default('{}', true) | from_json).dependencies | default({}))
+
+- name: See which extensions are installed
+  ansible.builtin.command:
+    cmd: code-server --list-extensions --show-versions
+  become: true
+  become_user: "{{ dev_user }}"
+  register: dev_extensions_installed
+  changed_when: false
+  # A preview on a new dev runs before code-server is installed.
+  failed_when: dev_extensions_installed.rc != 0 and not ansible_check_mode
+  check_mode: false
+
+# Each at its pinned version from Open VSX; one the registry does not have stops the run, named (FR-007).
+- name: Install a listed extension that is missing or at another version
+  ansible.builtin.command:
+    cmd: code-server --install-extension {{ item }}
+  become: true
+  become_user: "{{ dev_user }}"
+  loop: "{{ dev_tools.extensions }}"
+  when: item | lower not in (dev_extensions_installed.stdout_lines | default([]) | map('lower') | list)
+  register: dev_extension_added
+  changed_when: true
+  failed_when: dev_extension_added.rc != 0 or 'Failed' in dev_extension_added.stdout

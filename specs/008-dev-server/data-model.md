@@ -43,7 +43,7 @@ without both.
 | `/usr/lib/code-server/`, `/usr/bin/code-server` (from the `.deb`) | root | the editor |
 | `/opt/t3code/<version>/`, `/usr/local/bin/t3` | root, 0755 | T3 Code |
 | `/opt/node/<version>/`, `/usr/local/bin/{node,npm,npx}` | root, 0755 | Node.js |
-| `/etc/npmrc` | root, 0644 | `prefix=${HOME}/.npm-global` |
+| `/opt/node/<version>/etc/npmrc` | root, 0644 | `prefix=${HOME}/.npm-global` (a Node.js tarball reads its global settings there) |
 | `/etc/t3code/policy.json` | root, 0644 | T3 Code's machine policy (research R3) |
 | `/etc/systemd/user/{code-server.service,t3code.service,dev-editors.slice,dev-agents.slice}` | root, 0644 | units and slices (R1, R2, R5) |
 | `/var/lib/systemd/linger/ubuntu` | root | lingering on for `ubuntu` |

@@ -1,0 +1,117 @@
+# The dev setup's checks on uat after the reboot (spec 008, quickstart.md step 1, research.md V2, V4, V5). Started by
+# scripts/uat-test.sh. Changes nothing but a throwaway process it starts and expects to be stopped.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: The dev setup came back by itself, and its limits hold
+  hosts: role_uat
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  become_user: ubuntu
+  vars:
+    dev_runtime: { XDG_RUNTIME_DIR: /run/user/1000 }
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that: target == 'uat'
+        fail_msg: "target: {{ target }} is not allowed. These checks run on uat only"
+        quiet: true
+      delegate_to: localhost
+      become: false
+
+    - name: Read both services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        scope: user
+      environment: "{{ dev_runtime }}"
+      register: uat_dev_services
+      loop: [code-server.service, t3code.service]
+
+    - name: Both are running, with no run since the reboot
+      ansible.builtin.assert:
+        that: uat_dev_services.results | map(attribute='status.ActiveState') | list == ['active', 'active']
+        fail_msg: "services: a dev tool did not come back after the reboot. Runbook: dev-tool-not-answering"
+        quiet: true
+
+    - name: Both tools answer on this server's own address
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ item }}"
+        timeout: 120
+      loop: [8080, 3773]
+
+    - name: List what listens on the tools' ports
+      ansible.builtin.command:
+        cmd: ss -ltnH
+      register: uat_dev_listening
+      changed_when: false
+
+    - name: Neither listens beyond this server
+      ansible.builtin.assert:
+        that: >-
+          uat_dev_listening.stdout_lines | map('split') | map(attribute=3) | select('search', ':(8080|3773)$')
+          | reject('match', '^(127\.0\.0\.1|\[::1\]):') | list | length == 0
+        fail_msg: "listening: a dev tool is reachable from outside uat"
+        quiet: true
+
+    - name: T3 Code loaded the machine policy
+      ansible.builtin.command:
+        cmd: t3 policy show
+      register: uat_dev_policy
+      changed_when: false
+      failed_when: uat_dev_policy.rc != 0 or not (uat_dev_policy.stdout is search('Applied Intelligent|/etc/t3code/policy.json'))
+
+    - name: Read the agents' slice
+      ansible.builtin.systemd_service:
+        name: dev-agents.slice
+        scope: user
+      environment: "{{ dev_runtime }}"
+      register: uat_dev_slice
+
+    - name: Its ceiling is the one in the repository
+      ansible.builtin.assert:
+        that: uat_dev_slice.status.MemoryMax | int == 3584 * 1024 * 1024
+        fail_msg: "limits: dev-agents.slice has MemoryMax {{ uat_dev_slice.status.MemoryMax }}"
+        quiet: true
+
+    - name: A process started like an editor terminal sits in the agents' slice
+      ansible.builtin.command:
+        cmd: systemd-run --user --scope --slice=dev-agents.slice --quiet -- cat /proc/self/cgroup
+      environment: "{{ dev_runtime }}"
+      register: uat_dev_cgroup
+      changed_when: false
+      failed_when: "'dev-agents.slice' not in uat_dev_cgroup.stdout"
+
+    # A small ceiling of its own inside the agents' slice, so that uat's other services keep their memory. It stops at
+    # 1 GB by itself: if the limit did not hold, the check fails instead of filling uat (research.md V2).
+    - name: Memory beyond a ceiling stops the process
+      ansible.builtin.command:
+        cmd: >-
+          systemd-run --user --scope --slice=dev-agents.slice --quiet -p MemoryMax=256M -p MemorySwapMax=0 --
+          python3 -c "b = [bytearray(64 << 20) for _ in range(16)]"
+      environment: "{{ dev_runtime }}"
+      register: uat_dev_stand_in
+      changed_when: false
+      failed_when: uat_dev_stand_in.rc == 0
+
+    - name: Read the editor again
+      ansible.builtin.systemd_service:
+        name: code-server.service
+        scope: user
+      environment: "{{ dev_runtime }}"
+      register: uat_dev_editor_after
+
+    - name: The editor kept running and did not restart
+      ansible.builtin.assert:
+        that:
+          - uat_dev_editor_after.status.ActiveState == 'active'
+          - uat_dev_editor_after.status.NRestarts == uat_dev_services.results[0].status.NRestarts
+        fail_msg: "limits: the editor stopped or restarted when agent work ran out of memory"
+        quiet: true
+
+    - name: Say so
+      ansible.builtin.debug:
+        msg: >-
+          pass: both tools back after the reboot on 127.0.0.1 only; the policy loaded; terminals in the agents'
+          slice; a process past its ceiling stopped ({{ uat_dev_stand_in.rc }}) and the editor kept running
