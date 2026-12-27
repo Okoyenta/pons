@@ -74,10 +74,12 @@ jobs:
 
   # In `staging`, which holds the same servers' credentials and needs no approval, so that the owner reads
   # this before approving `apply`.
+  # 45 minutes: it compares everything on production's servers, as drift does (scripts/compare.sh). 20 ran out on
+  # 2026-12-27 once the caches were added (run 52043892328).
   preview:
     if: inputs.target == 'prod'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     environment: staging
     concurrency:
       group: servers-prod
@@ -91,7 +93,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
-          timeout-minutes: 20
+          timeout-minutes: 45
 
       - name: Show what would change
         env:
