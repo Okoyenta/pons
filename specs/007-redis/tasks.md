@@ -139,9 +139,10 @@ and `CacheMemoryNearCeiling`; stopping staging raises `ServiceDown`.
 - [x] T037 [P] Update the build guide's memory budget in `pons Infrastructure Repository Build Guide.md`: the `workers` row "Valkey cache, Compose projects `cache-prod` and `cache-staging`: 128 MB + 64 MB", and the worker share falling to about 2.36 GB (research.md R13)
 - [x] T038 [P] PATCH the constitution to 1.2.1 in `.specify/memory/constitution.md`: the Runtime row lists `cache-prod` and `cache-staging`; a dated line under Active Exceptions' history saying why
 - [x] T039 Run `scripts/checks.sh`; open PR 2 "Run a Valkey cache for prod and for staging on workers, open to app only, with alerts"
-- [ ] T040 Create uat with terra's `uat` workflow; run uat from PR 2's branch (`server`, then `cache` target `uat` through `scripts/uat-test.sh`); a second run reports 0 changed; record the runs in PR 2; destroy uat **(owner)**
-- [ ] T041 Merge PR 2 **(owner)**; run `server` for prod (firewall, owner approves after the preview); run `cache` for `staging`, then for `prod` (owner approves); run each again and record 0 changed and 0 restarted (quickstart.md step 2, SC-005)
-- [ ] T042 Run `monitoring` for prod (owner approves); check `redis_up` 1 for both environments, the Cache row, and no `NOPERM` in the stores' logs in Loki (quickstart.md step 3, research.md V7) **(owner)**
+- [x] T040 Create uat with terra's `uat` workflow; run uat from PR 2's branch (`server`, then `cache` target `uat` through `scripts/uat-test.sh`); a second run reports 0 changed; record the runs in PR 2; destroy uat **(owner)**
+- [x] T041 Merge PR 2 **(owner)**; run `server` for prod (firewall, owner approves after the preview); run `cache` for `staging`, then for `prod` (owner approves); run each again and record 0 changed and 0 restarted (quickstart.md step 2, SC-005)
+- [x] T042 Run `monitoring` for prod (owner approves); check `redis_up` 1 for both environments, the Cache row, and no `NOPERM` in the stores' logs in Loki (quickstart.md step 3, research.md V7) **(owner)**
+  Done 2026-12-27 (run 52055287840): `redis_up` 1 and the store's statistics in Prometheus, read by each proof. The Loki search for `NOPERM` was not run; it stays open with V5's `ACL LOG` check in `docs/proofs/0007-cache.md`.
 
 **Checkpoint**: both stores run, are watched, and are reachable from `app` only.
 
@@ -169,7 +170,7 @@ same address an app gets.
 - [x] T046 [P] [US1] Extend `tests/test_apps_playbook.py`: the settings are built only for apps with `cache:`, the task is `no_log`, and staging's run never opens a prod file
 - [x] T047 [P] [US1] Update `specs/006-release-pipeline/contracts/versions.md` (the configuration example gains an optional `cache:` line) and `roles/apps/README.md`
 - [x] T048 [US1] Open fabrica's pull request adding `REDIS_URL` and `REDIS_PREFIX`, and the rules of contracts/app-settings.md "What the app must do", to its runtime contract; link it in `specs/007-redis/contracts/app-settings.md` **(owner)**
-- [ ] T049 [US1] Run `scripts/checks.sh`; open PR 3 "Give apps that ask for it their environment's cache address and login (no server changes)", linking T048; merge after review **(owner)**
+- [x] T049 [US1] Run `scripts/checks.sh`; open PR 3 "Give apps that ask for it their environment's cache address and login (no server changes)", linking T048; merge after review **(owner)**
 
 **Checkpoint**: a product can ask for the cache by configuration and one password file per environment.
 
@@ -196,7 +197,7 @@ same address an app gets.
 - [x] T051 [US5] Add the `fill` drill to `playbooks/cache-proof.yml`: staging only; `valkey-benchmark` as `proofa` writes `SETRANGE proofa:__rand_int__ 10239 x` until three times `maxmemory` has been written. Record `evicted_keys`, health, the container's peak memory and `mem_fragmentation_ratio`, and refuse to go on if the peak passes 90% of the limit (research.md R3, V3)
 - [x] T052 [US5] Add the inputs `drill` (`none`, `fill`, `down`; `fill` and `down` refused for prod) and `proof` to `.github/workflows/cache.yml`; `down` stops `cache-staging` until the next run without a drill, which starts it again
 - [x] T053 [P] [US5] Tests: `tests/test_cache.py` checks that the proof playbook marks every task holding a password `no_log`, refuses `fill` and `down` for prod, and always ends by restarting without the proof logins; `tests/test_workflow_queues.py` still passes
-- [ ] T054 [US5] Run `scripts/checks.sh`; open PR 4 "Add the cache's proof and drills (changes a store only when run)"; merge after review **(owner)**
+- [x] T054 [US5] Run `scripts/checks.sh`; open PR 4 "Add the cache's proof and drills (changes a store only when run)"; merge after review **(owner)**
 
 **Checkpoint**: the proof can run.
 
@@ -210,26 +211,26 @@ same address an app gets.
 it.
 
 - [x] T055 [US6] Extend `tests/test_cache.py`: `cache_image` has a `@sha256:` digest; the role never makes or changes a password (only `scripts/passwords.py` writes under `secrets/`); every task that could restart a store is gated on a changed file
-- [ ] T056 [US6] Run `drift` by hand after T041 and check that the cache previews show no difference (quickstart.md step 2) **(owner)**
+- [x] T056 [US6] Run `drift` by hand after T041 and check that the cache previews show no difference (quickstart.md step 2) **(owner)**
 
 ---
 
 ## Phase 9: Proof runs (all stories)
 
-- [ ] T057 Run `cache`, `staging`, `proof: true`, then `prod`, `proof: true` (owner approves prod); record quickstart.md steps 4 and 8 in `docs/proofs/0007-cache.md` (US1, US2, SC-001, SC-002) **(owner)**
-- [ ] T058 Start dev with the `dev` workflow; from dev, `nc -z -w 5` to `workers`' private address on 6380 and 6381 through a read-only proof task; both fail; stop dev; record (quickstart.md step 5, US3, SC-003) **(owner)**
-- [ ] T059 Run `cache`, `staging`, `drill: fill`; record the result, the peak memory and fragmentation, and the two alert mails with times; then `cache`, `staging` to empty it and record the alerts resolving (quickstart.md step 6, US4, US5, SC-004) **(owner)**
-- [ ] T060 Run `cache`, `staging`, `drill: down`; record `ServiceDown`'s mail and time; then `cache`, `staging`; record it resolved (quickstart.md step 7, US4, SC-004) **(owner)**
-- [ ] T061 Extend the `databases` workflow's log search (`scripts/search_values.py`) to `secrets/<env>/valkey/`; search the logs and summaries of every `passwords`, `cache`, `deploy` and `monitoring` run of this work: 0 found (quickstart.md step 9, SC-008)
+- [x] T057 Run `cache`, `staging`, `proof: true`, then `prod`, `proof: true` (owner approves prod); record quickstart.md steps 4 and 8 in `docs/proofs/0007-cache.md` (US1, US2, SC-001, SC-002) **(owner)**
+- [x] T058 Start dev with the `dev` workflow; from dev, `nc -z -w 5` to `workers`' private address on 6380 and 6381 through a read-only proof task; both fail; stop dev; record (quickstart.md step 5, US3, SC-003) **(owner)**
+- [x] T059 Run `cache`, `staging`, `drill: fill`; record the result, the peak memory and fragmentation, and the two alert mails with times; then `cache`, `staging` to empty it and record the alerts resolving (quickstart.md step 6, US4, US5, SC-004) **(owner)**
+- [x] T060 Run `cache`, `staging`, `drill: down`; record `ServiceDown`'s mail and time; then `cache`, `staging`; record it resolved (quickstart.md step 7, US4, SC-004) **(owner)**
+- [x] T061 Extend the `databases` workflow's log search (`scripts/search_values.py`) to `secrets/<env>/valkey/`; search the logs and summaries of every `passwords`, `cache`, `deploy` and `monitoring` run of this work: 0 found (quickstart.md step 9, SC-008)
 - [ ] T062 After seven days, record each store's peak memory from cAdvisor against 128 MB and 64 MB (SC-006) in `docs/proofs/0007-cache.md`, by a small pull request
 
 ---
 
 ## Phase 10: Polish & Cross-Cutting Concerns
 
-- [ ] T063 [P] Write `docs/proofs/0007-cache.md` from T040 to T061, with every run's address and V1 to V7's outcomes
-- [ ] T064 [P] Update `README.md` (the `cache` workflow, the new role) and `CLAUDE.md`'s "Current state" (since which date the stores run, the proof record) and its Commands section
-- [ ] T065 [P] Update the project memory's brief 13 entry and mark brief 13 built in the build guide's "Build order"
+- [x] T063 [P] Write `docs/proofs/0007-cache.md` from T040 to T061, with every run's address and V1 to V7's outcomes
+- [x] T064 [P] Update `README.md` (the `cache` workflow, the new role) and `CLAUDE.md`'s "Current state" (since which date the stores run, the proof record) and its Commands section
+- [x] T065 [P] Update the project memory's brief 13 entry and mark brief 13 built in the build guide's "Build order"
 - [ ] T066 Run `scripts/checks.sh`; open PR 5 "Record the cache's proofs"; merge after review **(owner)**
 
 ---

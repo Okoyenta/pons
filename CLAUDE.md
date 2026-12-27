@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-Briefs 1 to 5 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
+Briefs 1 to 5 and 13 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
 key-only logins, the `pons-firewall` service, daily security updates with reboots at 04:00 and 04:30 UTC, Docker,
 and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). Since 2026-12-21 the
 `monitoring` workflow runs a collector on both servers and Prometheus, Alertmanager, Loki and Grafana on `workers`,
@@ -17,7 +17,11 @@ the 1st; the `restore` workflow puts a copy into an empty database (`docs/proofs
 `deploy` workflow runs each environment's apps from `environments/<env>/versions.yml` and `config.yml` (role `apps`,
 Compose projects `ai-staging` and `ai-prod`); `release-merge` merges the release bot's staging bump; jobs that wait
 for approval take a run lock on the servers (spec 006). Both version files are still empty: the test-app proof waits
-for fabrica's `pons-test` image and release bot. `drift` compares all of it with the repository daily. No
+for fabrica's `pons-test` image and release bot. Since 2026-12-27 the `cache` workflow runs a Valkey cache per
+environment on `workers` (Compose projects `cache-prod` on 6380 and `cache-staging` on 6381, open to `app` only, no
+data on disk, one login per product limited to its key prefix); an app gets `REDIS_URL` and `REDIS_PREFIX` by naming
+its cache in `config.yml` (`docs/proofs/0007-cache.md`). No product has a cache login yet. `drift` compares all of it
+with the repository daily. No
 application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
@@ -105,6 +109,7 @@ credentials stay in the OCI Vault.
 - Connection test: the `connect` workflow, by hand, per target. Credential proofs: `credentials-proof`.
 - Server setup: the `server` workflow. `uat` from a branch (create uat with terra's `uat` workflow first),
   `prod` from `main` with the owner's approval after the preview. Daily comparison: `drift`.
+- Caches: the `cache` workflow per environment (`proof` and the staging drills: runbook `cache-proof-and-drills`).
 
 Every playbook that reaches a server imports `playbooks/expected-servers.yml` first, and every workflow runs it
 through `scripts/run-playbook.sh` in the server's queue (`tests/test_workflow_queues.py` enforces the queue).
