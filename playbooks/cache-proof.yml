@@ -75,6 +75,9 @@
   gather_facts: false
   any_errors_fatal: true
   become: true
+  # cache_image and the role's other defaults, which a play that does not run the role cannot see.
+  vars_files:
+    - ../roles/cache/defaults/main.yml
   vars:
     proof_drill: "{{ drill | default('none') }}"
     proof_other: "{{ 'prod' if target == 'staging' else 'staging' }}"
@@ -242,6 +245,9 @@
   gather_facts: false
   any_errors_fatal: true
   become: true
+  # cache_image and the role's other defaults, which a play that does not run the role cannot see.
+  vars_files:
+    - ../roles/cache/defaults/main.yml
   vars:
     fill_store: "{{ cache_stores[target] }}"
     fill_container: cache-{{ target }}-valkey-1
