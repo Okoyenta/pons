@@ -1,7 +1,7 @@
 {
   "uid": "overview",
   "title": "Overview",
-  "description": "Memory, disk, processor, network and services of app and workers.",
+  "description": "Memory, disk, processor, network and services of app and workers, and the caches.",
   "editable": false,
   "tags": [
     "pons"
@@ -355,6 +355,143 @@
         }
       ],
       "id": 10
+    },
+    {
+      "title": "Cache: memory used and ceiling",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "redis_memory_used_bytes{job=\"cache\",env=~\"$env\"}",
+          "legendFormat": "{{env}} used",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "redis_memory_max_bytes{job=\"cache\",env=~\"$env\"}",
+          "legendFormat": "{{env}} ceiling",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "id": 11
+    },
+    {
+      "title": "Cache: keys evicted per minute",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 37,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "rate(redis_evicted_keys_total{job=\"cache\",env=~\"$env\"}[5m]) * 60",
+          "legendFormat": "{{env}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "id": 12
+    },
+    {
+      "title": "Cache: connected clients",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 37,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "redis_connected_clients{job=\"cache\",env=~\"$env\"}",
+          "legendFormat": "{{env}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "id": 13
+    },
+    {
+      "title": "Cache: hit ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 37,
+        "w": 6,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "rate(redis_keyspace_hits_total{job=\"cache\",env=~\"$env\"}[5m]) / (rate(redis_keyspace_hits_total{job=\"cache\",env=~\"$env\"}[5m]) + rate(redis_keyspace_misses_total{job=\"cache\",env=~\"$env\"}[5m]))",
+          "legendFormat": "{{env}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "id": 14
     }
   ]
 }

@@ -40,6 +40,15 @@ if ! python3 scripts/run_report.py "$work/databases.log"; then
   exit 1
 fi
 
+# Spec 007: both caches with throwaway logins, twice; the second run may change nothing and restart nothing.
+step "The caches"
+scripts/run-playbook.sh uat playbooks/cache.yml
+scripts/run-playbook.sh uat playbooks/cache.yml | tee "$work/cache.log"
+if ! python3 scripts/run_report.py "$work/cache.log"; then
+  echo "::error::The second cache run changed something. The cache role is not idempotent."
+  exit 1
+fi
+
 step "Reboot, then every check"
 scripts/run-playbook.sh uat playbooks/server.yml --extra-vars reboot=true
 
@@ -48,6 +57,14 @@ step "The AI database after the reboot"
 scripts/run-playbook.sh uat playbooks/databases.yml | tee "$work/databases-reboot.log"
 if ! python3 scripts/run_report.py "$work/databases-reboot.log"; then
   echo "::error::The databases run after the reboot changed something."
+  exit 1
+fi
+
+# The caches come back by themselves, empty, and the run finds nothing to change.
+step "The caches after the reboot"
+scripts/run-playbook.sh uat playbooks/cache.yml | tee "$work/cache-reboot.log"
+if ! python3 scripts/run_report.py "$work/cache-reboot.log"; then
+  echo "::error::The cache run after the reboot changed something."
   exit 1
 fi
 

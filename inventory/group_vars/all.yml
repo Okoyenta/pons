@@ -45,6 +45,14 @@ monitoring_receiver_ports:
 monitoring_senders: []
 # Addresses that may reach the AI database port of a server (spec 004). None by default; set for workers and uat.
 database_clients: []
+# Addresses that may reach the caches' ports of a server (spec 007, contracts/store.md). None by default; set for
+# workers and uat.
+cache_clients: []
+# The caches on workers (spec 007, data-model.md Store): the port each publishes, its container's limit, and the data
+# ceiling inside it, 70% of the limit (research.md R3); tests/test_cache.py refuses more than 75%.
+cache_stores:
+  prod: { port: 6380, memory: 128m, maxmemory: 90mb }
+  staging: { port: 6381, memory: 64m, maxmemory: 44mb }
 # terra's prod output `server_private_ips`, copied by PR (spec 004, research.md R10; terra proof 0004). Only the
 # dev and uat proof uses it: a run there cannot read prod's facts. Everything else reads addresses from facts.
 prod_private_addresses:

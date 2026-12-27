@@ -24,3 +24,5 @@ roles/backups/
 playbooks/backups.yml
 scripts/run_lock.py
 scripts/run-lock.sh
+roles/cache/
+playbooks/cache.yml

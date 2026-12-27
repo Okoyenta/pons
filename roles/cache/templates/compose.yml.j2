@@ -1,0 +1,32 @@
+# Written by pons (spec 007, research.md R2; contracts/store.md). The {{ cache_environment }} cache. It listens on the
+# server itself and on its private address, which the firewall opens to app only. No volume: it keeps no data.
+name: cache-{{ cache_environment }}
+
+services:
+  valkey:
+    image: {{ cache_image }}
+    # The image's valkey user, started directly, so that it needs no capability to switch user.
+    user: "{{ cache_uid }}:{{ cache_uid }}"
+    command: [valkey-server, /etc/valkey/valkey.conf]
+    restart: unless-stopped
+    mem_limit: {{ cache_store.memory }}
+    read_only: true
+    tmpfs:
+      - /data:size=1m,mode=0700,uid={{ cache_uid }},gid={{ cache_uid }}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - 127.0.0.1:{{ cache_store.port }}:{{ cache_container_port }}
+      - {{ cache_private_address }}:{{ cache_store.port }}:{{ cache_container_port }}
+    volumes:
+      - ./valkey.conf:/etc/valkey/valkey.conf:ro
+      - ./users.acl:/etc/valkey/users.acl:ro
+      - ./metrics:/run/pons:ro
+    healthcheck:
+      # The default login is off, so the check logs in as `metrics`. The password goes to valkey-cli through its
+      # environment, never its command line (research.md R9).
+      test: [CMD-SHELL, 'VALKEYCLI_AUTH="$$(cat /run/pons/password)" valkey-cli --no-auth-warning --user metrics ping | grep -qx PONG']
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

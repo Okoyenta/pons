@@ -44,6 +44,10 @@ services:
       # The databases' connection strings (spec 004), readable by root only.
       - {{ monitoring_folder }}/databases:/etc/alloy/databases:ro
 {% endif %}
+{% for cache in monitoring_caches | default([]) %}
+      # The {{ cache }} cache's metrics password (spec 007), written by the cache role.
+      - /opt/pons/cache-{{ cache }}/metrics:/etc/alloy/cache/{{ cache }}:ro
+{% endfor %}
 {% if monitoring_stack %}
 
   prometheus:

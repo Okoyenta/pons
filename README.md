@@ -63,9 +63,13 @@ Changing the servers:
   managed MySQL. It shows a preview, waits for approval for `prod` and `shared`, then checks every login logs in.
   `proof` tries each login on every database; `search_logs` searches 30 days of logs for the passwords;
   `drill: postgres-down` stops the AI database on purpose (a normal run starts it again).
-- **`passwords`** makes the database passwords the repository lacks, with public keys only, and pushes a branch for
-  a pull request. `product` adds a product; `renew` makes one engine's passwords again, only before its logins
-  exist ([runbook](docs/runbook.md#database-product-add)).
+- **`passwords`** makes the database and cache passwords the repository lacks, with public keys only, and pushes a
+  branch for a pull request. `product` adds a product; `cache` gives a name a login in both caches; `renew` makes one
+  engine's passwords again ([runbook](docs/runbook.md#database-product-add)).
+- **`cache`** sets up one environment's Valkey cache (`target`: `staging` or `prod`) on `workers` from
+  `playbooks/cache.yml`: Compose project `cache-<env>`, a memory ceiling, no data on disk, one login per product
+  limited to its own keys, open to `app` only. It shows a preview and waits for approval for `prod`. A changed setting
+  or login restarts the store, empty ([runbook](docs/runbook.md#cache-product-add)).
 - **`backups`** installs the nightly copies for one `target` (`prod` or `staging`) from `playbooks/backups.yml`:
   `pons-backup` and its timers on `workers`, which copy every database of the target to its R2 store from 02:00 UTC
   and report to their outside checks; prod's also run the restore drill on the 1st of each month. It shows a preview

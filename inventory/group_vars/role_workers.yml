@@ -27,3 +27,6 @@ monitoring_expected_units:
 # Addresses that may reach the AI database on this server (spec 004, contracts/network.md): app's, from facts.
 database_clients: >-
   {{ groups['role_app'] | map('extract', hostvars, ['ansible_facts', 'default_ipv4', 'address']) | list }}
+# Addresses that may reach the caches on this server (spec 007, contracts/store.md): app's, from facts.
+cache_clients: >-
+  {{ groups['role_app'] | map('extract', hostvars, ['ansible_facts', 'default_ipv4', 'address']) | list }}

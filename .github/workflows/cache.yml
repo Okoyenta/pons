@@ -1,0 +1,100 @@
+# One environment's Valkey cache on workers (spec 007, contracts/store.md "The `cache` workflow"). Shows what would
+# change, waits for the owner where the target's environment asks for it, then sets up the target's store. A changed
+# setting or login restarts the store, which empties it (research.md R8); the summary says when that happened.
+# Runbook: cache-* entries. The proof and the drills come with spec 007's PR 4.
+name: cache
+run-name: cache ${{ inputs.target }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which environment's cache
+        type: choice
+        required: true
+        default: staging
+        options: [staging, prod]
+
+permissions:
+  contents: read
+
+jobs:
+  # In `staging`, which holds the same servers' credentials and needs no approval, so that the owner reads this before
+  # approving `apply`. It holds no age key and reads no password.
+  preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+          timeout-minutes: 20
+
+      - name: Show what would change
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh staging playbooks/cache.yml --check --diff --extra-vars "scope=$TARGET" 2>&1 \
+            | tee "$RUNNER_TEMP/preview.log" || ran=$?
+          { echo "### What would change for $TARGET's cache"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/preview.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+  apply:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ inputs.target }}
+    # No queue: it may wait for the owner's approval, and a waiting job would hold up every run behind it.
+    # scripts/run-playbook.sh takes the servers' run lock instead (spec 006, research.md R1).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+          timeout-minutes: 20
+
+      - name: Set up the target's cache
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          # Opens secrets/<target>/valkey/ for this run only.
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh "$TARGET" playbooks/cache.yml --diff 2>&1 | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          {
+            echo "### What changed for $TARGET's cache"
+            echo
+            python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true
+            echo
+            echo "A changed \`Start the store\` or \`Restart the store\` above means cache-$TARGET started again, empty."
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"

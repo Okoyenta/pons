@@ -1,0 +1,17 @@
+# One Valkey cache per environment on workers (spec 007). Which environments, their ports and memory are in
+# inventory/group_vars/all.yml `cache_stores`; who may log in comes from scripts/databases_model.py's `valkey` logins,
+# which playbooks/cache.yml hands to this role.
+
+# research.md R1. Valkey 9.2.2 on Debian trixie, pinned by the digest of its multi-architecture index, which holds
+# linux/arm64 (checked 2026-12-26).
+cache_image: valkey/valkey:9.2.2-trixie@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+
+# The `valkey` user inside the image (research.md R2): the store runs as it, with no capabilities.
+cache_uid: 999
+# The port inside the container; each environment publishes it on its own port (cache_stores).
+cache_container_port: 6379
+# research.md R3: one I/O thread on one core; far more clients than two servers' pools need.
+cache_maxclients: 256
+
+# research.md R9, R10: where the containers that must run here are listed for spec 003's ServiceDown.
+cache_metrics_folder: /var/lib/pons/metrics

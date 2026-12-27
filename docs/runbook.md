@@ -231,6 +231,8 @@ a container (`project` and `service`). The list is in `/var/lib/pons/metrics/*.p
 2. A container: run that project's deploy again (for monitoring, the `monitoring` workflow). A unit: run `server`.
 3. If a deploy removed the service on purpose, its expected file must go with it: fix the deploy.
 4. `project="drill"` is the `service-down` drill: run `monitoring` with `drill: none`.
+5. `project="cache-prod"` or `"cache-staging"` (spec 007): run `cache` for that environment. It starts empty, which
+   apps must bear; if it stops again, see `cache-not-answering`.
 
 ## service-restarting
 
@@ -490,7 +492,69 @@ and channels that start with `<name>:`.
 1. Start the `passwords` workflow from `main` with the name in `cache` (the product's name; it needs no database). It
    adds the name to `cache:` and makes `secrets/{prod,staging}/valkey/<name>.sops.yaml`.
 2. Open the pull request from the link in its summary and merge it.
-3. The stores and the app setting arrive with spec 007's later pull requests; this entry gains their steps then.
+3. Run `cache` for `staging`, then for `prod` (the owner approves after the preview). Each store restarts with the
+   new login, **empty**: every product's cached data in that environment is gone, so do it at a quiet time.
+4. The app setting arrives with spec 007's PR 3; this entry gains its step then.
+
+## cache-product-remove
+
+Take a product's login out of both caches. Its keys go with the next restart, which the removal causes.
+
+1. Its apps must no longer ask for the cache (`environments/*/config.yml`).
+2. In one pull request, take its name off `cache:` in `environments/products.yml` and delete
+   `secrets/{prod,staging}/valkey/<name>.sops.yaml`: the checks refuse one without the other.
+3. After merging, run `cache` for `staging`, then for `prod`. Each store restarts without the login, empty.
+
+## cache-password-rotate
+
+Replace one cache login's password, after a leak or by choice.
+
+1. One login: remove its file (`secrets/<env>/valkey/<login>.sops.yaml`) by pull request, then start `passwords` from
+   `main` with any listed product: it makes the missing file only. Every cache login at once: start `passwords` with
+   `renew: valkey`. Unlike the databases', a cache's logins take their password from the file on every run, so
+   nothing else is needed on the server side.
+2. Run `cache` for that environment (for `renew`, both): the store restarts, empty, with the new hash. The cache
+   run also rewrites the `metrics` password file, which Alloy reads again by itself.
+3. Restart the product's apps in that environment (its deploy), so they read the new password.
+
+## cache-not-answering
+
+`CacheNotAnswering`: the `cache-<env>` store runs but has refused or not answered the `metrics` login for 5 minutes.
+Critical for prod, a warning for staging. Apps go on without it, more slowly.
+
+1. Open the `logs` dashboard for service `valkey`: a crash loop, `NOPERM`, or `WRONGPASS` says which.
+2. `WRONGPASS` for `metrics`: the password file and `users.acl` disagree. Run `cache` for that environment; it writes
+   both from the same file.
+3. Otherwise run `cache` for that environment: it starts the store again, empty. If it stops again, check workers'
+   memory (`memory-high`): the store may be killed at its container limit.
+
+## cache-memory-near-ceiling
+
+`CacheMemoryNearCeiling`: a store has used more than 90% of its data ceiling (prod 90 MB, staging 44 MB) for 10
+minutes. At the ceiling it evicts the least recently used keys, which is how a cache works; a store always near it
+has too little room for what its products keep.
+
+1. On the Overview dashboard's Cache panels, see whether memory rose with a release, and the hit ratio.
+2. A product keeping keys without expiry, or large values: ask fabrica to set expiries or keep less.
+3. Raise the ceiling only by changing `cache_stores` and the build guide's memory budget in one pull request, with
+   the constitution's memory rule in mind. The run restarts the store, empty.
+
+## cache-evicting
+
+`CacheEvicting`: a store reached its ceiling and dropped keys in the last 15 minutes. It resolves 15 minutes after
+evictions stop. Short bursts after a release are normal; steady eviction means a lower hit ratio.
+
+1. The store keeps no count per product: compare the products' own metrics and recent releases with the memory curve.
+2. Then as `cache-memory-near-ceiling`.
+
+## cache-needs-persistence
+
+A product wants data in the cache to survive a restart. The caches keep nothing on disk (spec 007, Q1): every change
+of their settings or logins, every reboot and every crash empties them, and nothing is backed up.
+
+1. Tell fabrica: such data belongs in its database, or in a new store that a new spec plans, with persistence,
+   backups, a restore drill and its own memory budget.
+2. Do not turn on `save` or `appendonly` here.
 
 ## backup-failed
 

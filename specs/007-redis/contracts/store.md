@@ -80,14 +80,19 @@ A product that needs `SCAN` asks; allowing it shows every product's key names to
 
 ## Firewall
 
-`roles/firewall/templates/firewall.nft.j2`, input chain, after the AI database's rule:
+`roles/firewall/templates/firewall.nft.j2`, forward chain, after the AI database's rule and above the drop of
+traffic from another machine to a container:
 
 ```nft
 {% for client in cache_clients %}
-		ip saddr {{ client }} tcp dport { 6380, 6381 } accept
+		ip saddr {{ client }} ct original proto-dst { 6380, 6381 } accept
 {% endfor %}
-		tcp dport { 6380, 6381 } drop
 ```
+
+Corrected while building PR 2: published ports reach the forward chain after Docker's NAT, with the container's port
+6379, so `tcp dport { 6380, 6381 }` would never match. The rule matches the port the client asked for. No drop of its
+own: the existing `iifname <interface> drop` refuses every other machine, and a drop by port would also refuse the
+worker containers on `workers` that use the cache (research.md R4).
 
 `cache_clients`: `role_workers.yml` app's address from facts; `role_uat.yml` `["{{ private_network }}"]`; `all.yml` `[]`.
 `tests/test_firewall_rules.py` checks the rule, its drop, and that the two existing rules that must never go remain.
@@ -97,8 +102,8 @@ A product that needs `SCAN` asks; allowing it shows every product's key names to
 | Input | Values | Effect |
 |---|---|---|
 | `target` | `staging`, `prod` | the store set up; the GitHub environment and age key used |
-| `drill` | `none`, `fill`, `down` | staging only: `fill` writes three times the ceiling under a temporary login; `down` stops the store until the next run without a drill |
-| `proof` | bool | after setup, runs `playbooks/cache-proof.yml` (quickstart.md) |
+| `drill` | `none`, `fill`, `down` | staging only: `fill` writes three times the ceiling under a temporary login; `down` stops the store until the next run without a drill. Added with PR 4 |
+| `proof` | bool | after setup, runs `playbooks/cache-proof.yml` (quickstart.md). Added with PR 4 |
 
 Jobs: `preview` (environment `staging`, no key, `--check --diff`, queue `servers-prod`), then `apply` (environment
 `<target>`, run lock; prod waits for the owner's approval). The summary names the store it restarts, never a value.

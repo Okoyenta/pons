@@ -1,0 +1,40 @@
+# The caches (spec 007, contracts/alerts.md): one Valkey store per environment on workers, watched by Alloy as the
+# statistics-only `metrics` login. A stopped container is ServiceDown's (the expected-container list); these cover a
+# store that runs but does not answer, and one at its ceiling. Every rule: a severity and its entry in docs/runbook.md.
+groups:
+  - name: cache
+    rules:
+      # A wrong metrics password shows here too: the store refuses the login.
+      - alert: CacheNotAnswering
+        expr: redis_up{job="cache", env="prod"} == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "The {{ $labels.env }} cache does not answer the metrics login on {{ $labels.server }}."
+          runbook: cache-not-answering
+
+      # Staging's apps work without it, more slowly.
+      - alert: CacheNotAnswering
+        expr: redis_up{job="cache", env!="prod"} == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "The {{ $labels.env }} cache does not answer the metrics login on {{ $labels.server }}."
+          runbook: cache-not-answering
+
+      # Eviction starts at the ceiling; this warns before a store spends its time evicting.
+      - alert: CacheMemoryNearCeiling
+        expr: redis_memory_used_bytes{job="cache"} / redis_memory_max_bytes{job="cache"} > 0.9
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The {{ $labels.env }} cache has used more than 90% of its memory ceiling for 10 minutes."
+          runbook: cache-memory-near-ceiling
+
+      # Resolves 15 minutes after evictions stop.
+      - alert: CacheEvicting
+        expr: increase(redis_evicted_keys_total{job="cache"}[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "The {{ $labels.env }} cache is full and evicting keys."
+          runbook: cache-evicting

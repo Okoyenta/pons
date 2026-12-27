@@ -189,7 +189,7 @@ Rationale: a solo team's scarcest resource is attention.
 | Inventory | `oracle.oci.oci` dynamic inventory, `freeform_tags.managed_by == "terra"`, groups `env_<env>` and `role_<role>`; host `ssh-<role>.appliedintelligent.com`, user `ubuntu` |
 | Access | SSH only through `cloudflared access ssh` with the CI Access service token (`pons-access-ci`) and the environment's key: `pons-ci` on prod servers, `pons-ci-uat-dev` on uat and dev |
 | Servers | Ubuntu 24.04 aarch64 on Ampere A1; `app` and `workers`, 1 core and 6 GB each; a 2 GB swap file |
-| Runtime | Docker Engine and the Compose plugin from Docker's apt repository; Compose projects `ai-prod`, `ai-staging`, `ai-shared`, `monitoring`, and `databases` on `workers` (the AI PostgreSQL) |
+| Runtime | Docker Engine and the Compose plugin from Docker's apt repository; Compose projects `ai-prod`, `ai-staging`, `ai-shared`, `monitoring`, `databases` on `workers` (the AI PostgreSQL), and `cache-prod` and `cache-staging` on `workers` (the Valkey caches) |
 | Images | fabrica's images from the OCI Container Registry (`ocir.eu-frankfurt-1.oci.oraclecloud.com`), pulled through the service gateway; third-party images from their publisher's registry; all run by digest, arm64 only |
 | Proxy | Caddy on `app`, `127.0.0.1:80`, automatic HTTPS off (Cloudflare ends TLS), routing by `Host` |
 | Databases | MySQL HeatWave at `10.10.2.20:3306` (databases and users `<app>_<env>`, `keycloak`, `killbill`); PostgreSQL with pgvector on `workers` (`ai_prod`, `ai_staging`) |
@@ -270,6 +270,10 @@ Complexity Tracking section.
 
 None.
 
+1.2.1 (2026-12-27, spec 007): wording only. The Runtime row names the Compose projects `cache-prod` and
+`cache-staging`, one Valkey cache per environment on `workers`, kept apart as the other projects are
+(`specs/007-redis/research.md` R2, R13).
+
 1.2.0 (2026-12-21, spec 004, approved by the owner): database passwords are generated in CI and encrypted with
 the environment's public key only. SOPS cannot add a value to an existing file without a private key, so each
 password is a file of its own under `secrets/<env>/`. The Compose project `databases` holds the AI PostgreSQL, which
@@ -282,4 +286,4 @@ The three earlier ones ended on 2026-12-16. Two ended when the repository became
 the required reviewer on `prod` and `shared`, and `main` is protected. The third ended when `checks` became a
 required status check on `main` (`docs/github-settings.md`).
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-21
+**Version**: 1.2.1 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-27

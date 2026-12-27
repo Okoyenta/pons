@@ -221,6 +221,57 @@ prometheus.relabel "postgres" {
 }
 
 {% endif %}
+{% for cache in monitoring_caches | default([]) %}
+// The {{ cache }} cache (spec 007, contracts/alerts.md), as its statistics-only `metrics` login, on the port it publishes
+// on this server. Its password is a file the cache role writes; Alloy keeps it as a secret. No key names are read, and
+// CONFIG is not asked for (the login may not).
+local.file "cache_{{ cache }}_password" {
+  filename  = "/etc/alloy/cache/{{ cache }}/password"
+  is_secret = true
+}
+
+prometheus.exporter.redis "cache_{{ cache }}" {
+  redis_addr     = "127.0.0.1:{{ cache_stores[cache].port }}"
+  redis_user     = "metrics"
+  redis_password = local.file.cache_{{ cache }}_password.content
+  config_command = "-"
+}
+
+prometheus.scrape "cache_{{ cache }}" {
+  job_name        = "cache"
+  targets         = prometheus.exporter.redis.cache_{{ cache }}.targets
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.cache_{{ cache }}.receiver]
+}
+
+prometheus.relabel "cache_{{ cache }}" {
+  rule {
+    target_label = "job"
+    replacement  = "cache"
+  }
+  rule {
+    target_label = "env"
+    replacement  = "{{ cache }}"
+  }
+  rule {
+    target_label = "service"
+    replacement  = "valkey"
+  }
+  // Only what the rules and the dashboard use.
+  rule {
+    source_labels = ["__name__"]
+    regex         = "redis_(up|uptime_in_seconds|memory_used_bytes|memory_max_bytes|mem_fragmentation_ratio|evicted_keys_total|expired_keys_total|connected_clients|blocked_clients|rejected_connections_total|keyspace_hits_total|keyspace_misses_total|commands_processed_total|db_keys)"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["db"]
+    regex         = "db0|"
+    action        = "keep"
+  }
+  forward_to = [prometheus.relabel.common.receiver]
+}
+
+{% endfor %}
 // ai-prod -> prod, ai-staging -> staging, ai-shared -> shared, monitoring -> monitoring.
 prometheus.relabel "env" {
   rule {

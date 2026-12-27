@@ -67,7 +67,9 @@ rest fills, the opposite of a cache); `noeviction` (Q1 rejected it).
 **Decision**: inside the container Valkey listens on 6379. It is published on `127.0.0.1` and on `workers`' private
 address (from facts at run time), port **6380** for prod and **6381** for staging. The firewall role gets a
 `cache_clients` list (app's address on `workers`; uat's network on uat; empty elsewhere), built exactly like
-`database_clients`, and one rule: `ip saddr <client> tcp dport { 6380, 6381 } accept`, then a drop for both ports.
+`database_clients`, and one rule: `ip saddr <client> ct original proto-dst { 6380, 6381 } accept` in the forward
+chain (corrected in PR 2: after Docker's NAT the port is the container's 6379, so `tcp dport` would never match; and
+no drop by port, which would refuse the worker containers below: the existing drop of other machines covers it).
 Every app, on `app` or on `workers`, uses the private address: one address per environment.
 
 **Rationale**: Constitution VI allows the private address when another server in the VCN needs a service. terra's
@@ -189,8 +191,10 @@ compatibility); the health check turns `unhealthy` when `users.acl` lacks `metri
 ## R10. Monitoring and alerts
 
 **Decision**: in `config.alloy.j2`, two `prometheus.exporter.redis` blocks (`cache_prod`, `cache_staging`) with
-`redis_addr` = `<workers' private address>:<port>`, `redis_user = "metrics"`, `redis_password_file` = the mounted
-file, `config_command = "-"` (no `CONFIG GET`), scraped every 60 s, relabelled `job="cache"`, `environment="prod"` or
+`redis_addr` = `127.0.0.1:<port>` (built: Alloy runs in the host's network, so no firewall rule is involved),
+`redis_user = "metrics"`, `redis_password` from a `local.file` with `is_secret` (built: as the databases' connection
+strings; it needs no exporter-specific file option), `config_command = "-"` (no `CONFIG GET`), scraped every 60 s,
+relabelled `job="cache"`, `env="prod"` (built: the label every other rule uses) or
 `"staging"`, and kept to a fixed list of metrics (contracts/alerts.md). The cache role writes
 `/var/lib/pons/metrics/cache-<env>.prom` with `pons_expected_container{project="cache-<env>",service="valkey"} 1`, so
 the existing `ServiceDown` and `ServiceRestarting` cover the stores. A rule file `rules/cache.yml` adds
@@ -199,7 +203,7 @@ a row: memory against ceiling, evictions, connections, hits and misses per envir
 container's do.
 
 **Rationale**: FR-018, FR-019, Constitution IX. The expected-container list is how specs 003 and 006 alert on a stopped
-container; `redis_up` adds a store that runs but refuses the exporter (a wrong login file). Labels: `environment`,
+container; `redis_up` adds a store that runs but refuses the exporter (a wrong login file). Labels: `env`,
 `server`, `service`, `db` (only `db0`); no key names (the exporter's key-checking options stay off).
 
 **Alternatives**: a separate `redis_exporter` container (more memory; Alloy embeds the same exporter); per-command

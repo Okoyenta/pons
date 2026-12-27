@@ -12,18 +12,21 @@ import jinja2
 ROOT = Path(__file__).resolve().parent.parent
 PORTS = {"metrics": 12346, "logs": 12347}
 SERVERS = {
-    "app": {"private_network": "10.10.0.0/16", "monitoring_senders": [], "database_clients": []},
+    "app": {"private_network": "10.10.0.0/16", "monitoring_senders": [], "database_clients": [], "cache_clients": []},
     "workers": {
         "private_network": "10.10.0.0/16",
         "monitoring_senders": ["10.10.1.137"],
         "database_clients": ["10.10.1.137"],
+        "cache_clients": ["10.10.1.137"],
     },
     "uat": {
         "private_network": "10.20.0.0/16",
         "monitoring_senders": ["10.20.0.0/16"],
         "database_clients": ["10.20.0.0/16"],
+        "cache_clients": ["10.20.0.0/16"],
     },
 }
+CACHE_STORES = {"prod": {"port": 6380}, "staging": {"port": 6381}}
 
 
 def render(server):
@@ -35,6 +38,7 @@ def render(server):
     )
     variables = SERVERS[server] | {
         "monitoring_receiver_ports": PORTS,
+        "cache_stores": CACHE_STORES,
         "ansible_facts": {"default_ipv4": {"interface": "enp0s6"}},
     }
     return environment.get_template("firewall.nft.j2").render(variables)
@@ -97,6 +101,8 @@ class FirewallRules(unittest.TestCase):
             tasks.index("Check the addresses that may reach the AI database"), tasks.index("Write the rules")
         )
         self.assertIn("database_clients | length > 0 or 'role_workers' not in group_names", tasks)
+        self.assertLess(tasks.index("Check the addresses that may reach the caches"), tasks.index("Write the rules"))
+        self.assertIn("cache_clients | length > 0 or 'role_workers' not in group_names", tasks)
 
     def test_other_tables_are_left_alone(self):
         for text in self.rules.values():
@@ -116,6 +122,19 @@ class FirewallRules(unittest.TestCase):
                 self.assertLess(forwarded.index(rule), forwarded.index('iifname "enp0s6" drop'))
         self.assertFalse([line for line in self.forwarded["app"] if "5432" in line])
 
+    def test_the_caches_only_from_their_clients(self):
+        # Spec 007: Docker has changed the port to the container's by the time the forward chain sees it, so the rule
+        # matches the port the client asked for; above the drop of traffic from another machine to a container.
+        for server in ("workers", "uat"):
+            with self.subTest(server=server):
+                forwarded = self.forwarded[server]
+                rule = f"ip saddr {SERVERS[server]['cache_clients'][0]} ct original proto-dst {{ 6380, 6381 }} accept"
+                self.assertIn(rule, forwarded)
+                self.assertLess(forwarded.index(rule), forwarded.index('iifname "enp0s6" drop'))
+                self.assertEqual([line for line in forwarded if "6380" in line or "6379" in line], [rule])
+        self.assertFalse([line for line in self.forwarded["app"] if "6380" in line])
+        self.assertFalse([line for line in self.incoming["workers"] if "6380" in line or "6381" in line])
+
     def test_containers(self):
         order = [
             "ct state established,related accept",
@@ -126,7 +145,7 @@ class FirewallRules(unittest.TestCase):
         ]
         for server, forwarded in self.forwarded.items():
             with self.subTest(server=server):
-                rest = [line for line in forwarded if "tcp dport 5432 accept" not in line]
+                rest = [line for line in forwarded if not line.startswith("ip saddr 10.")]
                 self.assertEqual(rest[-5:], order)
 
 

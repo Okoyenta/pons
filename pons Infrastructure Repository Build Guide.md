@@ -283,7 +283,8 @@ Each server has 6 GB, so every container gets a `mem_limit`. These are starting 
 | Alloy | 192 MB |
 | cloudflared, OS | 0.4 GB |
 | Backup jobs and the drill (`pons-backup-*` units, one at a time: 02:00 to 04:20 UTC, and the 1st of the month) | 256 MB, while one runs |
-| `<app>-worker` containers, prod and staging | the rest, about 2.55 GB |
+| Valkey cache, Compose projects `cache-prod` and `cache-staging` (spec 007; a cache only, nothing on disk) | 128 MB + 64 MB |
+| `<app>-worker` containers, prod and staging | the rest, about 2.36 GB |
 
 ## Databases
 

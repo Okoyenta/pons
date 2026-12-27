@@ -2,8 +2,10 @@
 
 ## Metrics kept
 
-Scraped by Alloy's embedded Redis exporter every 60 s per store, labels added `job="cache"`, `environment`, `server`
-(`workers`), `service="valkey"`. Kept, all others dropped:
+Scraped by Alloy's embedded Redis exporter every 60 s per store, on `127.0.0.1:<port>` (Alloy runs in the host's
+network), as `metrics` with its password read by `local.file` as a secret. Labels added `job="cache"`, `env` (`prod`
+or `staging`: the label every other rule and dashboard uses, not `environment`), `server` (`workers`),
+`service="valkey"`. Alloy watches a store only once its metrics password file exists. Kept, all others dropped:
 
 `redis_up`, `redis_uptime_in_seconds`, `redis_memory_used_bytes`, `redis_memory_max_bytes`,
 `redis_mem_fragmentation_ratio`, `redis_evicted_keys_total`, `redis_expired_keys_total`, `redis_connected_clients`,
@@ -22,7 +24,7 @@ No key names and no per-command series. Names to be confirmed against the pinned
 | `CacheMemoryNearCeiling` | `redis_memory_used_bytes / redis_memory_max_bytes > 0.9` | 10m | warning | `cache-memory-near-ceiling` |
 | `CacheEvicting` | `increase(redis_evicted_keys_total[15m]) > 0` | 0m | warning | `cache-evicting` |
 
-Each carries `environment` in its labels and summary, and `runbook` in its annotations. `CacheEvicting` resolves 15
+Each carries `env` in its labels and summary, and `runbook` in its annotations. `CacheEvicting` resolves 15
 minutes after evictions stop. Tests in `roles/monitoring/files/rule-tests/cache.test.yml`, run by `promtool` in the
 checks: each alert fires on sample data that should fire it, and does not on data just under its threshold.
 

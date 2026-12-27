@@ -1,0 +1,127 @@
+# The Valkey caches on workers (spec 007, contracts/store.md). Started by the cache workflow: a preview in staging,
+# then this run in the target's environment (prod after the owner's approval); also by scripts/uat-test.sh with target
+# uat, and by drift as a preview with scope all. Runbook entries: cache-*.
+#
+# Targets: staging and prod (that environment's store only, with its own passwords), uat (both stores, with throwaway
+# passwords and one throwaway product login, research.md R7). A preview reads no password.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target, and read what the run needs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    cache_root: "{{ playbook_dir }}/.."
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that:
+          - target in ['staging', 'prod', 'uat']
+          - scope | default(target) in ['staging', 'prod', 'uat', 'all']
+          - scope | default(target) == target or ansible_check_mode
+          - (scope | default(target) == 'uat') == (target == 'uat')
+        fail_msg: >-
+          target: {{ target }}, scope: {{ scope | default(target) }} is not allowed. Use staging, prod or uat; another
+          scope only in a preview.
+        quiet: true
+
+    - name: Know which stores this run covers, and their logins
+      ansible.builtin.set_fact:
+        cache_environments: >-
+          {{ {'all': ['prod', 'staging'], 'uat': ['prod', 'staging']}[scope | default(target)]
+             | default([scope | default(target)]) }}
+        cache_model: >-
+          {{ (lookup('ansible.builtin.pipe', 'python3 ' ~ cache_root ~ '/scripts/databases_model.py ' ~ cache_root)
+              | from_json).valkey.logins }}
+
+    # research.md R7: uat proves the store and its rules with a metrics login and one product login in each store,
+    # never with a real password.
+    - name: The logins this run sets up
+      ansible.builtin.set_fact:
+        cache_run_logins: >-
+          {{ cache_model | selectattr('target', 'in', cache_environments) | list if target != 'uat' else cache_uat_logins }}
+      vars:
+        cache_uat_logins:
+          - { engine: valkey, target: prod, name: metrics, kind: metrics }
+          - { engine: valkey, target: prod, name: proofa, kind: product, prefix: "proofa:" }
+          - { engine: valkey, target: staging, name: metrics, kind: metrics }
+          - { engine: valkey, target: staging, name: proofa, kind: product, prefix: "proofa:" }
+
+    - name: Stop if this environment has no cache logins yet
+      ansible.builtin.fail:
+        msg: >-
+          No cache logins for {{ cache_environments | join(', ') }}. Start the passwords workflow with cache_logins and
+          merge its pull request first (runbook cache-logins-switch-on).
+      when: target != 'uat' and not ansible_check_mode and cache_run_logins | length == 0
+
+    # A run that changes a store covers one environment (the assert above), so its passwords are keyed by login name.
+    - name: Open this target's passwords (only its own age key is in this run)
+      ansible.builtin.include_tasks: tasks/database-passwords.yml
+      vars:
+        databases_root: "{{ cache_root }}"
+        databases_logins: "{{ cache_run_logins }}"
+      when: target != 'uat' and not ansible_check_mode
+
+    - name: Keep them by store
+      ansible.builtin.set_fact:
+        cache_passwords: "{{ {target: cache_found} }}"
+      vars:
+        cache_found: >-
+          {{ dict(cache_run_logins | map(attribute='name')
+                  | zip(cache_run_logins | map(attribute='name') | map('regex_replace', '^', 'valkey/')
+                        | map('extract', databases_passwords))) }}
+      no_log: true
+      when: target != 'uat' and not ansible_check_mode
+
+    - name: Make throwaway passwords for uat's test
+      ansible.builtin.set_fact:
+        cache_passwords: >-
+          {{ cache_passwords | default({}) | combine({item.target: {item.name:
+             lookup('ansible.builtin.password', cache_uat_folder ~ '/valkey-' ~ item.target ~ '-' ~ item.name,
+                    length=40, chars=['ascii_letters', 'digits'])}}, recursive=true) }}
+      vars:
+        cache_uat_folder: "{{ lookup('ansible.builtin.env', 'RUNNER_TEMP', default='/tmp') }}/pons-uat-passwords"
+      loop: "{{ cache_run_logins }}"
+      loop_control:
+        label: "{{ item.target }}/{{ item.name }}"
+      no_log: true
+      when: target == 'uat'
+
+    # FR-024 for the caches.
+    - name: Check that every password has the form passwords.py makes
+      ansible.builtin.assert:
+        that: cache_passwords[item.target][item.name] is match('^[A-Za-z0-9_.~-]{40}$')
+        fail_msg: >-
+          The password of {{ item.target }}'s {{ item.name }} cache login is not 40 characters of the form
+          scripts/passwords.py makes (FR-024; runbook cache-password-rotate); the value is not shown
+        quiet: true
+      loop: "{{ cache_run_logins }}"
+      loop_control:
+        label: "{{ item.target }}/{{ item.name }}"
+      no_log: true
+      when: not ansible_check_mode
+
+- name: The caches
+  hosts: "{{ 'role_uat' if target | default('') == 'uat' else 'role_workers' }}"
+  any_errors_fatal: true
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the network facts
+      ansible.builtin.setup:
+        gather_subset: [network]
+
+    - name: Set up each store of this run
+      ansible.builtin.include_role:
+        name: cache
+      vars:
+        cache_environment: "{{ cache_item }}"
+        cache_store: "{{ cache_stores[cache_item] }}"
+        cache_logins: "{{ hostvars['localhost'].cache_run_logins | selectattr('target', 'equalto', cache_item) | list }}"
+        cache_passwords: "{{ hostvars['localhost'].cache_passwords[cache_item] | default({}) }}"
+        cache_expected: "{{ target != 'uat' }}"
+      loop: "{{ hostvars['localhost'].cache_environments }}"
+      loop_control:
+        loop_var: cache_item
