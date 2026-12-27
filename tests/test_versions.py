@@ -234,6 +234,37 @@ class Schema(unittest.TestCase):
             repository, "settings.APP_ENV: set by the deploy", "settings.DATABASE_URL: set by the deploy"
         )
 
+    def test_an_app_that_asks_for_its_cache(self):
+        # Spec 007 (contracts/app-settings.md): a name of products.yml `cache:` with its environment's password file.
+        repository = Repository()
+        repository.write("environments/products.yml", {"products": ["lumen", "ponstest"], "cache": ["ponstest"]})
+        repository.write("secrets/staging/valkey/ponstest.sops.yaml", "password: ENC[...]\n")
+        config = sample_config()
+        config["apps"]["pons-test"]["cache"] = "ponstest"
+        repository.release("staging", config=config)
+        self.assertEqual(repository.faults(), [])
+
+    def test_a_cache_without_a_login_or_a_password_file(self):
+        repository = Repository()
+        config = sample_config()
+        config["apps"]["pons-test"]["cache"] = "ponstest"
+        repository.release("staging", config=config)
+        self.assert_refused(repository, "apps.pons-test.cache: not a name of environments/products.yml cache:")
+        repository.write("environments/products.yml", {"products": ["lumen", "ponstest"], "cache": ["ponstest"]})
+        # prod's file does not stand in for staging's.
+        repository.write("secrets/prod/valkey/ponstest.sops.yaml", "password: ENC[...]\n")
+        self.assert_refused(repository, "apps.pons-test.cache: secrets/staging/valkey/ponstest.sops.yaml is missing")
+
+    def test_the_cache_settings_are_the_deploys(self):
+        repository = Repository()
+        config = sample_config()
+        config["apps"]["pons-test"]["settings"] = {"REDIS_PREFIX": "x:"}
+        config["apps"]["pons-test"]["secrets"] = ["REDIS_URL", "API_TOKEN"]
+        repository.release("staging", config=config)
+        self.assert_refused(
+            repository, "settings.REDIS_PREFIX: set by the deploy", "secrets.REDIS_URL: set by the deploy"
+        )
+
     def test_ordinary_settings_pass(self):
         repository = Repository()
         config = sample_config()

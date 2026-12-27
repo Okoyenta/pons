@@ -31,6 +31,10 @@ apps:
 Prod's file holds prod's values (`host_port: 18000`). A product is added to staging's two files in one pull request,
 and to prod's in a later one.
 
+An app may also say `cache: <name>` (spec 007, `specs/007-redis/contracts/app-settings.md`): a name of
+`environments/products.yml` `cache:` with its password file in `secrets/<env>/valkey/`. Its containers then get
+`REDIS_URL` and `REDIS_PREFIX` from the deploy, which no app may set itself.
+
 ## `environments/release.yml`
 
 ```yaml

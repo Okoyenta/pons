@@ -332,6 +332,23 @@ class Separation(unittest.TestCase):
                         self.assertNotIn(f"ai-{other}", text)
                         self.assertNotRegex(text, rf"-api-{other}\.")
 
+    def test_the_cache_settings_only_for_an_app_that_asks(self):
+        # Spec 007, contracts/app-settings.md: REDIS_URL and REDIS_PREFIX come from the app's `cache:` login, in this
+        # environment's store on workers, only when the app asks; the task holding them is no_log.
+        root = repository()
+        self.assertEqual({c["cache"] for c in apps_plan.plan(root, "staging")["containers"]}, {None})
+        tasks = yaml.safe_load(PLAYBOOK.read_text(encoding="utf-8"))[1]["tasks"]
+        build = next(t for t in tasks if t["name"] == "Put each container's secret values together")
+        text = build["ansible.builtin.set_fact"]["apps_secret_env"]
+        self.assertIn("if item.cache else {}", text)
+        self.assertIn("'redis://' ~ item.cache ~ ':' ~ apps_cache_passwords[item.cache] | urlencode ~ '@'", text)
+        self.assertIn("cache_stores[target].port ~ '/0'", text)
+        self.assertIn("'REDIS_PREFIX': item.cache ~ ':'", text)
+        opened = next(t for t in tasks if t["name"] == "Open each app's cache password")
+        self.assertIs(opened["no_log"], True)
+        self.assertIn("not ansible_check_mode", opened["when"])
+        self.assertIn("'/secrets/' ~ target ~ '/valkey/'", opened["ansible.builtin.set_fact"]["apps_cache_passwords"])
+
     def test_the_playbook_opens_only_the_targets_secrets(self):
         text = PLAYBOOK.read_text(encoding="utf-8")
         opened = re.findall(r"'/secrets/' ~ (\w+)", text)
