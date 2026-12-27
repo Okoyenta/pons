@@ -28,7 +28,7 @@ start of `dev`, a browser, or a run that changes a server.
 
 ## Phase 1: Setup
 
-- [ ] T001 Commit `specs/008-dev-server/` (spec, plan, research, data model, contract, quickstart, tasks, checklist) on branch `008-dev-server`; open PR 0 "Plan the dev server: browser editor and agent workspace on dev (no server changes)"; merge after review **(owner)**
+- [x] T001 Commit `specs/008-dev-server/` (spec, plan, research, data model, contract, quickstart, tasks, checklist) on branch `008-dev-server`; open PR 0 "Plan the dev server: browser editor and agent workspace on dev (no server changes)"; merge after review **(owner)**
 
 ---
 
