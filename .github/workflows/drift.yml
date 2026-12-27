@@ -15,10 +15,12 @@ permissions:
 
 jobs:
   # In `staging`, which holds production's credentials, needs no approval and accepts `main` only.
+  # 45 minutes, as the server workflow's preview: the comparison grows with every spec (22 minutes on 2026-12-25,
+  # before the caches).
   compare:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: staging
     concurrency:
       group: servers-prod
@@ -37,7 +39,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
-          timeout-minutes: 30
+          timeout-minutes: 45
 
       - name: Compare
         id: compare
