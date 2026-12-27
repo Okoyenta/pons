@@ -142,7 +142,7 @@ and `CacheMemoryNearCeiling`; stopping staging raises `ServiceDown`.
 - [x] T040 Create uat with terra's `uat` workflow; run uat from PR 2's branch (`server`, then `cache` target `uat` through `scripts/uat-test.sh`); a second run reports 0 changed; record the runs in PR 2; destroy uat **(owner)**
 - [x] T041 Merge PR 2 **(owner)**; run `server` for prod (firewall, owner approves after the preview); run `cache` for `staging`, then for `prod` (owner approves); run each again and record 0 changed and 0 restarted (quickstart.md step 2, SC-005)
 - [x] T042 Run `monitoring` for prod (owner approves); check `redis_up` 1 for both environments, the Cache row, and no `NOPERM` in the stores' logs in Loki (quickstart.md step 3, research.md V7) **(owner)**
-  Done 2026-12-27 (run 52055287840): `redis_up` 1 and the store's statistics in Prometheus, read by each proof. The Loki search for `NOPERM` was not run; it stays open with V5's `ACL LOG` check in `docs/proofs/0007-cache.md`.
+  Done 2026-12-27 (run 52055287840): `redis_up` 1 and the store's statistics in Prometheus, read by each proof. The Loki search for `NOPERM` was replaced by the proof reading `INFO errorstats` as `metrics` (pull requests 85 to 87; `docs/proofs/0007-cache.md`, V5).
 
 **Checkpoint**: both stores run, are watched, and are reachable from `app` only.
 
