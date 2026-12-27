@@ -8,7 +8,8 @@ T3 Code's releases and its user docs (`install.md`, `background-service.md`, `re
 
 **Decision**: code-server **4.151.0**, from its arm64 `.deb` on GitHub (`code-server_4.151.0_arm64.deb`), checked
 against a SHA-256 pinned in the repository (the project publishes no checksum file, so pons records its own when it
-pins a version). It runs as a **systemd user service** of `ubuntu` (`/etc/systemd/user/code-server.service`, from the
+pins a version: for 4.151.0, `a7bfacea27dd6540399102df2f4e82197090e933081212d1187b170a809466f2`, 230,584,648
+bytes, computed 2026-12-27). It runs as a **systemd user service** of `ubuntu` (`/etc/systemd/user/code-server.service`, from the
 repository), not the package's own `code-server@.service`, so it sits in the same user manager as T3 Code and the
 memory slices (R5). Its settings are flags in the unit: `--bind-addr 127.0.0.1:8080 --auth none
 --disable-telemetry --disable-update-check`. Flags win over `~/.config/code-server/config.yaml`, so the owner's own
@@ -88,7 +89,9 @@ runbook says which applies.
   `tmux`, at the archive's version (security updates keep them current, R6).
 - **Editor extensions**: from Open VSX, each pinned `publisher.name@version`, installed with
   `code-server --install-extension` as `ubuntu`, only when that id at that version is not already installed. The
-  starting list is set at implementation from Open VSX's current versions; the owner edits it in the pull request.
+  starting list, at Open VSX's versions on 2026-12-27 (the owner edits it in the pull request):
+  `anthropic.claude-code@2.1.358`, `redhat.ansible@26.13.1`, `redhat.vscode-yaml@2.1.2026122508`,
+  `ms-python.python@2026.14.0`, `eamodio.gitlens@2026.12.240408`.
 
 **Rationale**: the spec allows "a version where its source allows one"; agents are the deliberate exception, said in
 the list itself. The tarball is checkable; NodeSource's apt repository would add a third-party source to `dev`.
