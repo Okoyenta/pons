@@ -427,6 +427,40 @@
         project_src: /opt/pons/cache-{{ target }}
         state: stopped
 
+    # T060: spec 003's ServiceDown reaches Alertmanager on this server (the container's series go stale, then 5 minutes).
+    # CacheNotAnswering is listed too if it fires. Names and start times only.
+    - name: Wait for ServiceDown for this store
+      ansible.builtin.uri:
+        url: >-
+          http://127.0.0.1:9093/api/v2/alerts?active=true&filter={{
+          ('alertname=~"ServiceDown|CacheNotAnswering"') | urlencode }}
+        return_content: true
+      register: down_alerts
+      until: >-
+        down_alerts.json is defined
+        and down_alerts.json | selectattr('labels.alertname', 'equalto', 'ServiceDown')
+            | selectattr('labels.project', 'defined')
+            | selectattr('labels.project', 'equalto', 'cache-' ~ target) | list | length > 0
+      retries: 60
+      delay: 15
+      failed_when: false
+
+    - name: The alerts
+      ansible.builtin.debug:
+        msg: "{{ item.labels.alertname }} {{ item.labels.project | default(item.labels.env | default('')) }} since {{ item.startsAt }}"
+      loop: "{{ down_alerts.json | default([]) }}"
+      loop_control:
+        label: "{{ item.labels.alertname }}"
+
+    - name: ServiceDown fired
+      ansible.builtin.assert:
+        that: >-
+          down_alerts.json | default([]) | selectattr('labels.alertname', 'equalto', 'ServiceDown')
+          | selectattr('labels.project', 'defined') | selectattr('labels.project', 'equalto', 'cache-' ~ target)
+          | list | length > 0
+        fail_msg: ServiceDown did not reach Alertmanager within 15 minutes; see the list above
+        quiet: true
+
 - name: Set the store up again without the temporary logins
   hosts: role_workers
   gather_facts: false
