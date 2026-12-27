@@ -3,7 +3,7 @@
 - name: Check the server list
   ansible.builtin.import_playbook: expected-servers.yml
 
-- name: dev cannot reach the caches
+- name: The caches cannot be reached from dev
   hosts: role_dev
   gather_facts: false
   any_errors_fatal: true
