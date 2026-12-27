@@ -102,6 +102,13 @@
       - { name: SELECT is refused, where: workers, login: proofa, port: own, command: [select, "1"], expect: NOPERM }
       - { name: CONFIG is refused, where: workers, login: proofa, port: own, command: [config, set, maxmemory, "0"], expect: NOPERM }
       - { name: SHUTDOWN is refused, where: workers, login: proofa, port: own, command: [shutdown], expect: NOPERM }
+      - name: EVAL on its own keys works
+        where: workers
+        login: proofa
+        port: own
+        command: [eval, "return redis.call('set', KEYS[1], 'e')", "1", "proofa:e"]
+        expect: OK
+      - { name: ACL LIST is refused, where: workers, login: proofa, port: own, command: [acl, list], expect: NOPERM }
       - { name: no login gets nothing, where: both, login: none, port: own, command: [get, x], expect: NOAUTH }
       - name: this password is refused at the other environment's store
         where: both
@@ -499,6 +506,34 @@
       changed_when: false
       failed_when: "'WRONGPASS' not in (proof_gone.stdout ~ proof_gone.stderr)"
       no_log: true
+
+    # research.md V5: the exporter and the health check need nothing the `metrics` login lacks. The restart above reset
+    # the store's error counts; after two of Alloy's 60-second scrapes, no command may have been refused.
+    - name: Let Alloy scrape the store twice
+      ansible.builtin.wait_for:
+        timeout: 150
+
+    - name: Read the store's error counts as the metrics login
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - cache-{{ target }}-valkey-1
+          - sh
+          - -c
+          - VALKEYCLI_AUTH="$(cat /run/pons/password)" valkey-cli --no-auth-warning --user metrics info errorstats
+      register: proof_errors
+      changed_when: false
+
+    - name: The error counts
+      ansible.builtin.debug:
+        var: proof_errors.stdout_lines
+
+    - name: No command of the metrics login or the health check was refused
+      ansible.builtin.assert:
+        that: "'errorstat_NOPERM' not in proof_errors.stdout"
+        fail_msg: A command was refused with NOPERM after the restart; see the error counts above
+        quiet: true
 
     - name: Say so
       ansible.builtin.debug:
