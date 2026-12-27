@@ -196,3 +196,31 @@ class Playbook(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ListeningCheck(unittest.TestCase):
+    """playbooks/tasks/server-checks.yml allows the caches' ports on the private address only, where the firewall opens
+    them to cache_clients alone. Found by the first uat run of PR 2 (2026-12-27)."""
+
+    def test_the_caches_ports_on_the_private_address_and_nothing_else(self):
+        tasks = yaml.safe_load((ROOT / "playbooks/tasks/server-checks.yml").read_text(encoding="utf-8"))
+        check = next(task for task in tasks if task.get("name") == "Nothing listens beyond the server itself")
+        self.assertIn("server_checks_cache if cache_clients else '^$'", check["vars"]["server_checks_open"])
+        jinja = jinja2.Environment(undefined=jinja2.StrictUndefined)
+        jinja.filters["regex_escape"] = re.escape
+        pattern = jinja.from_string(check["vars"]["server_checks_cache"]).render(
+            ansible_facts={"default_ipv4": {"address": "10.20.1.232"}}, cache_stores=STORES
+        )
+
+        def line(address, port, program="docker-proxy"):
+            return f'tcp LISTEN 0 4096 {address}:{port} 0.0.0.0:* users:(("{program}",pid=1894,fd=8))'
+
+        for port in (6380, 6381):
+            self.assertRegex(line("10.20.1.232", port), pattern)
+        for other in (
+            line("0.0.0.0", 6380),
+            line("10.20.1.232", 6379),
+            line("10.20.1.232", 63801),
+            line("10.20.1.232", 6380, "valkey-server"),
+        ):
+            self.assertNotRegex(other, pattern)

@@ -81,7 +81,7 @@
 # address; cloudflared's own outgoing connection, where the firewall drops anything it did not ask for; on a
 # server that receives monitoring data, the collector's two ports on its private address (spec 003); and on a server
 # with database clients, the AI database's port on its private address, which the firewall opens to them alone
-# (spec 004, contracts/network.md).
+# (spec 004, contracts/network.md); on a server with cache clients, the caches' ports there, likewise (spec 007).
 - name: Nothing listens beyond the server itself
   ansible.builtin.assert:
     that: server_checks_open | length == 0
@@ -99,12 +99,16 @@
          | reject('search', '^udp .*"cloudflared"')
          | reject('search', server_checks_receiver if monitoring_senders else '^$')
          | reject('search', server_checks_database if database_clients else '^$')
+         | reject('search', server_checks_cache if cache_clients else '^$')
          | list }}
     server_checks_receiver: >-
       ^tcp \S+ \d+ \d+ {{ ansible_facts.default_ipv4.address | regex_escape }}:({{
       monitoring_receiver_ports.values() | join('|') }}) .*"alloy"
     server_checks_database: >-
       ^tcp \S+ \d+ \d+ {{ ansible_facts.default_ipv4.address | regex_escape }}:5432 .*"docker-proxy"
+    server_checks_cache: >-
+      ^tcp \S+ \d+ \d+ {{ ansible_facts.default_ipv4.address | regex_escape }}:({{
+      cache_stores.values() | map(attribute='port') | join('|') }}) .*"docker-proxy"
 
 # Really tried, from outside the server. "Permission denied (publickey)" means no other way in is offered.
 - name: Try to log in without a key, and as root
