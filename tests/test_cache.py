@@ -315,3 +315,14 @@ class ProofSees(unittest.TestCase):
             with self.subTest(play=play.get("name")):
                 if used:
                     self.assertIn("../roles/cache/defaults/main.yml", play.get("vars_files", []), sorted(used))
+
+
+class JinjaEscapes(unittest.TestCase):
+    """Fill run 52076487657: in a plain YAML scalar, Jinja reads '\\1' as an escape, not a backreference."""
+
+    def test_no_single_backslash_backreference_in_playbooks(self):
+        for path in [ROOT / "playbooks/cache-proof.yml", PLAYBOOK]:
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if "regex_search" in line:
+                    with self.subTest(file=path.name, line=number):
+                        self.assertNotIn("'\\1'", line)
