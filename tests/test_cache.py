@@ -300,3 +300,18 @@ class Repository(unittest.TestCase):
         self.assertIn("cache_compose is not changed", when)
         self.assertIn("cache_acl is changed", when)
         self.assertIn("'valkey.conf'", when)
+
+
+class ProofSees(unittest.TestCase):
+    """Staging proof run 52070435939: a play that uses the role's defaults without running the role cannot see them."""
+
+    def test_plays_using_role_defaults_load_them(self):
+        defaults = set(yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8")))
+        for play in yaml.safe_load((ROOT / "playbooks/cache-proof.yml").read_text(encoding="utf-8")):
+            text = yaml.safe_dump({k: v for k, v in play.items() if k != "vars_files"})
+            if "ansible.builtin.include_role" in text:
+                continue
+            used = {name for name in defaults if name in text}
+            with self.subTest(play=play.get("name")):
+                if used:
+                    self.assertIn("../roles/cache/defaults/main.yml", play.get("vars_files", []), sorted(used))
