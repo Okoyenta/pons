@@ -1,7 +1,7 @@
 # Contract: how an app gets its cache (with fabrica)
 
 A change to fabrica's runtime contract (Constitution X): the linked fabrica pull request adds these two settings to its
-guide's list of environment variables, with the rules below.
+guide's list of environment variables, with the rules below. Linked pull request: https://github.com/Okoyenta/fabrica/pull/1 (T048).
 
 ## Asking for it (pons)
 

@@ -155,20 +155,20 @@ and `CacheMemoryNearCeiling`; stopping staging raises `ServiceDown`.
 environment and nothing of the other; quickstart.md step 4 stores and reads a key from `app` and `workers` through the
 same address an app gets.
 
-- [ ] T043 [US1] Add `cache` to the app schema in `scripts/versions.py`: it must be a name in `environments/products.yml` `cache:` with a file `secrets/<env>/valkey/<name>.sops.yaml`; add `REDIS_URL` and `REDIS_PREFIX` to `RESERVED` (data-model.md Cache request, Store settings)
-- [ ] T044 [P] [US1] Tests in `tests/test_versions.py`:
+- [x] T043 [US1] Add `cache` to the app schema in `scripts/versions.py`: it must be a name in `environments/products.yml` `cache:` with a file `secrets/<env>/valkey/<name>.sops.yaml`; add `REDIS_URL` and `REDIS_PREFIX` to `RESERVED` (data-model.md Cache request, Store settings)
+- [x] T044 [P] [US1] Tests in `tests/test_versions.py`:
   - an app with a known `cache:` passes;
   - an unknown name, or one without a file, is refused with one line naming the file and the key;
   - `REDIS_URL` or `REDIS_PREFIX` in `settings` or `secrets` is refused.
-- [ ] T045 [US1] In `playbooks/deploy.yml`:
+- [x] T045 [US1] In `playbooks/deploy.yml`:
   - open each `cache:` login's password (`no_log`, skipped in check mode);
   - add `REDIS_URL` (`redis://<name>:<password>@<workers' private address>:<port>/0`, the password URL-encoded) and `REDIS_PREFIX` (`<name>:`) to each of that app's containers' secret environment, next to `DATABASE_URL`;
   - take `workers`' address from facts and the port from `cache_stores`.
 
   Cites data-model.md Store settings, Store.Port and research.md R11.
-- [ ] T046 [P] [US1] Extend `tests/test_apps_playbook.py`: the settings are built only for apps with `cache:`, the task is `no_log`, and staging's run never opens a prod file
-- [ ] T047 [P] [US1] Update `specs/006-release-pipeline/contracts/versions.md` (the configuration example gains an optional `cache:` line) and `roles/apps/README.md`
-- [ ] T048 [US1] Open fabrica's pull request adding `REDIS_URL` and `REDIS_PREFIX`, and the rules of contracts/app-settings.md "What the app must do", to its runtime contract; link it in `specs/007-redis/contracts/app-settings.md` **(owner)**
+- [x] T046 [P] [US1] Extend `tests/test_apps_playbook.py`: the settings are built only for apps with `cache:`, the task is `no_log`, and staging's run never opens a prod file
+- [x] T047 [P] [US1] Update `specs/006-release-pipeline/contracts/versions.md` (the configuration example gains an optional `cache:` line) and `roles/apps/README.md`
+- [x] T048 [US1] Open fabrica's pull request adding `REDIS_URL` and `REDIS_PREFIX`, and the rules of contracts/app-settings.md "What the app must do", to its runtime contract; link it in `specs/007-redis/contracts/app-settings.md` **(owner)**
 - [ ] T049 [US1] Run `scripts/checks.sh`; open PR 3 "Give apps that ask for it their environment's cache address and login (no server changes)", linking T048; merge after review **(owner)**
 
 **Checkpoint**: a product can ask for the cache by configuration and one password file per environment.

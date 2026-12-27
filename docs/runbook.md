@@ -494,7 +494,9 @@ and channels that start with `<name>:`.
 2. Open the pull request from the link in its summary and merge it.
 3. Run `cache` for `staging`, then for `prod` (the owner approves after the preview). Each store restarts with the
    new login, **empty**: every product's cached data in that environment is gone, so do it at a quiet time.
-4. The app setting arrives with spec 007's PR 3; this entry gains its step then.
+4. Add `cache: <name>` to the app's entry in `environments/staging/config.yml`, and later in prod's, each by pull
+   request. Its next deploy gives its containers `REDIS_URL` and `REDIS_PREFIX`. Run `cache` before that deploy:
+   the login must exist in the store first.
 
 ## cache-product-remove
 

@@ -43,9 +43,9 @@ MEMORY = re.compile(r"[1-9][0-9]*[kmg]")
 SETTING = re.compile(r"[A-Z][A-Z0-9_]*")
 # A setting is plain text in a public repository: anything that sounds like a secret belongs in the app's secrets file.
 SECRET_WORDS = {"PASSWORD", "PASSWD", "PASS", "SECRET", "TOKEN", "KEY", "CREDENTIAL", "CREDENTIALS", "PRIVATE", "DSN"}
-# Set by the deploy itself (data-model.md "App configuration", Derived).
-RESERVED = {"APP_ENV", "DATABASE_URL"}
-APP_FIELDS = {"database", "migrate", "settings", "secrets", "containers"}
+# Set by the deploy itself (data-model.md "App configuration", Derived; spec 007 contracts/app-settings.md).
+RESERVED = {"APP_ENV", "DATABASE_URL", "REDIS_URL", "REDIS_PREFIX"}
+APP_FIELDS = {"database", "cache", "migrate", "settings", "secrets", "containers"}
 CONTAINER_FIELDS = {"image", "server", "command", "port", "host_port", "memory", "health", "metrics_port", "wait"}
 BOT = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*\[bot\]")
 
@@ -89,6 +89,16 @@ def products(root):
     except ValueError:
         return set()
     names = data.get("products") if isinstance(data, dict) else None
+    return {str(name) for name in names} if isinstance(names, list) else set()
+
+
+def caches(root):
+    """The names with a cache login (spec 007): environments/products.yml `cache:`, empty while it is absent."""
+    try:
+        data = read(root, PRODUCTS_FILE) or {}
+    except ValueError:
+        return set()
+    names = data.get("cache") if isinstance(data, dict) else None
     return {str(name) for name in names} if isinstance(names, list) else set()
 
 
@@ -179,7 +189,7 @@ def config_faults(root, environment, images):
         return [f"{name}: missing"], {}, None
     if not isinstance(data, dict) or set(data) != {"apps"} or not isinstance(data["apps"], dict):
         return [f"{name}: must hold apps, a mapping, and nothing else"], {}, None
-    faults, ports, used, known_products = [], {}, set(), products(root)
+    faults, ports, used, known_products, known_caches = [], {}, set(), products(root), caches(root)
     for app, fields in data["apps"].items():
         where = f"{name}: apps.{app}"
         if not isinstance(app, str) or not APP.fullmatch(app):
@@ -190,6 +200,14 @@ def config_faults(root, environment, images):
         faults += [f"{where}.{field}: unknown field" for field in sorted(set(fields) - APP_FIELDS, key=str)]
         if "database" in fields and fields["database"] not in known_products:
             faults.append(f"{where}.database: not a product of {PRODUCTS_FILE}")
+        # Spec 007: the app's containers get REDIS_URL and REDIS_PREFIX from the deploy, from this login's password.
+        if "cache" in fields:
+            login = fields["cache"]
+            password = f"secrets/{environment}/valkey/{login}.sops.yaml"
+            if login not in known_caches:
+                faults.append(f"{where}.cache: not a name of {PRODUCTS_FILE} cache: (runbook cache-product-add)")
+            elif not (Path(root) / password).is_file():
+                faults.append(f"{where}.cache: {password} is missing (runbook cache-product-add)")
         if "migrate" in fields:
             migrate = fields["migrate"]
             if not isinstance(migrate, dict) or set(migrate) != {"image", "command"}:
@@ -216,6 +234,8 @@ def config_faults(root, environment, images):
         secrets = fields.get("secrets", [])
         if not isinstance(secrets, list) or not all(isinstance(s, str) and SETTING.fullmatch(s) for s in secrets):
             faults.append(f"{where}.secrets: must be a list of upper-case names")
+        elif reserved := sorted(set(secrets) & RESERVED):
+            faults += [f"{where}.secrets.{name}: set by the deploy" for name in reserved]
         containers = fields.get("containers")
         if not isinstance(containers, dict) or not containers:
             faults.append(f"{where}.containers: required, api and/or worker")

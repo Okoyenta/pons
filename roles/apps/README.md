@@ -2,6 +2,8 @@
 
 One environment's apps on production's two servers (spec 006, research.md R4). Run only by `playbooks/deploy.yml`,
 which works out the plan on the runner (`scripts/apps_plan.py`) and reads the secrets; this role reads none itself.
+A container's environment file holds its app's secrets, `DATABASE_URL` for an app with `database:`, and `REDIS_URL`
+and `REDIS_PREFIX` for an app with `cache:` (spec 007: that name's login in this environment's cache on `workers`).
 
 On each server, a step at a time on both, and a failure anywhere stops both:
 

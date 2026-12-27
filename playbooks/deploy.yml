@@ -99,6 +99,25 @@
       no_log: true
       when: not ansible_check_mode
 
+    # Spec 007 (contracts/app-settings.md): REDIS_URL and REDIS_PREFIX for an app with `cache:`, with that name's login
+    # in this environment's store on workers.
+    - name: Open each app's cache password
+      ansible.builtin.set_fact:
+        apps_cache_passwords: >-
+          {{ apps_cache_passwords | default({}) | combine({item: (lookup('community.sops.sops',
+               apps_root ~ '/secrets/' ~ target ~ '/valkey/' ~ item ~ '.sops.yaml') | from_yaml).password}) }}
+      loop: "{{ apps_plan.containers | map(attribute='cache') | select | unique | list }}"
+      no_log: true
+      when: not ansible_check_mode
+
+    # The store listens on workers' private address, which changes when terra replaces the server: read from facts.
+    - name: Learn workers' address for the cache
+      ansible.builtin.setup:
+        gather_subset: [network]
+      delegate_to: "{{ groups['role_workers'] | first }}"
+      delegate_facts: true
+      when: not ansible_check_mode and apps_plan.containers | selectattr('cache') | list | length > 0
+
     - name: Open each app's secrets file
       ansible.builtin.set_fact:
         apps_secret_files: >-
@@ -130,7 +149,12 @@
                | combine({'DATABASE_URL': 'mysql://' ~ item.database ~ '_' ~ target ~ ':'
                                           ~ apps_database_passwords[item.database] | urlencode ~ '@'
                                           ~ mysql_address ~ ':' ~ mysql_port ~ '/' ~ item.database ~ '_' ~ target}
-                         if item.database else {})}) }}
+                         if item.database else {})
+               | combine({'REDIS_URL': 'redis://' ~ item.cache ~ ':' ~ apps_cache_passwords[item.cache] | urlencode ~ '@'
+                                       ~ hostvars[groups['role_workers'] | first].ansible_facts.default_ipv4.address
+                                       ~ ':' ~ cache_stores[target].port ~ '/0',
+                          'REDIS_PREFIX': item.cache ~ ':'}
+                         if item.cache else {})}) }}
       loop: "{{ apps_plan.containers }}"
       loop_control:
         label: "{{ item.service }}"

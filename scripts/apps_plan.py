@@ -73,6 +73,8 @@ def plan(root, environment):
                     "wait": spec.get("wait", DEFAULT_WAIT),
                     "env": dict(sorted(plain.items())),
                     "database": fields.get("database"),
+                    # Spec 007: the name whose cache login the deploy gives this container.
+                    "cache": fields.get("cache"),
                     "secrets": sorted(fields.get("secrets") or []),
                 }
             )
