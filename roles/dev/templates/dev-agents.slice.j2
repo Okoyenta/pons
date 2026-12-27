@@ -1,0 +1,9 @@
+# Written by pons (spec 008, research.md R5). T3 Code, the agents it starts, and every terminal opened in the editor.
+# Slowed above MemoryHigh; at MemoryMax the largest process in it is stopped. No swap, so it stops rather than crawls.
+[Unit]
+Description=Agent work on dev
+
+[Slice]
+MemoryHigh={{ dev_limits.agents_high }}
+MemoryMax={{ dev_limits.agents_max }}
+MemorySwapMax=0

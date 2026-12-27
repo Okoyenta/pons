@@ -1,0 +1,29 @@
+# The development server (spec 008, research.md). Order matters: tools.yml needs Node.js and code-server, and
+# services.yml starts what the others installed.
+- name: Know the owner's user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ dev_user }}"
+
+- name: Remember its id and home
+  ansible.builtin.set_fact:
+    dev_uid: "{{ ansible_facts.getent_passwd[dev_user][1] }}"
+    dev_home: "{{ ansible_facts.getent_passwd[dev_user][4] }}"
+
+- name: Logins and updates
+  ansible.builtin.import_tasks: base.yml
+
+- name: Node.js
+  ansible.builtin.import_tasks: node.yml
+
+- name: The editor
+  ansible.builtin.import_tasks: code_server.yml
+
+- name: The agent workspace
+  ansible.builtin.import_tasks: t3code.yml
+
+- name: The tool list
+  ansible.builtin.import_tasks: tools.yml
+
+- name: Slices and services
+  ansible.builtin.import_tasks: services.yml

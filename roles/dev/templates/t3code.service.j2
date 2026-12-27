@@ -1,0 +1,15 @@
+# Written by pons (spec 008, research.md R2, R3). Listens on 127.0.0.1 only; /etc/t3code/policy.json allows browsers
+# on this server only and turns off T3 Connect, so the one way in is terra's tunnel behind Cloudflare Access.
+[Unit]
+Description=T3 Code, the agent workspace at code.appliedintelligent.com
+
+[Service]
+Slice=dev-agents.slice
+Environment=PATH=%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/t3 serve --host 127.0.0.1 --port 3773
+Restart=always
+RestartSec=5
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

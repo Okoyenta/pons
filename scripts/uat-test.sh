@@ -49,6 +49,15 @@ if ! python3 scripts/run_report.py "$work/cache.log"; then
   exit 1
 fi
 
+# Spec 008: the dev setup, rehearsed here because the dev environment takes runs from main only (research.md R8).
+step "The dev setup"
+scripts/run-playbook.sh uat playbooks/dev.yml
+scripts/run-playbook.sh uat playbooks/dev.yml | tee "$work/dev.log"
+if ! python3 scripts/run_report.py "$work/dev.log"; then
+  echo "::error::The second dev run changed something. The dev role is not idempotent."
+  exit 1
+fi
+
 step "Reboot, then every check"
 scripts/run-playbook.sh uat playbooks/server.yml --extra-vars reboot=true
 
@@ -67,6 +76,10 @@ if ! python3 scripts/run_report.py "$work/cache-reboot.log"; then
   echo "::error::The cache run after the reboot changed something."
   exit 1
 fi
+
+# Both dev tools came back by themselves, and the memory limits hold.
+step "The dev setup after the reboot"
+scripts/run-playbook.sh uat playbooks/uat-dev.yml
 
 # Spec 005 (research.md R14): the AI database's jobs into a folder on uat, twice; the second run may change nothing.
 step "The backups"

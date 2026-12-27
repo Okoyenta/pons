@@ -34,15 +34,15 @@ start of `dev`, a browser, or a run that changes a server.
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T002 Create `inventory/group_vars/role_dev.yml` with `dev_tools` from research.md R1, R2, R4 (data-model.md DevTools.code_server.version, DevTools.code_server.sha256, DevTools.t3code.version, DevTools.t3code.sha256, DevTools.node.version, DevTools.node.sha256, DevTools.packages, DevTools.npm_global, DevTools.extensions) and `dev_limits` from research.md R5 (data-model.md DevLimits.editors_min, DevLimits.editors_max, DevLimits.agents_high, DevLimits.agents_max)
-- [ ] T003 [P] Create `inventory/group_vars/env_dev.yml` with `login_keys` as `env_uat.yml` has them, the owner's and `pons-ci-uat-dev` (data-model.md LoginKeys)
-- [ ] T004 [P] Create `roles/dev/README.md` (what the role installs, what it never touches: the owner's paths and `cloudflared`, data-model.md "Never written or read") and `roles/dev/defaults/main.yml` (paths only: `/opt/node`, `/opt/t3code`, `/etc/t3code`, `/etc/systemd/user`)
-- [ ] T005 Create `playbooks/dev.yml`:
+- [x] T002 Create `inventory/group_vars/role_dev.yml` with `dev_tools` from research.md R1, R2, R4 (data-model.md DevTools.code_server.version, DevTools.code_server.sha256, DevTools.t3code.version, DevTools.t3code.sha256, DevTools.node.version, DevTools.node.sha256, DevTools.packages, DevTools.npm_global, DevTools.extensions) and `dev_limits` from research.md R5 (data-model.md DevLimits.editors_min, DevLimits.editors_max, DevLimits.agents_high, DevLimits.agents_max)
+- [x] T003 [P] Create `inventory/group_vars/env_dev.yml` with `login_keys` as `env_uat.yml` has them, the owner's and `pons-ci-uat-dev` (data-model.md LoginKeys)
+- [x] T004 [P] Create `roles/dev/README.md` (what the role installs, what it never touches: the owner's paths and `cloudflared`, data-model.md "Never written or read") and `roles/dev/defaults/main.yml` (paths only: `/opt/node`, `/opt/t3code`, `/etc/t3code`, `/etc/systemd/user`)
+- [x] T005 Create `playbooks/dev.yml`:
   - import `expected-servers.yml`;
   - refuse every target but `dev` and `uat`;
   - run role `dev` on `role_dev` for `dev`, and on `role_uat` for `uat`, loading `../inventory/group_vars/role_dev.yml` with `vars_files` so uat gets the same list (plan.md);
   - `roles/dev/tasks/main.yml` imports the task files of the stories below, in order.
-- [ ] T006 [P] Start `tests/test_dev.py`:
+- [x] T006 [P] Start `tests/test_dev.py`:
   - `dev_tools` and `dev_limits` follow data-model.md's validation rules: versions and checksums well formed, no nightly T3 Code, every extension pinned `publisher.name@X.Y.Z`, no version on `npm_global`, `editors_max + agents_max` ≤ 5.5 GB, `editors_min` ≥ 1 GB;
   - `playbooks/dev.yml` refuses other targets.
 
@@ -54,11 +54,11 @@ start of `dev`, a browser, or a run that changes a server.
 
 **Independent test**: after a run, `ss -ltn` shows `127.0.0.1:8080` and `127.0.0.1:3773`; in a browser each address asks for the Access login, then opens its tool (quickstart.md 3).
 
-- [ ] T007 [P] [US1] Write `roles/dev/tasks/code_server.yml`: download `code-server_<version>_arm64.deb` to a cache folder, check it against `dev_tools.code_server.sha256` (`get_url` `checksum:`), install it with `apt deb:` only when the installed version differs (research.md R1; data-model.md DevTools.code_server.version, DevTools.code_server.sha256)
-- [ ] T008 [P] [US1] Write `roles/dev/tasks/t3code.yml`: download `t3-<version>-linux-arm64.tar.gz`, check it against `dev_tools.t3code.sha256`, unpack to `/opt/t3code/<version>/` (`creates:`), link `/usr/local/bin/t3` (research.md R2; data-model.md DevTools.t3code.version, DevTools.t3code.sha256)
-- [ ] T009 [P] [US1] Create `roles/dev/templates/policy.json.j2` from research.md R3 (clients `local-browser` only; `connect`, `previewTunnel`, `webhookTasks`, `browserCookieImport`, `telemetry` false; updates off, no nightly). In `t3code.yml`, render it to a temporary file, validate with `t3 policy check`, then write `/etc/t3code/policy.json` (root, 0644); a change restarts `t3code.service`
-- [ ] T010 [US1] Create `roles/dev/templates/code-server.service.j2` (`ExecStart=/usr/bin/code-server --bind-addr 127.0.0.1:8080 --auth none --disable-telemetry --disable-update-check`, `Slice=dev-editors.slice`, `Restart=always`, `RestartSec=5`, `OOMPolicy=continue`) and `roles/dev/templates/t3code.service.j2` (`ExecStart=/usr/local/bin/t3 serve --host 127.0.0.1 --port 3773`, `Slice=dev-agents.slice`, the same restart settings), both installed to `/etc/systemd/user/` (research.md R1, R2; contracts/dev-setup.md Addresses)
-- [ ] T011 [P] [US1] Tests in `tests/test_dev.py`: both rendered units bind `127.0.0.1` only, code-server's `--auth none` appears only with `--bind-addr 127.0.0.1:`, T3 Code's port is 3773; the policy's `clients` lacks `remote` and `connect` is false
+- [x] T007 [P] [US1] Write `roles/dev/tasks/code_server.yml`: download `code-server_<version>_arm64.deb` to a cache folder, check it against `dev_tools.code_server.sha256` (`get_url` `checksum:`), install it with `apt deb:` only when the installed version differs (research.md R1; data-model.md DevTools.code_server.version, DevTools.code_server.sha256)
+- [x] T008 [P] [US1] Write `roles/dev/tasks/t3code.yml`: download `t3-<version>-linux-arm64.tar.gz`, check it against `dev_tools.t3code.sha256`, unpack to `/opt/t3code/<version>/` (`creates:`), link `/usr/local/bin/t3` (research.md R2; data-model.md DevTools.t3code.version, DevTools.t3code.sha256)
+- [x] T009 [P] [US1] Create `roles/dev/templates/policy.json.j2` from research.md R3 (clients `local-browser` only; `connect`, `previewTunnel`, `webhookTasks`, `browserCookieImport`, `telemetry` false; updates off, no nightly). In `t3code.yml`, render it to a temporary file, validate with `t3 policy check`, then write `/etc/t3code/policy.json` (root, 0644); a change restarts `t3code.service`
+- [x] T010 [US1] Create `roles/dev/templates/code-server.service.j2` (`ExecStart=/usr/bin/code-server --bind-addr 127.0.0.1:8080 --auth none --disable-telemetry --disable-update-check`, `Slice=dev-editors.slice`, `Restart=always`, `RestartSec=5`, `OOMPolicy=continue`) and `roles/dev/templates/t3code.service.j2` (`ExecStart=/usr/local/bin/t3 serve --host 127.0.0.1 --port 3773`, `Slice=dev-agents.slice`, the same restart settings), both installed to `/etc/systemd/user/` (research.md R1, R2; contracts/dev-setup.md Addresses)
+- [x] T011 [P] [US1] Tests in `tests/test_dev.py`: both rendered units bind `127.0.0.1` only, code-server's `--auth none` appears only with `--bind-addr 127.0.0.1:`, T3 Code's port is 3773; the policy's `clients` lacks `remote` and `connect` is false
 
 **Checkpoint**: the tools are installed and their units written; US2 starts them.
 
@@ -70,14 +70,14 @@ start of `dev`, a browser, or a run that changes a server.
 
 **Independent test**: reboot (uat) or stop and start (`dev`): both are active within 5 minutes with no run (quickstart.md 1, 7).
 
-- [ ] T012 [US2] Write `roles/dev/tasks/services.yml`:
+- [x] T012 [US2] Write `roles/dev/tasks/services.yml`:
   - turn on lingering for `ubuntu` (`loginctl enable-linger ubuntu`, `creates: /var/lib/systemd/linger/ubuntu`);
   - wait for the user manager;
   - `daemon_reload` it (`scope: user`, `become_user: ubuntu`, `XDG_RUNTIME_DIR=/run/user/<uid>`);
   - enable and start both services;
   - check both ports listen on `127.0.0.1` only (`ss -ltnH`), with no change reported (research.md R1, R2, R5).
-- [ ] T013 [US2] Write `roles/dev/handlers/main.yml`: reload the user manager after a unit or slice changes, and restart `code-server` or `t3code` after its unit, version or policy changes, never both for one tool's change
-- [ ] T014 [US2] Add to `scripts/uat-test.sh`:
+- [x] T013 [US2] Write `roles/dev/handlers/main.yml`: reload the user manager after a unit or slice changes, and restart `code-server` or `t3code` after its unit, version or policy changes, never both for one tool's change
+- [x] T014 [US2] Add to `scripts/uat-test.sh`:
   - a step "The dev setup": `dev.yml` twice, the second through `scripts/run_report.py`, so it must change nothing;
   - after the existing reboot, a read-only check that both user services are active and both ports are on `127.0.0.1` only (quickstart.md 1, V4).
 
@@ -91,24 +91,24 @@ start of `dev`, a browser, or a run that changes a server.
 
 **Independent test**: `check: reach` shows every connection to prod failing; `cloudflared`'s start time and version are unchanged by the runs (quickstart.md 4, 5).
 
-- [ ] T015 [P] [US3] Write `roles/dev/tasks/base.yml` (research.md R6):
+- [x] T015 [P] [US3] Write `roles/dev/tasks/base.yml` (research.md R6):
   - `include_role: base, tasks_from: logins.yml` (keys only, no root, `login_keys` from T003);
   - `unattended-upgrades` with `/etc/apt/apt.conf.d/20auto-upgrades`, and `roles/dev/templates/52pons-unattended-upgrades.j2` with Ubuntu's origins and `Automatic-Reboot "false"`;
   - `apt-daily.timer` and `apt-daily-upgrade.timer` enabled.
-- [ ] T016 [P] [US3] Create `playbooks/dev-reach.yml` from `playbooks/cache-dev-check.yml`. It is read-only on `role_dev` with target `dev`. A 5-second TCP connection must fail to each of these (research.md R9):
+- [x] T016 [P] [US3] Create `playbooks/dev-reach.yml` from `playbooks/cache-dev-check.yml`. It is read-only on `role_dev` with target `dev`. A 5-second TCP connection must fail to each of these (research.md R9):
   - `prod_private_addresses` app and workers on 22;
   - the MySQL `10.10.2.20:3306`;
   - workers on 5432;
   - each `cache_stores` port.
 
   It prints "pass: ..." per target. Delete `playbooks/cache-dev-check.yml`, and point `.github/workflows/cache.yml`'s `dev` target at `dev-reach.yml`.
-- [ ] T017 [P] [US3] Tests in `tests/test_dev.py`:
+- [x] T017 [P] [US3] Tests in `tests/test_dev.py`:
   - no file under `roles/dev/`, `playbooks/dev.yml` or `playbooks/dev-reach.yml` names `cloudflared` (V6);
   - no task in `roles/dev/` writes or reads the owner's paths: `~/.config/code-server`, `~/.t3`, `~/.claude`, `~/.codex`, `.git-credentials` (data-model.md "Never written or read");
   - `dev-reach.yml` has no task that changes state.
 
   Move spec 007's dev check test in `tests/test_cache.py` to the new playbook name.
-- [ ] T018 [US3] Make `playbooks/server.yml`, `databases.yml`, `cache.yml`, `backups.yml`, `monitoring.yml`, `deploy.yml` keep refusing `dev`. Add a test in `tests/test_dev.py` that each playbook's target check rejects `dev` (FR-019).
+- [x] T018 [US3] Make `playbooks/server.yml`, `databases.yml`, `cache.yml`, `backups.yml`, `monitoring.yml`, `deploy.yml` keep refusing `dev`. Add a test in `tests/test_dev.py` that each playbook's target check rejects `dev` (FR-019).
 
 ---
 
@@ -118,19 +118,19 @@ start of `dev`, a browser, or a run that changes a server.
 
 **Independent test**: each listed tool answers and each extension is listed at its version (quickstart.md 4).
 
-- [ ] T019 [P] [US4] Write `roles/dev/tasks/node.yml`:
+- [x] T019 [P] [US4] Write `roles/dev/tasks/node.yml`:
   - download `node-<version>-linux-arm64.tar.xz` and check it against `dev_tools.node.sha256`;
   - unpack to `/opt/node/<version>/` (`creates:`) and link `node`, `npm`, `npx` in `/usr/local/bin`;
   - write `/etc/npmrc` with `prefix=${HOME}/.npm-global`.
 
   Cites research.md R4 and data-model.md DevTools.node.version, DevTools.node.sha256.
-- [ ] T020 [US4] Write `roles/dev/tasks/tools.yml`:
+- [x] T020 [US4] Write `roles/dev/tasks/tools.yml`:
   - **packages**: install `dev_tools.packages` with `apt` (data-model.md DevTools.packages);
   - **agents**: as `ubuntu`, install each `dev_tools.npm_global` entry with `npm install -g` only when `npm ls -g --depth=0` lacks it (data-model.md DevTools.npm_global);
   - **extensions**: as `ubuntu`, read `code-server --list-extensions --show-versions` and install each missing `dev_tools.extensions` entry with `code-server --install-extension <id>@<version>`. A failure names the extension (FR-007; data-model.md DevTools.extensions).
 
   Nothing unlisted is removed (FR-008).
-- [ ] T021 [P] [US4] Tests in `tests/test_dev.py`: the tasks install extensions only by `id@version`; no task uses `state: absent` on a package, npm entry or extension
+- [x] T021 [P] [US4] Tests in `tests/test_dev.py`: the tasks install extensions only by `id@version`; no task uses `state: absent` on a package, npm entry or extension
 
 ---
 
@@ -140,16 +140,18 @@ start of `dev`, a browser, or a run that changes a server.
 
 **Independent test**: a stand-in allocating without limit in an editor terminal is killed near 3.5 GB while the editor answers within 2 seconds (quickstart.md 6).
 
-- [ ] T022 [P] [US5] Create `roles/dev/templates/dev-editors.slice.j2` (`MemoryMin`, `MemoryMax`) and `roles/dev/templates/dev-agents.slice.j2` (`MemoryHigh`, `MemoryMax`) from `dev_limits`, installed to `/etc/systemd/user/` in `services.yml` before the units. Cites research.md R5 and data-model.md DevLimits.editors_min, DevLimits.editors_max, DevLimits.agents_high, DevLimits.agents_max.
-- [ ] T023 [US5] Create `roles/dev/templates/machine-settings.json.j2`: a terminal profile `agents` running `systemd-run --user --scope --slice=dev-agents.slice --quiet -- bash -l`, set as `terminal.integrated.defaultProfile.linux`. Write it to `~ubuntu/.local/share/code-server/Machine/settings.json` as `ubuntu`, 0644; it holds only these keys (research.md R5, V3)
-- [ ] T024 [P] [US5] Tests in `tests/test_dev.py`:
+- [x] T022 [P] [US5] Create `roles/dev/templates/dev-editors.slice.j2` (`MemoryMin`, `MemoryMax`) and `roles/dev/templates/dev-agents.slice.j2` (`MemoryHigh`, `MemoryMax`) from `dev_limits`, installed to `/etc/systemd/user/` in `services.yml` before the units. Cites research.md R5 and data-model.md DevLimits.editors_min, DevLimits.editors_max, DevLimits.agents_high, DevLimits.agents_max.
+- [x] T023 [US5] Create `roles/dev/templates/machine-settings.json.j2`: a terminal profile `agents` running `systemd-run --user --scope --slice=dev-agents.slice --quiet -- bash -l`, set as `terminal.integrated.defaultProfile.linux`. Write it to `~ubuntu/.local/share/code-server/Machine/settings.json` as `ubuntu`, 0644; it holds only these keys (research.md R5, V3)
+- [x] T024 [P] [US5] Tests in `tests/test_dev.py`:
   - the slices' limits match `dev_limits`;
   - `code-server.service` is in `dev-editors.slice` and `t3code.service` in `dev-agents.slice`;
   - the terminal profile names `dev-agents.slice`.
-- [ ] T025 [US5] Add the stand-in to `scripts/uat-test.sh`'s dev step, as a check on uat (V2):
+- [x] T025 [US5] Add the stand-in to `scripts/uat-test.sh`'s dev step, as a check on uat (V2):
   - run a memory-allocating `python3` under `systemd-run --user --scope --slice=dev-agents.slice` as `ubuntu`;
   - expect it to be killed;
   - expect `code-server` still active with an unchanged `NRestarts`.
+
+  Done in `playbooks/uat-dev.yml` (corrected during implementation): the stand-in has its own 256 MB ceiling inside the agents' slice and stops at 1 GB by itself, so uat's databases and monitoring keep their memory, and a limit that does not hold fails the check instead of filling uat. The full 3.5 GB test is quickstart.md step 6, on `dev`.
 
 ---
 
@@ -159,14 +161,14 @@ start of `dev`, a browser, or a run that changes a server.
 
 **Independent test**: `check: setup` twice: the second reports 0 changes and 0 restarts (quickstart.md 2).
 
-- [ ] T026 [US6] Create `.github/workflows/dev.yml` (contracts/dev-setup.md):
+- [x] T026 [US6] Create `.github/workflows/dev.yml` (contracts/dev-setup.md):
   - `workflow_dispatch` with input `check: setup | reach`;
   - GitHub environment `dev`, `dev`'s queue;
   - `setup`: `scripts/run-playbook.sh dev playbooks/dev.yml --check --diff` into the job summary, then the run;
   - `reach`: `playbooks/dev-reach.yml`;
   - the run name says which.
-- [ ] T027 [P] [US6] Add `.github/workflows/dev.yml` to `tests/test_workflow_queues.py`'s workflows; add `roles/dev/` and `playbooks/dev.yml` to `scripts/server-level-paths.txt`
-- [ ] T028 [P] [US6] Add runbook entries to `docs/runbook.md` (FR-020):
+- [x] T027 [P] [US6] Add `.github/workflows/dev.yml` to `tests/test_workflow_queues.py`'s workflows; add `roles/dev/` and `playbooks/dev.yml` to `scripts/server-level-paths.txt`
+- [x] T028 [P] [US6] Add runbook entries to `docs/runbook.md` (FR-020):
   - `dev-setup`: start `dev`, run `check: setup`;
   - `dev-tool-not-answering`;
   - `dev-agents-out-of-memory`: where the kill is logged;

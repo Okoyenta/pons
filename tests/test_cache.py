@@ -286,14 +286,11 @@ class Proof(unittest.TestCase):
         # playbooks/cache.yml, which every normal run uses, knows nothing of them.
         self.assertNotIn("cache_proof", PLAYBOOK.read_text(encoding="utf-8"))
 
-    def test_dev_only_reads(self):
-        plays = yaml.safe_load((ROOT / "playbooks/cache-dev-check.yml").read_text(encoding="utf-8"))
-        self.assertEqual(plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
-        self.assertEqual(plays[1]["hosts"], "role_dev")
-        self.assertNotIn("become", plays[1])
-        for task in plays[1]["tasks"][1:]:
-            self.assertIn(next(iter(set(task) & {"ansible.builtin.command", "ansible.builtin.debug"})), task)
-            self.assertIs(task.get("changed_when", False), False)
+    def test_dev_check_is_the_dev_reach_check(self):
+        # Spec 008 moved it into playbooks/dev-reach.yml, which tests/test_dev.py checks; the workflow calls it.
+        workflow = (ROOT / ".github/workflows/cache.yml").read_text(encoding="utf-8")
+        self.assertIn("playbook=(playbooks/dev-reach.yml)", workflow)
+        self.assertIn("cache_stores", (ROOT / "playbooks/dev-reach.yml").read_text(encoding="utf-8"))
 
 
 class Repository(unittest.TestCase):

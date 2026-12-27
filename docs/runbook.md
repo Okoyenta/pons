@@ -575,6 +575,82 @@ of their settings or logins, every reboot and every crash empties them, and noth
    backups, a restore drill and its own memory budget.
 2. Do not turn on `save` or `appendonly` here.
 
+## dev-setup
+
+The `dev` workflow sets up the development server (spec 008). dev is stopped by default and every night at 22:00 UTC.
+
+1. Start dev with terra's `dev` workflow (start).
+2. Start pons's `dev` workflow with `check: setup`. It shows what would change in the summary, then sets dev up. A run
+   while dev is stopped fails at once and says so.
+3. `check: reach` checks, read-only, that dev cannot connect to prod's servers, the MySQL, the AI database or the
+   caches.
+
+## dev-tool-not-answering
+
+`vscode.appliedintelligent.com` or `code.appliedintelligent.com` passes the Access login, then shows an error.
+
+1. Wait a minute: each tool restarts itself 5 seconds after it stops.
+2. In the other tool's terminal, or over SSH: `systemctl --user status code-server t3code` and
+   `journalctl --user -u code-server -u t3code -n 50`.
+3. Still down: run `dev` with `check: setup`; it puts back the units, the versions and the policy. T3 Code does not start
+   with an invalid `/etc/t3code/policy.json`; the run checks it before writing it.
+
+## dev-agents-out-of-memory
+
+An agent, a build or a terminal command stopped suddenly. T3 Code, its agents and every editor terminal share 3.5 GB
+(`dev_limits`); past it, the largest process is stopped, and the editor keeps its own memory.
+
+1. See it: `journalctl --user -u t3code -n 50`, or `dmesg | grep -i "out of memory"` (over SSH).
+2. Run fewer agents at once, or the build with less parallelism.
+3. An agent run from an editor extension counts against the editor's 2 GB instead; run agents from a terminal or T3 Code.
+4. Raising the limits is a pull request to `dev_limits`; the two maxima together stay within 5.5 GB.
+
+## dev-disk-full
+
+dev's disk is 50 GB and cannot grow without cost.
+
+1. See what is large: `du -xh --max-depth=2 ~ | sort -h | tail -20`.
+2. Safe to clear: `~/.npm/_cacache`, `~/.cache/pip`, build output, old T3 Code worktrees (T3 Code's
+   Settings → Maintenance).
+3. Nothing on dev is backed up: push what you want to keep first (`dev-work-out`).
+
+## dev-nightly-stop
+
+terra stops dev at 22:00 UTC every night, as a soft shutdown. Saved files survive; unsaved editor changes can be lost,
+and agents in the middle of a task are stopped. Save and commit before then. dev is not backed up: work that has not
+left dev (`dev-work-out`) is lost if terra replaces the server.
+
+## dev-first-sign-in
+
+After the first `dev` run, and again if terra replaces dev. pons holds no credential for dev (spec 008 Q1).
+
+1. In the editor's terminal: `claude auth login` and `codex login`, or use T3 Code's welcome page.
+2. A git credential that can only read: a fine-grained GitHub token with read-only "Contents" on the repositories you
+   need, stored with `git config --global credential.helper store` and one `git fetch`.
+3. **Never** a token or key that can push. A uat run from a branch can reach dev while it runs, so a push credential
+   here would lead to `main` (terra `docs/pons/credentials.md`).
+4. T3 Code may ask once to pair this browser: run `t3 pair` in the editor's terminal and open the link it prints,
+   with `http://127.0.0.1:3773` replaced by `https://code.appliedintelligent.com`.
+
+## dev-work-out
+
+dev cannot push. From the laptop, with SSH to dev through Access (`cloudflared access ssh`, host
+`ssh-dev.appliedintelligent.com`):
+
+```sh
+git remote add dev ubuntu@ssh-dev.appliedintelligent.com:/home/ubuntu/<repo>
+git fetch dev
+git push origin dev/<branch>:<branch>
+```
+
+## dev-tool-add
+
+1. Edit `dev_tools` in `inventory/group_vars/role_dev.yml`: an Ubuntu package by name, an editor extension as
+   `publisher.name@version` from Open VSX, or a new version of Node.js, code-server or T3 Code with its checksum.
+2. Merge, start dev, run `dev` with `check: setup`.
+3. Extensions do not update themselves (the editor's machine settings), so that the run does not undo an update: a new
+   version is a new pin. The coding agents update themselves.
+
 ## backup-failed
 
 `BackupFailed`: a nightly job (or the drill) ended with at least one database not stored (or not restored and checked).

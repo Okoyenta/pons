@@ -1,0 +1,28 @@
+# The development server (spec 008, contracts/dev-setup.md). Started by the dev workflow with target dev while dev
+# runs (terra's dev workflow starts and stops it), and by scripts/uat-test.sh with target uat, which rehearses the role
+# on uat before merge because the dev environment takes runs from main only (research.md R8). Runbook: dev-* entries.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that: target in ['dev', 'uat']
+        fail_msg: "target: {{ target }} is not allowed. The dev setup runs on dev, and on uat to rehearse it"
+        quiet: true
+
+- name: Set up the development server
+  hosts: "{{ 'role_uat' if target | default('') == 'uat' else 'role_dev' }}"
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  # uat is not in role_dev, so its list and limits are loaded here as well.
+  vars_files:
+    - ../inventory/group_vars/role_dev.yml
+  roles:
+    - dev

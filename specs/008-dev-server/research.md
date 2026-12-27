@@ -120,6 +120,10 @@ Memory on the 6 GB server: editors up to 2 GB (1 GB guaranteed), agents up to 3.
 usable 5.7 GB, plus whatever the editors leave) for the operating system, `cloudflared` and SSH. The guarantee is what
 matters: `MemoryMin` makes the kernel reclaim from the agents' slice before the editor's.
 
+**Added during implementation**: a cgroup's guaranteed memory counts only up to its parents' guarantee, so the role
+gives `user-<uid>.slice` and `user@<uid>.service` the same `MemoryMin` as the editors' slice (system drop-ins
+`pons-dev.conf`); and the agents' slice has `MemorySwapMax=0`, so work past its ceiling stops instead of swapping.
+
 **Known limit**: T3 Code's own web server shares the agents' slice with its agents, so at the ceiling it is slowed
 with them but not killed (it is smaller than any agent). The spec's 2-second target (SC-004) is measured on the code
 editor. An agent run from an editor extension (inside the extension host) counts against the editor's slice; the

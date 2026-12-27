@@ -1,0 +1,61 @@
+# The coding-agent workspace from its pinned arm64 tarball (research.md R2), and the machine policy that keeps it to
+# browsers on this server: no T3 Connect, LAN pairing or self-updates, which would reach dev around Access (R3).
+- name: Fetch T3 Code
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/pingdotgg/t3code/releases/download/v{{ dev_tools.t3code.version }}/t3-{{
+      dev_tools.t3code.version }}-linux-arm64.tar.gz
+    dest: "{{ dev_downloads }}/t3-{{ dev_tools.t3code.version }}-linux-arm64.tar.gz"
+    checksum: sha256:{{ dev_tools.t3code.sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+  register: dev_t3code_fetch
+
+- name: Make its folder
+  ansible.builtin.file:
+    path: "{{ dev_t3code_root }}/{{ dev_tools.t3code.version }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The release holds one folder, t3-linux-arm64/, with the t3 command at its top.
+- name: Unpack it
+  ansible.builtin.unarchive:
+    src: "{{ dev_downloads }}/t3-{{ dev_tools.t3code.version }}-linux-arm64.tar.gz"
+    dest: "{{ dev_t3code_root }}/{{ dev_tools.t3code.version }}"
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    owner: root
+    group: root
+    creates: "{{ dev_t3code_root }}/{{ dev_tools.t3code.version }}/t3"
+  # A preview downloads nothing, so there is nothing to unpack yet.
+  when: not (ansible_check_mode and dev_t3code_fetch is changed)
+
+- name: Put t3 on the path
+  ansible.builtin.file:
+    src: "{{ dev_t3code_root }}/{{ dev_tools.t3code.version }}/t3"
+    dest: /usr/local/bin/t3
+    state: link
+    force: true
+  notify: Restart the agent workspace
+
+- name: Make the policy folder
+  ansible.builtin.file:
+    path: /etc/t3code
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# T3 Code refuses to start with an invalid policy, so the new one is checked before it replaces the old.
+- name: Write the machine policy
+  ansible.builtin.template:
+    src: policy.json.j2
+    dest: /etc/t3code/policy.json
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/local/bin/t3 policy check %s
+  notify: Restart the agent workspace

@@ -1,0 +1,15 @@
+# Written by pons (spec 008, research.md R1). --auth none is safe only because it listens on 127.0.0.1, reached through
+# terra's tunnel behind Cloudflare Access. Flags win over ~/.config/code-server/config.yaml, which pons never writes.
+[Unit]
+Description=code-server, the editor at vscode.appliedintelligent.com
+
+[Service]
+Slice=dev-editors.slice
+Environment=PATH=%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/code-server --bind-addr 127.0.0.1:8080 --auth none --disable-telemetry --disable-update-check
+Restart=always
+RestartSec=5
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,19 @@
+- name: Restart the editor
+  ansible.builtin.systemd_service:
+    name: code-server.service
+    state: restarted
+    scope: user
+  become: true
+  become_user: "{{ dev_user }}"
+  environment:
+    XDG_RUNTIME_DIR: /run/user/{{ dev_uid }}
+
+- name: Restart the agent workspace
+  ansible.builtin.systemd_service:
+    name: t3code.service
+    state: restarted
+    scope: user
+  become: true
+  become_user: "{{ dev_user }}"
+  environment:
+    XDG_RUNTIME_DIR: /run/user/{{ dev_uid }}

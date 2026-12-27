@@ -2,7 +2,7 @@
 # change, waits for the owner where the target's environment asks for it, then sets up the target's store. A changed
 # setting or login restarts the store, which empties it (research.md R8); the summary says when that happened.
 # Runbook: cache-* entries. `proof` and the drills run playbooks/cache-proof.yml after the same preview; target dev
-# runs the read-only check that dev cannot connect (playbooks/cache-dev-check.yml), while dev runs.
+# runs the read-only check that dev cannot connect (playbooks/dev-reach.yml, which also checks the rest of prod).
 name: cache
 run-name: >-
   cache ${{ inputs.target }}${{ inputs.proof && ', proof' || '' }}${{ inputs.drill != 'none' && format(', drill {0}', inputs.drill) || '' }}
@@ -120,7 +120,7 @@ jobs:
           set -o pipefail
           ran=0
           if [[ "$TARGET" == dev ]]; then
-            playbook=(playbooks/cache-dev-check.yml)
+            playbook=(playbooks/dev-reach.yml)
           elif [[ "$PROOF" == true || "$DRILL" != none ]]; then
             playbook=(playbooks/cache-proof.yml --extra-vars "drill=$DRILL")
           else
