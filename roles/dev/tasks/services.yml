@@ -40,7 +40,8 @@
   loop: ["user-{{ dev_uid }}.slice", "user@{{ dev_uid }}.service"]
   register: dev_guarantee
 
-- name: Let systemd read them
+# Not a handler: the services below need it before they start, and handlers run later.
+- name: Let systemd read them  # noqa: no-handler
   ansible.builtin.systemd_service:
     daemon_reload: true
   when: dev_guarantee is changed

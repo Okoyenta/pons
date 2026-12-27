@@ -20,11 +20,19 @@
       delegate_to: localhost
       become: false
 
-    - name: Both services are running, with no run since the reboot
-      ansible.builtin.command:
-        cmd: systemctl --user is-active code-server.service t3code.service
+    - name: Read both services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        scope: user
       environment: "{{ dev_runtime }}"
-      changed_when: false
+      register: uat_dev_services
+      loop: [code-server.service, t3code.service]
+
+    - name: Both are running, with no run since the reboot
+      ansible.builtin.assert:
+        that: uat_dev_services.results | map(attribute='status.ActiveState') | list == ['active', 'active']
+        fail_msg: "services: a dev tool did not come back after the reboot. Runbook: dev-tool-not-answering"
+        quiet: true
 
     - name: Both tools answer on this server's own address
       ansible.builtin.wait_for:
@@ -54,20 +62,18 @@
       changed_when: false
       failed_when: uat_dev_policy.rc != 0 or not (uat_dev_policy.stdout is search('Applied Intelligent|/etc/t3code/policy.json'))
 
-    - name: Read the agents' ceiling
-      ansible.builtin.command:
-        cmd: systemctl --user show dev-agents.slice -p MemoryMax --value
+    - name: Read the agents' slice
+      ansible.builtin.systemd_service:
+        name: dev-agents.slice
+        scope: user
       environment: "{{ dev_runtime }}"
-      register: uat_dev_ceiling
-      changed_when: false
-      failed_when: uat_dev_ceiling.stdout | int != 3584 * 1024 * 1024
+      register: uat_dev_slice
 
-    - name: Read the editor's restarts so far
-      ansible.builtin.command:
-        cmd: systemctl --user show code-server.service -p NRestarts --value
-      environment: "{{ dev_runtime }}"
-      register: uat_dev_restarts_before
-      changed_when: false
+    - name: Its ceiling is the one in the repository
+      ansible.builtin.assert:
+        that: uat_dev_slice.status.MemoryMax | int == 3584 * 1024 * 1024
+        fail_msg: "limits: dev-agents.slice has MemoryMax {{ uat_dev_slice.status.MemoryMax }}"
+        quiet: true
 
     - name: A process started like an editor terminal sits in the agents' slice
       ansible.builtin.command:
@@ -89,14 +95,20 @@
       changed_when: false
       failed_when: uat_dev_stand_in.rc == 0
 
-    - name: The editor did not restart
-      ansible.builtin.command:
-        cmd: systemctl --user show code-server.service -p NRestarts,ActiveState --value
+    - name: Read the editor again
+      ansible.builtin.systemd_service:
+        name: code-server.service
+        scope: user
       environment: "{{ dev_runtime }}"
-      register: uat_dev_restarts_after
-      changed_when: false
-      failed_when: >-
-        uat_dev_restarts_after.stdout_lines != [uat_dev_restarts_before.stdout, 'active']
+      register: uat_dev_editor_after
+
+    - name: The editor kept running and did not restart
+      ansible.builtin.assert:
+        that:
+          - uat_dev_editor_after.status.ActiveState == 'active'
+          - uat_dev_editor_after.status.NRestarts == uat_dev_services.results[0].status.NRestarts
+        fail_msg: "limits: the editor stopped or restarted when agent work ran out of memory"
+        quiet: true
 
     - name: Say so
       ansible.builtin.debug:
