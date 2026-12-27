@@ -177,7 +177,7 @@ start of `dev`, a browser, or a run that changes a server.
   - `dev-first-sign-in`: the agents' sign-ins and a read-only git token, never one that can push (Q1);
   - `dev-work-out`: fetch commits from `dev` over SSH and push from the laptop;
   - `dev-tool-add`: edit `dev_tools`.
-- [ ] T029 Run `scripts/checks.sh` (on Windows the Docker command in `README.md`), `ansible-lint` and syntax checks; fix what they find
+- [x] T029 Run `scripts/checks.sh` (on Windows the Docker command in `README.md`), `ansible-lint` and syntax checks; fix what they find
 - [ ] T030 Open PR 1 "Set up the dev server: code-server and T3 Code behind Access, with memory limits". Create uat with terra's `uat` workflow and run `server` target `uat` from the branch (quickstart.md 1), then destroy uat. Link the run, and merge after review **(owner)**
 
 ---
