@@ -63,7 +63,7 @@ Lines in this order, products sorted by name:
 
 ```text
 user default off resetpass resetkeys resetchannels -@all
-user metrics on #<hash> resetkeys resetchannels -@all +ping +info +client|info +client|setname +slowlog|get +slowlog|len +latency|latest
+user metrics on #<hash> resetkeys resetchannels -@all +ping +info +client|info +client|setname +slowlog|get +slowlog|len +latency|latest +latency|histogram
 user <p> on #<hash> resetkeys ~<p>:* resetchannels &<p>:* +@all -@admin -@dangerous -select -move -swapdb -scan -randomkey -function|load -function|delete -function|flush -function|restore -script|flush -script|kill
 ```
 

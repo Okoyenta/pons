@@ -123,6 +123,21 @@ class Store(unittest.TestCase):
                     lines[1].startswith(f"user metrics on #{digest['metrics']} resetkeys resetchannels -@all ")
                 )
                 self.assertNotIn("+@", lines[1])
+                # research.md R5: statistics only, none that reads a key. LATENCY HISTOGRAM: the exporter asks on
+                # every scrape (staging proof run 52094971081, rejected_calls=2).
+                self.assertEqual(
+                    lines[1].split(" -@all ")[1].split(),
+                    [
+                        "+ping",
+                        "+info",
+                        "+client|info",
+                        "+client|setname",
+                        "+slowlog|get",
+                        "+slowlog|len",
+                        "+latency|latest",
+                        "+latency|histogram",
+                    ],
+                )
                 self.assertEqual(
                     lines[2:],
                     [f"user {p} on #{digest[p]} " + PRODUCT_RULE.format(p=p) for p in ("lumen", "peel")],
