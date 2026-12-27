@@ -86,6 +86,7 @@
     proof_container: cache-{{ target }}-valkey-1
     # Docker's own templates, kept from Ansible's.
     proof_health: "{% raw %}{{.State.Health.Status}}{% endraw %}"
+    proof_mounts: "{% raw %}{{range .Mounts}}{{.Destination}} {{end}}{% endraw %}"
     proof_ip: "{% raw %}{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}{% endraw %}"
     proof_own: >-
       {{ proof_cli | join(' ') }} -h {{ proof_address }} -p {{ cache_stores[target].port }} --user proofa
@@ -175,17 +176,38 @@
           changed_when: true
           failed_when: false
 
-    - name: Nothing written inside the container, and the health check needs the metrics login
+    - name: Its health, and the health check needs the metrics login
       ansible.builtin.command:
         argv: "{{ item }}"
       register: proof_container_checks
       changed_when: false
       failed_when: false
       loop:
-        - [docker, diff, "{{ proof_container }}"]
         - [docker, inspect, --format, "{{ proof_health }}", "{{ proof_container }}"]
         - [docker, exec, --env, VALKEYCLI_AUTH=not-the-password, "{{ proof_container }}",
            valkey-cli, --no-auth-warning, --user, metrics, ping]
+      when: proof_server == 'workers'
+
+    # docker diff also lists the points where Docker mounts the settings, the password folder and /data's tmpfs (staging
+    # proof run 52071708004); any other path would be a write by the store.
+    - name: Paths changed inside the container that are not a mount point or a folder above one
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          mounts="$(docker inspect --format '{{ proof_mounts }}' {{ proof_container }}) /data";
+          changes="$(docker diff {{ proof_container }})";
+          echo "$changes" | sed 's/^/diff: /';
+          while read -r kind path; do
+            [ -n "$path" ] || continue; known=0;
+            for mount in $mounts; do
+              if [ "$mount" = "$path" ] || [ "${mount#"$path"/}" != "$mount" ]; then known=1; fi;
+            done;
+            [ "$known" = 1 ] || echo "unexplained: $kind $path";
+          done <<< "$changes"
+        executable: /bin/bash
+      register: proof_diff
+      changed_when: false
+      failed_when: false
       when: proof_server == 'workers'
 
     # T042 and research.md V7: Alloy's exporter logs in as `metrics` and its series reach Prometheus under these names.
@@ -214,19 +236,24 @@
                           and 'NOAUTH' not in proof_networks.stdout},
                {'check': 'workers: a restart empties the store',
                 'passed': proof_restart.rc == 0 and 'get=[]' in proof_restart.stdout and 'size=[0]' in proof_restart.stdout},
-               {'check': 'workers: nothing written inside the container',
-                'passed': proof_container_checks.results[0].rc == 0 and proof_container_checks.results[0].stdout == ''},
+               {'check': 'workers: nothing written inside the container but its mount points',
+                'passed': proof_diff.rc == 0 and 'unexplained:' not in proof_diff.stdout},
                {'check': 'workers: the store is healthy',
-                'passed': proof_container_checks.results[1].stdout == 'healthy'},
+                'passed': proof_container_checks.results[0].stdout == 'healthy'},
                {'check': 'workers: Prometheus has redis_up 1 and the store\'s statistics',
                 'passed': (proof_series | map(attribute='metric.__name__') | sort)
                           == ['redis_connected_clients', 'redis_evicted_keys_total', 'redis_memory_max_bytes', 'redis_up']
                           and (proof_series | selectattr('metric.__name__', 'equalto', 'redis_up')
                                | map(attribute='value') | map('last') | list) == ['1']},
                {'check': 'workers: the health check needs the metrics password',
-                'passed': 'WRONGPASS' in (proof_container_checks.results[2].stdout ~ proof_container_checks.results[2].stderr)}] }}
+                'passed': 'WRONGPASS' in (proof_container_checks.results[1].stdout ~ proof_container_checks.results[1].stderr)}] }}
       vars:
         proof_series: "{{ proof_metrics.get('json', {}).get('data', {}).get('result', []) }}"
+      when: proof_server == 'workers'
+
+    - name: What docker diff listed
+      ansible.builtin.debug:
+        var: proof_diff.stdout_lines
       when: proof_server == 'workers'
 
     - name: The outcomes
