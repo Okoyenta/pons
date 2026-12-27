@@ -273,7 +273,14 @@ jobs:
           unset OCI_PRIVATE_KEY
           # One value per line: sops --extract ends a value without a newline. --expect counts the files plus the
           # administrator, so values run together cannot pass as one found nowhere (prod run 51388562997).
-          files="$(find "secrets/$TARGET" -name '*.sops.yaml' | wc -l)"
+          # The engines' password files only (spec 007 T061: valkey too); secrets/<env>/apps/ holds app settings, not one
+          # `password` each.
+          folders=()
+          for engine in mysql postgres valkey; do
+            if [[ -d "secrets/$TARGET/$engine" ]]; then folders+=("secrets/$TARGET/$engine"); fi
+          done
+          if ((${#folders[@]} == 0)); then echo "::error::No password folder under secrets/$TARGET."; exit 2; fi
+          files="$(find "${folders[@]}" -name '*.sops.yaml' | wc -l)"
           # Spec 005 (SC-009): this target's store key (its id and secret) and its jobs' heartbeat addresses too.
           case "$TARGET" in
             prod)
@@ -287,7 +294,7 @@ jobs:
           if [[ "$TARGET" != shared ]]; then store=2; fi
           extra="$(( store + $(wc -w <<< "$backup_secrets") ))"
           {
-            find "secrets/$TARGET" -name '*.sops.yaml' -print0 | sort -z \
+            find "${folders[@]}" -name '*.sops.yaml' -print0 | sort -z \
               | while IFS= read -r -d '' file; do sops decrypt --extract '["password"]' "$file"; echo; done
             OCI_CONFIG_FILE="$work/oci.config" python3 scripts/read_secret.py prod pons-mysql-admin \
               | python3 -c 'import json, sys; print(json.load(sys.stdin)["password"])'
