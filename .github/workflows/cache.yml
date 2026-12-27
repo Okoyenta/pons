@@ -1,9 +1,11 @@
 # One environment's Valkey cache on workers (spec 007, contracts/store.md "The `cache` workflow"). Shows what would
 # change, waits for the owner where the target's environment asks for it, then sets up the target's store. A changed
 # setting or login restarts the store, which empties it (research.md R8); the summary says when that happened.
-# Runbook: cache-* entries. The proof and the drills come with spec 007's PR 4.
+# Runbook: cache-* entries. `proof` and the drills run playbooks/cache-proof.yml after the same preview; target dev
+# runs the read-only check that dev cannot connect (playbooks/cache-dev-check.yml), while dev runs.
 name: cache
-run-name: cache ${{ inputs.target }}
+run-name: >-
+  cache ${{ inputs.target }}${{ inputs.proof && ', proof' || '' }}${{ inputs.drill != 'none' && format(', drill {0}', inputs.drill) || '' }}
 
 on:
   workflow_dispatch:
@@ -13,7 +15,17 @@ on:
         type: choice
         required: true
         default: staging
-        options: [staging, prod]
+        options: [staging, prod, dev]
+      proof:
+        description: "Prove the store (staging, prod): logins, refusals, a restart; on dev: dev cannot connect"
+        type: boolean
+        default: false
+      drill:
+        description: "staging only: fill writes past the ceiling; down stops the store; none (a normal run) undoes either"
+        type: choice
+        required: true
+        default: none
+        options: [none, fill, down]
 
 permissions:
   contents: read
@@ -40,7 +52,23 @@ jobs:
           for: run
           timeout-minutes: 20
 
+      - name: Refuse what the inputs do not allow
+        env:
+          TARGET: ${{ inputs.target }}
+          PROOF: ${{ inputs.proof }}
+          DRILL: ${{ inputs.drill }}
+        run: |
+          if [[ "$DRILL" != none && ( "$TARGET" != staging || "$PROOF" == true ) ]]; then
+            echo "::error::A drill is for target staging only, without proof."
+            exit 2
+          fi
+          if [[ "$TARGET" == dev && "$PROOF" != true ]]; then
+            echo "::error::Target dev only runs the proof that dev cannot connect: tick proof."
+            exit 2
+          fi
+
       - name: Show what would change
+        if: inputs.target != 'dev'
         env:
           OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
           OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
@@ -61,7 +89,7 @@ jobs:
   apply:
     needs: preview
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: ${{ inputs.target }}
     # No queue: it may wait for the owner's approval, and a waiting job would hold up every run behind it.
     # scripts/run-playbook.sh takes the servers' run lock instead (spec 006, research.md R1).
@@ -73,7 +101,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
-          timeout-minutes: 20
+          timeout-minutes: 30
 
       - name: Set up the target's cache
         env:
@@ -86,10 +114,19 @@ jobs:
           # Opens secrets/<target>/valkey/ for this run only.
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
           TARGET: ${{ inputs.target }}
+          PROOF: ${{ inputs.proof }}
+          DRILL: ${{ inputs.drill }}
         run: |
           set -o pipefail
           ran=0
-          scripts/run-playbook.sh "$TARGET" playbooks/cache.yml --diff 2>&1 | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          if [[ "$TARGET" == dev ]]; then
+            playbook=(playbooks/cache-dev-check.yml)
+          elif [[ "$PROOF" == true || "$DRILL" != none ]]; then
+            playbook=(playbooks/cache-proof.yml --extra-vars "drill=$DRILL")
+          else
+            playbook=(playbooks/cache.yml)
+          fi
+          scripts/run-playbook.sh "$TARGET" "${playbook[0]}" --diff "${playbook[@]:1}" 2>&1 | tee "$RUNNER_TEMP/apply.log" || ran=$?
           {
             echo "### What changed for $TARGET's cache"
             echo

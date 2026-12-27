@@ -1,0 +1,363 @@
+# The cache's proof and drills for one environment (spec 007, research.md R12, quickstart.md steps 4, 6, 7, 8). Started
+# by the cache workflow with `proof: true` or a drill. Changes the store: it restarts it with two temporary logins,
+# whose passwords exist only in this run's memory, and (for the proof) again without them, which empties it.
+#
+#   drill none (the proof): store and read from app and workers; NOPERM outside the login's prefix and for the commands
+#     no login may use; NOAUTH without a login; WRONGPASS at the other environment's store; no path between the two
+#     stores' networks; a restart empties it; nothing written to the container; the health check needs `metrics`.
+#   drill fill (staging): writes three times the data ceiling under `proofa:`; it must evict, stay healthy and stay
+#     under 90% of its container limit. The temporary logins stay until the next cache run, which empties the store, so
+#     that CacheMemoryNearCeiling has its 10 minutes.
+#   drill down (staging): stops the store until the next cache run without a drill.
+# Every check is recorded as pass or fail by name; no value and no password is shown.
+- name: Check the request
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Refuse another target, a drill outside staging, or a preview
+      ansible.builtin.assert:
+        that:
+          - target in ['staging', 'prod']
+          - drill | default('none') in ['none', 'fill', 'down']
+          - drill | default('none') == 'none' or target == 'staging'
+          - not ansible_check_mode
+        fail_msg: >-
+          target: {{ target }}, drill: {{ drill | default('none') }} is not allowed. The proof runs for staging or prod;
+          fill and down for staging only; never as a preview.
+        quiet: true
+
+- name: Set up the store as the repository has it
+  ansible.builtin.import_playbook: cache.yml
+
+# research.md R12: two temporary product logins, whose passwords exist only in this run's memory.
+- name: Make the temporary logins
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Their names, prefixes and passwords
+      ansible.builtin.set_fact:
+        cache_proof_logins:
+          - { engine: valkey, target: "{{ target }}", name: proofa, kind: product, prefix: "proofa:" }
+          - { engine: valkey, target: "{{ target }}", name: proofb, kind: product, prefix: "proofb:" }
+        cache_proof_passwords:
+          proofa: "{{ lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits']) }}"
+          proofb: "{{ lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits']) }}"
+      no_log: true
+      when: drill | default('none') != 'down'
+
+- name: Restart the store with them
+  hosts: role_workers
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  tasks:
+    - name: Stop for the down drill, which needs no login
+      ansible.builtin.meta: end_play
+      when: drill | default('none') == 'down'
+
+    - name: The store with the temporary logins added, which restarts it empty
+      ansible.builtin.include_role:
+        name: cache
+      vars:
+        cache_environment: "{{ target }}"
+        cache_store: "{{ cache_stores[target] }}"
+        cache_logins: >-
+          {{ hostvars['localhost'].cache_run_logins | selectattr('target', 'equalto', target) | list
+             + hostvars['localhost'].cache_proof_logins }}
+        cache_passwords: >-
+          {{ hostvars['localhost'].cache_passwords[target] | combine(hostvars['localhost'].cache_proof_passwords) }}
+
+- name: The proof, from app and from workers
+  hosts: role_app:role_workers
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  vars:
+    proof_drill: "{{ drill | default('none') }}"
+    proof_other: "{{ 'prod' if target == 'staging' else 'staging' }}"
+    proof_address: "{{ hostvars[groups['role_workers'] | first].ansible_facts.default_ipv4.address }}"
+    proof_server: "{{ group_names | select('match', '^role_') | first | regex_replace('^role_', '') }}"
+    proof_container: cache-{{ target }}-valkey-1
+    # Docker's own templates, kept from Ansible's.
+    proof_health: "{% raw %}{{.State.Health.Status}}{% endraw %}"
+    proof_ip: "{% raw %}{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}{% endraw %}"
+    proof_own: >-
+      {{ proof_cli | join(' ') }} -h {{ proof_address }} -p {{ cache_stores[target].port }} --user proofa
+    proof_cli: [docker, run, --rm, --env, VALKEYCLI_AUTH, "{{ cache_image }}", timeout, "10", valkey-cli, --no-auth-warning]
+    # where: app, workers or both; login: proofa or none; port: this store's or the other environment's.
+    proof_checks:
+      - { name: proofa stores a key, where: both, login: proofa, port: own, command: [set, "proofa:k", v], expect: OK }
+      - { name: proofa reads it, where: both, login: proofa, port: own, command: [get, "proofa:k"], expect: v }
+      - { name: another product's key is refused, where: workers, login: proofa, port: own, command: [get, "proofb:k"], expect: NOPERM }
+      - { name: FLUSHALL is refused, where: workers, login: proofa, port: own, command: [flushall], expect: NOPERM }
+      - { name: KEYS is refused, where: workers, login: proofa, port: own, command: [keys, "*"], expect: NOPERM }
+      - { name: SCAN is refused, where: workers, login: proofa, port: own, command: [scan, "0"], expect: NOPERM }
+      - { name: SELECT is refused, where: workers, login: proofa, port: own, command: [select, "1"], expect: NOPERM }
+      - { name: CONFIG is refused, where: workers, login: proofa, port: own, command: [config, set, maxmemory, "0"], expect: NOPERM }
+      - { name: SHUTDOWN is refused, where: workers, login: proofa, port: own, command: [shutdown], expect: NOPERM }
+      - { name: no login gets nothing, where: both, login: none, port: own, command: [get, x], expect: NOAUTH }
+      - name: this password is refused at the other environment's store
+        where: both
+        login: proofa
+        port: other
+        command: [ping]
+        expect: WRONGPASS
+  tasks:
+    - name: Stop unless this run is the proof
+      ansible.builtin.meta: end_play
+      when: proof_drill != 'none'
+
+    - name: The pinned image, for the throwaway clients
+      community.docker.docker_image_pull:
+        name: "{{ cache_image }}"
+        platform: linux/arm64
+
+    - name: Run each check from a throwaway client
+      ansible.builtin.command:
+        argv: >-
+          {{ proof_cli + ['-h', proof_address, '-p',
+             (cache_stores[target].port if item.port == 'own' else cache_stores[proof_other].port) | string]
+             + (['--user', 'proofa'] if item.login == 'proofa' else []) + item.command }}
+      environment:
+        VALKEYCLI_AUTH: "{{ hostvars['localhost'].cache_proof_passwords.proofa if item.login == 'proofa' else '' }}"
+      register: proof_results
+      changed_when: false
+      failed_when: false
+      no_log: true
+      loop: "{{ proof_checks | selectattr('where', 'in', [proof_server, 'both']) | list }}"
+
+    - name: Keep each check's outcome, by name
+      ansible.builtin.set_fact:
+        proof_outcomes: >-
+          {{ proof_outcomes | default([]) + [{'check': proof_server ~ ': ' ~ item.item.name,
+             'passed': item.item.expect in (item.stdout ~ item.stderr)}] }}
+      loop: "{{ proof_results.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: Containers on this store's network cannot reach the other store
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          other="$(docker inspect --format '{{ proof_ip }}' cache-{{ proof_other }}-valkey-1)" || exit 3;
+          docker run --rm --network cache-{{ target }}_default {{ cache_image }} timeout 5 valkey-cli -h "$other" -p 6379 ping
+        executable: /bin/bash
+      register: proof_networks
+      changed_when: false
+      failed_when: false
+      when: proof_server == 'workers'
+
+    - name: A restart empties it
+      when: proof_server == 'workers'
+      no_log: true
+      block:
+        - name: Write a key, restart the store, then look for it
+          ansible.builtin.shell:
+            cmd: >-
+              set -o pipefail;
+              {{ proof_own }} set proofa:r 1 > /dev/null &&
+              docker restart {{ proof_container }} > /dev/null &&
+              for i in $(seq 60); do
+                [ "$(docker inspect --format '{{ proof_health }}' {{ proof_container }})" = healthy ] && break; sleep 2;
+              done &&
+              echo "get=[$({{ proof_own }} get proofa:r)]" &&
+              echo "size=[$({{ proof_own }} dbsize)]"
+            executable: /bin/bash
+          environment:
+            VALKEYCLI_AUTH: "{{ hostvars['localhost'].cache_proof_passwords.proofa }}"
+          register: proof_restart
+          changed_when: true
+          failed_when: false
+
+    - name: Nothing written inside the container, and the health check needs the metrics login
+      ansible.builtin.command:
+        argv: "{{ item }}"
+      register: proof_container_checks
+      changed_when: false
+      failed_when: false
+      loop:
+        - [docker, diff, "{{ proof_container }}"]
+        - [docker, inspect, --format, "{{ proof_health }}", "{{ proof_container }}"]
+        - [docker, exec, --env, VALKEYCLI_AUTH=not-the-password, "{{ proof_container }}",
+           valkey-cli, --no-auth-warning, --user, metrics, ping]
+      when: proof_server == 'workers'
+
+    - name: Keep those outcomes too
+      ansible.builtin.set_fact:
+        proof_outcomes: >-
+          {{ proof_outcomes + [
+               {'check': 'workers: the two stores networks are apart',
+                'passed': proof_networks.rc != 0 and proof_networks.rc != 3 and 'PONG' not in proof_networks.stdout
+                          and 'NOAUTH' not in proof_networks.stdout},
+               {'check': 'workers: a restart empties the store',
+                'passed': proof_restart.rc == 0 and 'get=[]' in proof_restart.stdout and 'size=[0]' in proof_restart.stdout},
+               {'check': 'workers: nothing written inside the container',
+                'passed': proof_container_checks.results[0].rc == 0 and proof_container_checks.results[0].stdout == ''},
+               {'check': 'workers: the store is healthy',
+                'passed': proof_container_checks.results[1].stdout == 'healthy'},
+               {'check': 'workers: the health check needs the metrics password',
+                'passed': 'WRONGPASS' in (proof_container_checks.results[2].stdout ~ proof_container_checks.results[2].stderr)}] }}
+      when: proof_server == 'workers'
+
+    - name: The outcomes
+      ansible.builtin.debug:
+        msg: "{{ proof_outcomes | map(attribute='check') | zip(proof_outcomes | map(attribute='passed')
+                 | map('ternary', 'pass', 'FAIL')) | map('join', ': ') | list }}"
+
+    - name: Every check passed
+      ansible.builtin.assert:
+        that: proof_outcomes | rejectattr('passed') | list | length == 0
+        fail_msg: "Failed: {{ proof_outcomes | rejectattr('passed') | map(attribute='check') | join('; ') }}"
+        quiet: true
+
+- name: The fill drill (staging)
+  hosts: role_workers
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  vars:
+    fill_store: "{{ cache_stores[target] }}"
+    fill_container: cache-{{ target }}-valkey-1
+    fill_address: "{{ ansible_facts.default_ipv4.address }}"
+    # Three times the ceiling in 10 KB values, written in ten parts.
+    fill_ceiling: "{{ (fill_store.maxmemory | regex_replace('mb$', '') | int) * 1048576 }}"
+    fill_limit: "{{ (fill_store.memory | regex_replace('m$', '') | int) * 1048576 }}"
+    fill_part: "{{ ((fill_ceiling | int) * 3 / 10240 / 10) | round(0, 'ceil') | int }}"
+    fill_health_format: "{% raw %}{{.State.Health.Status}}{% endraw %}"
+    fill_id_format: "{% raw %}{{.Id}}{% endraw %}"
+  tasks:
+    - name: Stop unless this run is the fill drill
+      ansible.builtin.meta: end_play
+      when: drill | default('none') != 'fill'
+
+    - name: Write one part, then read the container's peak memory
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          errors="$(seq {{ item * (fill_part | int) }} {{ (item + 1) * (fill_part | int) - 1 }}
+          | sed 's/.*/SETRANGE proofa:& 10239 x/'
+          | docker run --rm -i --env VALKEYCLI_AUTH {{ cache_image }} valkey-cli --no-auth-warning
+            -h {{ fill_address }} -p {{ fill_store.port }} --user proofa
+          | grep -cvx 10240 || true)";
+          id="$(docker inspect --format '{{ fill_id_format }}' {{ fill_container }})";
+          echo "errors=$errors peak=$(cat /sys/fs/cgroup/system.slice/docker-$id.scope/memory.peak)"
+        executable: /bin/bash
+      environment:
+        VALKEYCLI_AUTH: "{{ hostvars['localhost'].cache_proof_passwords.proofa }}"
+      register: fill_parts
+      changed_when: true
+      # research.md V3: stop before the container's limit.
+      failed_when: >-
+        fill_parts.rc != 0
+        or (fill_parts.stdout | regex_search('peak=(\d+)', '\1') | first | int) > (fill_limit | int) * 0.9
+      no_log: true
+      loop: "{{ range(10) | list }}"
+
+    - name: Read the store's statistics as the metrics login
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - "{{ fill_container }}"
+          - sh
+          - -c
+          - VALKEYCLI_AUTH="$(cat /run/pons/password)" valkey-cli --no-auth-warning --user metrics info all
+      register: fill_info
+      changed_when: false
+
+    - name: Read its health
+      ansible.builtin.command:
+        argv: [docker, inspect, --format, "{{ fill_health_format }}", "{{ fill_container }}"]
+      register: fill_health
+      changed_when: false
+
+    - name: Add up the parts
+      ansible.builtin.set_fact:
+        fill_errors: "{{ fill_lines | map('regex_search', 'errors=(\\d+)', '\\1') | map('first') | map('int') | sum }}"
+        fill_peak: "{{ fill_lines | map('regex_search', 'peak=(\\d+)', '\\1') | map('first') | map('int') | max }}"
+      vars:
+        fill_lines: "{{ fill_parts.results | map(attribute='stdout') | list }}"
+
+    - name: The record
+      ansible.builtin.debug:
+        msg:
+          written_bytes: "{{ (fill_part | int) * 10 * 10240 }}"
+          ceiling_bytes: "{{ fill_ceiling }}"
+          limit_bytes: "{{ fill_limit }}"
+          write_errors: "{{ fill_errors }}"
+          peak_bytes: "{{ fill_peak }}"
+          evicted_keys: "{{ fill_info.stdout | regex_search('evicted_keys:(\\d+)', '\\1') | first }}"
+          used_memory: "{{ fill_info.stdout | regex_search('used_memory:(\\d+)', '\\1') | first }}"
+          mem_fragmentation_ratio: "{{ fill_info.stdout | regex_search('mem_fragmentation_ratio:([0-9.]+)', '\\1') | first }}"
+          health: "{{ fill_health.stdout }}"
+
+    - name: It evicted, every write was taken, and it stayed healthy
+      ansible.builtin.assert:
+        that:
+          - (fill_info.stdout | regex_search('evicted_keys:(\d+)', '\1') | first | int) > 0
+          - fill_errors | int == 0
+          - fill_health.stdout == 'healthy'
+        fail_msg: The fill drill did not behave as configured; see the record above
+        quiet: true
+
+- name: The down drill (staging)
+  hosts: role_workers
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  tasks:
+    - name: Stop unless this run is the down drill
+      ansible.builtin.meta: end_play
+      when: drill | default('none') != 'down'
+
+    # The next cache run without a drill starts it again.
+    - name: Stop the store
+      community.docker.docker_compose_v2:
+        project_src: /opt/pons/cache-{{ target }}
+        state: stopped
+
+- name: Set the store up again without the temporary logins
+  hosts: role_workers
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  tasks:
+    - name: Stop unless this run is the proof
+      ansible.builtin.meta: end_play
+      when: drill | default('none') != 'none'
+
+    - name: The store as the repository has it, which restarts it empty
+      ansible.builtin.include_role:
+        name: cache
+      vars:
+        cache_environment: "{{ target }}"
+        cache_store: "{{ cache_stores[target] }}"
+        cache_logins: "{{ hostvars['localhost'].cache_run_logins | selectattr('target', 'equalto', target) | list }}"
+        cache_passwords: "{{ hostvars['localhost'].cache_passwords[target] }}"
+
+    - name: The temporary login is refused now
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - --env
+          - VALKEYCLI_AUTH
+          - cache-{{ target }}-valkey-1
+          - valkey-cli
+          - --no-auth-warning
+          - --user
+          - proofa
+          - ping
+      environment:
+        VALKEYCLI_AUTH: "{{ hostvars['localhost'].cache_proof_passwords.proofa }}"
+      register: proof_gone
+      changed_when: false
+      failed_when: "'WRONGPASS' not in (proof_gone.stdout ~ proof_gone.stderr)"
+      no_log: true
+
+    - name: Say so
+      ansible.builtin.debug:
+        msg: "pass: the temporary logins are gone and cache-{{ target }} runs without them, empty"
