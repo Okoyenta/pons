@@ -1,5 +1,5 @@
-// Written by pons (spec 008, research.md R6). dev is off at night, so updates install after it starts. It never
-// reboots for them: the nightly stop at 22:00 UTC does, and a new kernel runs from the next start.
+// Written by pons (spec 008, research.md R6). dev runs non-stop since 2026-12-28 (terra pull request 117), so it
+// reboots by itself at the time below, only on a day an update needs it (the owner's choice, 2026-12-28).
 #clear Unattended-Upgrade::Allowed-Origins;
 #clear Unattended-Upgrade::Origins-Pattern;
 Unattended-Upgrade::Allowed-Origins {
@@ -8,4 +8,6 @@ Unattended-Upgrade::Allowed-Origins {
   "${distro_id}ESMApps:${distro_codename}-apps-security";
   "${distro_id}ESM:${distro_codename}-infra-security";
 };
-Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ dev_reboot_time }}";
