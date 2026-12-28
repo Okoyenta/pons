@@ -5,8 +5,8 @@ Sets up the development server terra hands over (spec 008; terra `docs/pons/dev-
 
 ## What it installs
 
-- The `base` role's login rules (keys only, no root), and security updates that install after each start and never
-  reboot (`tasks/base.yml`). No firewall, Docker, Caddy or swap (spec Q2).
+- The `base` role's login rules (keys only, no root), and security updates, with a reboot at `dev_reboot_time` (03:00
+  UTC) on a day one needs it (`tasks/base.yml`). No firewall, Docker, Caddy or swap (spec Q2).
 - Node.js, code-server and T3 Code at the versions and checksums in `inventory/group_vars/role_dev.yml`, the listed
   Ubuntu packages, the coding agents (once, if missing) and the pinned editor extensions.
 - T3 Code's machine policy `/etc/t3code/policy.json`: browsers on this server only, no T3 Connect, LAN pairing,

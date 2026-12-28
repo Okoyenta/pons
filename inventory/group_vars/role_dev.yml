@@ -34,3 +34,7 @@ dev_limits:
   editors_max: 2G
   # 3G, not 3584M: at 3.5 GB the server had about 450 MB left and stalled (proof 0008, row 6).
   agents_max: 3G
+
+# dev runs non-stop (terra pull request 117), so it reboots by itself for an update that needs it, at this time (UTC),
+# chosen by the owner on 2026-12-28. A reboot restarts both tools and stops any agent at work.
+dev_reboot_time: "03:00"

@@ -98,6 +98,17 @@
       changed_when: false
       failed_when: uat_dev_stand_in.rc == 0
 
+    # A program stopped for memory leaves the terminal open (proof 0008, follow-up).
+    - name: An editor terminal outlives a program stopped for memory
+      ansible.builtin.command:
+        cmd: >-
+          /usr/local/bin/dev-agents-shell -c
+          'systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p OOMPolicy'
+      environment: "{{ dev_runtime }}"
+      register: uat_dev_oom_policy
+      changed_when: false
+      failed_when: uat_dev_oom_policy.stdout != 'OOMPolicy=continue'
+
     - name: Read the editor again
       ansible.builtin.systemd_service:
         name: code-server.service

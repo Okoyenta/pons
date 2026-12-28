@@ -1,5 +1,5 @@
 # What dev takes of the production server base (spec 008 Q2, research.md R6): the same login rules, and security
-# updates that install when dev starts and never reboot it. No firewall, Docker, Caddy or swap.
+# updates, with a reboot at dev_reboot_time on a day one needs it. No firewall, Docker, Caddy or swap.
 - name: Accept the listed keys only, and never root
   ansible.builtin.include_role:
     name: base
@@ -23,7 +23,7 @@
     group: root
     mode: "0644"
 
-- name: Take them from Ubuntu only, and never reboot for them
+- name: Take them from Ubuntu only, and reboot for them at dev's time
   ansible.builtin.template:
     src: 52pons-unattended-upgrades.j2
     dest: /etc/apt/apt.conf.d/52pons-unattended-upgrades

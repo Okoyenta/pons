@@ -5,4 +5,5 @@
 if [ "$#" -eq 0 ]; then
   set -- -l
 fi
-exec /usr/bin/systemd-run --user --scope --slice=dev-agents.slice --quiet -- /bin/bash "$@"
+# OOMPolicy=continue: when a program in it is stopped for memory, the terminal stays (proof 0008, follow-up).
+exec /usr/bin/systemd-run --user --scope --slice=dev-agents.slice --quiet -p OOMPolicy=continue -- /bin/bash "$@"

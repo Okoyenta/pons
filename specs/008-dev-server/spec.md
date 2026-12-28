@@ -26,7 +26,7 @@ that carry customers.
 | Item | Value |
 |---|---|
 | Environments affected | `dev` only: the one server `dev-dev`. `uat`: a rehearsal of the dev setup from the pull request's branch, then destroyed, because the `dev` environment runs from `main` only. `prod`, `staging` and `shared` are not touched. |
-| Servers affected | `dev-dev` (1 core, 6 GB, 50 GB, stopped by default and every night at 22:00 UTC). No production server. |
+| Servers affected | `dev-dev` (1 core, 6 GB, 50 GB; stopped by default and every night at 22:00 UTC until 2026-12-28, non-stop since, terra pull request 117). No production server. |
 | Services added or changed | Added: the browser editor (code-server) and the coding-agent workspace (T3 Code) as services on `dev`; key-only SSH logins and security updates at start (Q2); the languages, tools and editor extensions the owner lists; the memory limits; a manual `dev` workflow; runbook entries; a read-only check that `dev` cannot reach prod. Changed: nothing on the production servers; the build guide's dev rows and memory notes. |
 | Memory impact | `dev`: the whole 6 GB is the owner's working space, split between the editors and agent work by the limits this spec sets. `app` and `workers`: none. |
 | Monthly cost | 0 USD. The server and its routes exist and are free tier; the tools are free and open source. Coding agents' subscriptions or API keys are the owner's own and unchanged by this spec. |
@@ -190,7 +190,8 @@ owner's workspace folders and agent sign-ins are untouched by both runs.
 - **The disk fills** (50 GB, cannot grow free): agent caches and build output are the likely cause; the runbook says how
   to see what is large and what is safe to clear. The setup does not delete the owner's files.
 - **Security updates**: `dev` is off at the production servers' update and reboot times, so it installs them when it
-  starts and never reboots for them; the nightly stop restarts it (Q2). A kernel update takes effect at the next start.
+  starts and never reboots for them; the nightly stop restarts it (Q2). Since 2026-12-28 `dev` runs non-stop and
+  reboots at 03:00 UTC on a day an update needs it (FR-015 as amended).
 - **terra replaces `dev`** (a new disk): one setup run brings back everything on the list; the owner's work, sign-ins
   and hand-installed tools are gone.
 
@@ -244,8 +245,9 @@ owner's workspace folders and agent sign-ins are untouched by both runs.
 
 - **FR-014**: `dev` MUST accept SSH logins by key only, keeping the owner's key and CI's `pons-ci-uat-dev` key, as the
   production servers do (Q2).
-- **FR-015**: `dev` MUST install security updates by itself after each start, and MUST NOT reboot by itself for them;
-  the nightly stop restarts it (Q2). The setup MUST NOT install the host firewall or Docker on `dev`.
+- **FR-015**: `dev` MUST install security updates by itself, and reboot by itself for one that needs it at
+  `dev_reboot_time` (03:00 UTC). Amended 2026-12-28 by the owner: terra removed the nightly stop that restarted `dev`
+  (its pull request 117), so the first rule, never to reboot by itself, would have kept a new kernel from ever running. The setup MUST NOT install the host firewall or Docker on `dev`.
 - **FR-016**: A check MUST prove, while `dev` runs, that `dev` cannot connect to prod's servers, the MySQL or the AI
   database. It MUST be read-only.
 

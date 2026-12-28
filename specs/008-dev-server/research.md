@@ -161,6 +161,10 @@ starts. No firewall, Docker, Caddy, swap or `cloudflared` upgrade.
 
 **Rationale**: one copy of the login rules; the reboot is left to the nightly stop.
 
+**Changed 2026-12-28**: terra removed the nightly stop (its pull request 117; dev runs non-stop), so nothing rebooted
+dev and a new kernel never ran. The owner chose an automatic reboot only when an update needs one, at 03:00 UTC
+(`dev_reboot_time`, after prod's windows): `Automatic-Reboot "true"`, `-WithUsers "true"`, `-Time` that value.
+
 **Alternatives**: running the whole `base` role on `dev` (rejected: it reboots in a window when `dev` is off and adds
 swap and Docker the owner did not choose); writing the SSH rules a second time (rejected: two copies drift).
 
