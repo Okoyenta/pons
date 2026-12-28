@@ -1,0 +1,8 @@
+#!/bin/sh
+# Written by pons (spec 008, research.md R5). The editor's default terminal: bash inside dev-agents.slice.
+# A shell, not systemd-run itself, because extensions run the default terminal's program as a shell
+# (`<shell> -lic '...'`) to read the PATH; systemd-run refused those options (proof 0008, row 6).
+if [ "$#" -eq 0 ]; then
+  set -- -l
+fi
+exec /usr/bin/systemd-run --user --scope --slice=dev-agents.slice --quiet -- /bin/bash "$@"

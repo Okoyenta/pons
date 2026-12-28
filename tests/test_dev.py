@@ -98,7 +98,11 @@ class Limits(unittest.TestCase):
     def test_editor_terminals_open_in_the_agents_slice(self):
         settings = json.loads(template("machine-settings.json.j2"))
         profile = settings["terminal.integrated.profiles.linux"][settings["terminal.integrated.defaultProfile.linux"]]
-        self.assertIn("--slice=dev-agents.slice", profile["args"])
+        # A shell that extensions can run with `-lic` (proof 0008, row 6), which starts bash in the agents' slice.
+        self.assertEqual(profile["path"], "/usr/local/bin/dev-agents-shell")
+        shell = template("dev-agents-shell.j2")
+        self.assertIn("--slice=dev-agents.slice", shell)
+        self.assertIn('/bin/bash "$@"', shell)
         self.assertIs(settings["extensions.autoUpdate"], False)
 
 

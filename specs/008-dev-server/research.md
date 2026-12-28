@@ -117,7 +117,9 @@ Both services have `Restart=always`, `RestartSec=5` and `OOMPolicy=continue`, so
 takes the largest process (the runaway build or agent), not the whole service. The editor's terminals start in the
 agents' slice through a terminal profile in code-server's **machine settings**
 (`~/.local/share/code-server/Machine/settings.json`, written by pons with only these keys):
-`systemd-run --user --scope --slice=dev-agents.slice --quiet -- bash -l`. Agents started from a terminal or from T3
+`systemd-run --user --scope --slice=dev-agents.slice --quiet -- bash -l`, through the script
+`/usr/local/bin/dev-agents-shell` (found on dev: extensions run the default terminal's program as a shell, `-lic`, and
+the Claude Code extension could not start while that program was `systemd-run` itself). Agents started from a terminal or from T3
 Code are therefore inside the agents' ceiling; the editor keeps at least 1 GB it cannot lose.
 
 Memory on the 6 GB server: editors up to 2 GB (1 GB guaranteed), agents up to 3 GB, the rest (about 0.7 GB of the

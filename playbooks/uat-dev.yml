@@ -75,13 +75,14 @@
         fail_msg: "limits: dev-agents.slice has MemoryMax {{ uat_dev_slice.status.MemoryMax }}"
         quiet: true
 
+    # As the editor opens a terminal, and as an extension reads the PATH through it (proof 0008, row 6).
     - name: A process started like an editor terminal sits in the agents' slice
       ansible.builtin.command:
-        cmd: systemd-run --user --scope --slice=dev-agents.slice --quiet -- cat /proc/self/cgroup
+        cmd: /usr/local/bin/dev-agents-shell -lic 'cat /proc/self/cgroup; printf "PATH=%s\n" "$PATH"'
       environment: "{{ dev_runtime }}"
       register: uat_dev_cgroup
       changed_when: false
-      failed_when: "'dev-agents.slice' not in uat_dev_cgroup.stdout"
+      failed_when: "'dev-agents.slice' not in uat_dev_cgroup.stdout or '.npm-global/bin' not in uat_dev_cgroup.stdout"
 
     # A small ceiling of its own inside the agents' slice, so that uat's other services keep their memory. It stops at
     # 1 GB by itself: if the limit did not hold, the check fails instead of filling uat (research.md V2).
