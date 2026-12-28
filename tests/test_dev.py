@@ -76,8 +76,10 @@ class Limits(unittest.TestCase):
         self.assertGreaterEqual(size(LIMITS["editors_min"]), 1024**3)
         self.assertGreater(size(LIMITS["editors_max"]), size(LIMITS["editors_min"]))
 
-    def test_the_agents_slow_down_before_they_stop(self):
-        self.assertLess(size(LIMITS["agents_high"]), size(LIMITS["agents_max"]))
+    def test_the_agents_are_stopped_not_slowed(self):
+        # A soft limit with no swap only slowed a runaway, and the whole server stalled (proof 0008, row 6).
+        self.assertNotIn("agents_high", LIMITS)
+        self.assertNotIn("MemoryHigh=", template("dev-agents.slice.j2"))
 
     def test_both_maxima_leave_room_for_the_system(self):
         self.assertLessEqual(size(LIMITS["editors_max"]) + size(LIMITS["agents_max"]), int(5.5 * 1024**3))
@@ -86,7 +88,6 @@ class Limits(unittest.TestCase):
         editors, agents = template("dev-editors.slice.j2"), template("dev-agents.slice.j2")
         self.assertIn("MemoryMin={{ dev_limits.editors_min }}", editors)
         self.assertIn("MemoryMax={{ dev_limits.editors_max }}", editors)
-        self.assertIn("MemoryHigh={{ dev_limits.agents_high }}", agents)
         self.assertIn("MemoryMax={{ dev_limits.agents_max }}", agents)
         self.assertIn("MemorySwapMax=0", agents)
 
@@ -125,7 +126,9 @@ class Listening(unittest.TestCase):
 
     def test_t3code_policy_keeps_it_to_this_server(self):
         limits = json.loads(template("policy.json.j2"))["limits"]
-        self.assertEqual(limits["clients"], ["local-browser"])
+        # "remote" for the browser through the tunnel, which T3 Code counts as remote (proof 0008, row 3); it still
+        # listens on 127.0.0.1 only, so Cloudflare Access is the only way in.
+        self.assertEqual(limits["clients"], ["local-browser", "remote"])
         for capability in ("connect", "previewTunnel", "webhookTasks", "browserCookieImport", "telemetry"):
             self.assertIs(limits[capability], False, capability)
         self.assertEqual(limits["updates"], {"mode": "off", "allowNightly": False})

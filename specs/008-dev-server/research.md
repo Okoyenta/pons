@@ -75,6 +75,10 @@ the spec forbids a password set by pons, not T3 Code's own device pairing. If ne
 fallback is `clients: ["local-browser", "remote"]` with `connect: false`, and the owner pairs the browser once; the
 runbook says which applies.
 
+**Found on dev (2026-12-28, proof 0008 row 3)**: the browser through the tunnel is a remote client: T3 Code asks to
+pair, and under `local-browser` alone `t3 pair` is refused ("does not allow remote clients"). So the fallback applies.
+T3 Code still listens on `127.0.0.1` only and `connect` stays off, so the only way in is still Cloudflare Access.
+
 ## R4 — Node.js, the agents, and the rest of the tool list
 
 **Decision**:
@@ -107,7 +111,7 @@ a login), in two slices from `/etc/systemd/user/`:
 | Slice | Holds | Limits |
 |---|---|---|
 | `dev-editors.slice` | `code-server.service` (the editor, its extension host and language servers) | `MemoryMin=1G` (protected), `MemoryMax=2G` |
-| `dev-agents.slice` | `t3code.service` (its server and the agents it starts); every terminal opened in the editor | `MemoryHigh=3G` (throttled above), `MemoryMax=3584M` |
+| `dev-agents.slice` | `t3code.service` (its server and the agents it starts); every terminal opened in the editor | `MemoryMax=3G` (no `MemoryHigh`: see below) |
 
 Both services have `Restart=always`, `RestartSec=5` and `OOMPolicy=continue`, so an out-of-memory kill in a slice
 takes the largest process (the runaway build or agent), not the whole service. The editor's terminals start in the
@@ -116,13 +120,19 @@ agents' slice through a terminal profile in code-server's **machine settings**
 `systemd-run --user --scope --slice=dev-agents.slice --quiet -- bash -l`. Agents started from a terminal or from T3
 Code are therefore inside the agents' ceiling; the editor keeps at least 1 GB it cannot lose.
 
-Memory on the 6 GB server: editors up to 2 GB (1 GB guaranteed), agents up to 3.5 GB, the rest (about 0.5 GB of the
+Memory on the 6 GB server: editors up to 2 GB (1 GB guaranteed), agents up to 3 GB, the rest (about 0.7 GB of the
 usable 5.7 GB, plus whatever the editors leave) for the operating system, `cloudflared` and SSH. The guarantee is what
 matters: `MemoryMin` makes the kernel reclaim from the agents' slice before the editor's.
 
 **Added during implementation**: a cgroup's guaranteed memory counts only up to its parents' guarantee, so the role
 gives `user-<uid>.slice` and `user@<uid>.service` the same `MemoryMin` as the editors' slice (system drop-ins
 `pons-dev.conf`); and the agents' slice has `MemorySwapMax=0`, so work past its ceiling stops instead of swapping.
+
+**Found on dev (2026-12-28, proof 0008 row 6)**: with `MemoryHigh=3G` and `MemoryMax=3584M`, a stand-in in an editor
+terminal was never stopped. The soft limit slowed it about 68,000 times, it stayed just under the ceiling, the server
+had about 450 MB left, and every process spent about 90% of its time waiting for memory (memory pressure
+`full avg10=89`); new editor terminals failed to start. The editor still typed and nothing restarted. So
+`MemoryHigh` is gone and the ceiling is 3 GB: a runaway is stopped at once, with room left for the system.
 
 **Known limit**: T3 Code's own web server shares the agents' slice with its agents, so at the ceiling it is slowed
 with them but not killed (it is smaller than any agent). The spec's 2-second target (SC-004) is measured on the code

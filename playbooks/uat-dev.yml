@@ -71,7 +71,7 @@
 
     - name: Its ceiling is the one in the repository
       ansible.builtin.assert:
-        that: uat_dev_slice.status.MemoryMax | int == 3584 * 1024 * 1024
+        that: uat_dev_slice.status.MemoryMax | int == 3 * 1024 * 1024 * 1024
         fail_msg: "limits: dev-agents.slice has MemoryMax {{ uat_dev_slice.status.MemoryMax }}"
         quiet: true
 

@@ -32,5 +32,5 @@ dev_tools:
 dev_limits:
   editors_min: 1G
   editors_max: 2G
-  agents_high: 3G
-  agents_max: 3584M
+  # 3G, not 3584M: at 3.5 GB the server had about 450 MB left and stalled (proof 0008, row 6).
+  agents_max: 3G
