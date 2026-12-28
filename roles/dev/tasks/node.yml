@@ -6,8 +6,11 @@
     owner: root
     group: root
     mode: "0755"
+  register: dev_downloads_folder
 
+# A preview on a new dev has no download folder yet, so it fetches nothing (found on dev, run 52188162104).
 - name: Fetch Node.js
+  when: not (ansible_check_mode and dev_downloads_folder is changed)
   ansible.builtin.get_url:
     url: https://nodejs.org/dist/{{ dev_tools.node.version }}/node-{{ dev_tools.node.version }}-linux-arm64.tar.xz
     dest: "{{ dev_downloads }}/node-{{ dev_tools.node.version }}-linux-arm64.tar.xz"
@@ -35,7 +38,7 @@
     group: root
     creates: "{{ dev_node_root }}/{{ dev_tools.node.version }}/bin/node"
   # A preview downloads nothing, so there is nothing to unpack yet.
-  when: not (ansible_check_mode and dev_node_fetch is changed)
+  when: not (ansible_check_mode and (dev_node_fetch is changed or dev_node_fetch is skipped))
 
 - name: Put node, npm and npx on the path
   ansible.builtin.file:
