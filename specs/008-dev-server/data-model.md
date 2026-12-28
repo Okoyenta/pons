@@ -25,8 +25,7 @@ extension pinned; no `npm_global` entry carries a version; no entry names `cloud
 |---|---|---|
 | `editors_min` | `1G` | `MemoryMin` of `dev-editors.slice` |
 | `editors_max` | `2G` | `MemoryMax` of `dev-editors.slice`; greater than `editors_min` |
-| `agents_high` | `3G` | `MemoryHigh` of `dev-agents.slice`; less than `agents_max` |
-| `agents_max` | `3584M` | `MemoryMax` of `dev-agents.slice` |
+| `agents_max` | `3G` | `MemoryMax` of `dev-agents.slice`. No `MemoryHigh`: on dev it only slowed a runaway while the server stalled (proof 0008) |
 
 Validation: `editors_max + agents_max` ≤ 5.5 GB, so the operating system, `cloudflared` and SSH keep at least about
 0.2 GB beyond both maxima on the 5.7 GB the server shows; `editors_min` ≥ 1 GB (research R5).
