@@ -28,7 +28,7 @@ approval of that run. `dev` must already be running (terra's `dev` workflow, sta
 | Slice | Holds | Limits |
 |---|---|---|
 | `dev-editors.slice` | the editor, its extension host and language servers | at least 1 GB kept, at most 2 GB |
-| `dev-agents.slice` | T3 Code and its agents; every terminal opened in the editor | slowed above 3 GB, largest process stopped at 3.5 GB |
+| `dev-agents.slice` | T3 Code and its agents; every terminal opened in the editor | largest process stopped at 3 GB; no soft limit (PR 93, proof 0008) |
 
 An agent run from an editor extension counts against the editor's share; run agents from a terminal or T3 Code.
 
