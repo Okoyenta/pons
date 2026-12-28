@@ -82,7 +82,9 @@
       environment: "{{ dev_runtime }}"
       register: uat_dev_cgroup
       changed_when: false
-      failed_when: "'dev-agents.slice' not in uat_dev_cgroup.stdout or '.npm-global/bin' not in uat_dev_cgroup.stdout"
+      # Only that it answers with a PATH: in the editor the agents' folder comes from code-server's own PATH, which a
+      # plain SSH session like this one does not have (run 52264597734).
+      failed_when: "'dev-agents.slice' not in uat_dev_cgroup.stdout or 'PATH=/' not in uat_dev_cgroup.stdout"
 
     # A small ceiling of its own inside the agents' slice, so that uat's other services keep their memory. It stops at
     # 1 GB by itself: if the limit did not hold, the check fails instead of filling uat (research.md V2).
