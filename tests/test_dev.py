@@ -69,6 +69,15 @@ class ToolList(unittest.TestCase):
             self.assertRegex(package, r"^[a-z0-9][a-z0-9.+-]*$")
 
 
+class Updates(unittest.TestCase):
+    def test_dev_reboots_for_updates_at_its_own_time(self):
+        # dev runs non-stop since terra pull request 117, so nothing else reboots it (research.md R6, 2026-12-28).
+        self.assertRegex(SETTINGS["dev_reboot_time"], r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+        conf = template("52pons-unattended-upgrades.j2")
+        self.assertIn('Unattended-Upgrade::Automatic-Reboot "true";', conf)
+        self.assertIn('Unattended-Upgrade::Automatic-Reboot-Time "{{ dev_reboot_time }}";', conf)
+
+
 class Limits(unittest.TestCase):
     """data-model.md DevLimits."""
 

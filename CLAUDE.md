@@ -64,7 +64,7 @@ by Compose project, network, database, secrets file and age key:
 - `workers`: `<app>-worker` containers, PostgreSQL with pgvector, the `monitoring` project, and the
   nightly backup jobs.
 - `uat` is a throwaway server terra creates to test server-level changes; `dev` hosts code-server and
-  T3 Code and is stopped by default. Neither can reach prod, its MySQL, or its monitoring.
+  T3 Code and runs non-stop since 2026-12-28 (terra #117), rebooting at 03:00 UTC when an update needs it. Neither can reach prod, its MySQL, or its monitoring.
 
 **Traffic.** Cloudflare Tunnel → `cloudflared` on the server → Caddy on `127.0.0.1:80` → container,
 routed by `Host`. No inbound ports are open. SSH uses the same tunnel

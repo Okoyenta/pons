@@ -577,7 +577,7 @@ of their settings or logins, every reboot and every crash empties them, and noth
 
 ## dev-setup
 
-The `dev` workflow sets up the development server (spec 008). dev is stopped by default and every night at 22:00 UTC.
+The `dev` workflow sets up the development server (spec 008). dev runs non-stop since 2026-12-28 (terra pull request 117); terra's `dev` workflow starts and stops it by hand.
 
 1. Start dev with terra's `dev` workflow (start).
 2. Start pons's `dev` workflow with `check: setup`. It shows what would change in the summary, then sets dev up. A run
@@ -616,8 +616,15 @@ dev's disk is 50 GB and cannot grow without cost.
 
 ## dev-nightly-stop
 
-terra stops dev at 22:00 UTC every night, as a soft shutdown. Saved files survive; unsaved editor changes can be lost,
-and agents in the middle of a task are stopped. Save and commit before then. dev is not backed up: work that has not
+There is no nightly stop since 2026-12-28 (terra pull request 117): dev runs until someone presses stop in terra's `dev`
+workflow. What stops work on dev now:
+
+- **The reboot for updates**: at 03:00 UTC (`dev_reboot_time`), only on a day a security update needs one. Both tools
+  come back by themselves; unsaved editor changes can be lost, and agents in the middle of a task are stopped.
+- **The stop button**: the same soft shutdown. A dev left stopped for more than 89 days needs one more press of stop,
+  or its down alarm may email (terra runbook `dev-power`).
+
+Save and commit before leaving work running overnight. dev is not backed up: work that has not
 left dev (`dev-work-out`) is lost if terra replaces the server.
 
 ## dev-first-sign-in

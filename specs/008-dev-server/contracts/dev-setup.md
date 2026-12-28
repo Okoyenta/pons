@@ -39,7 +39,8 @@ An agent run from an editor extension counts against the editor's share; run age
 - Finished work: fetch the commits from `dev` over SSH from the laptop and push from there (runbook `dev-work-out`).
 - Anything installed by hand stays until terra replaces the server; the setup does not remove it, and does not bring
   it back.
-- `dev` stops at 22:00 UTC every night: save and commit before then.
+- `dev` runs non-stop (terra pull request 117) and reboots at 03:00 UTC on a day an update needs it: save and commit
+  before leaving work running overnight.
 
 ## Exempt
 
