@@ -112,7 +112,9 @@ class Limits(unittest.TestCase):
         shell = template("dev-agents-shell.j2")
         self.assertIn("--slice=dev-agents.slice", shell)
         self.assertIn('/bin/bash "$@"', shell)
-        self.assertIs(settings["extensions.autoUpdate"], False)
+        self.assertIn("-p OOMPolicy=continue", shell)
+        # "off", as the editor itself writes it: with false it rewrote the file and every run changed it (run 52319059885).
+        self.assertEqual(settings["extensions.autoUpdate"], "off")
 
 
 class Listening(unittest.TestCase):
