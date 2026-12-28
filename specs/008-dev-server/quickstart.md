@@ -44,7 +44,7 @@ the caches (6380, 6381) fails (SC-003).
 
 In an editor terminal (so inside `dev-agents.slice`: V3, `cat /proc/self/cgroup`), run a stand-in that allocates
 memory without limit, for example `python3 -c "b=[]; [b.append(bytearray(64<<20)) for _ in iter(int,1)]"`.
-Meanwhile type and switch files in the editor. Expected: the stand-in is killed at about 3.5 GB; the editor answers
+Meanwhile type and switch files in the editor. Expected: the stand-in is killed at about 3 GB; the editor answers
 within 2 seconds throughout, and neither service restarts (SC-004). The runbook entry `dev-agents-out-of-memory`
 shows where the kill is logged (`journalctl --user -u ...` / `dmesg`).
 

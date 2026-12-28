@@ -74,6 +74,14 @@
     group: "{{ dev_user }}"
     mode: "0755"
 
+- name: The editor's terminal shell, inside the agents' slice
+  ansible.builtin.template:
+    src: dev-agents-shell.j2
+    dest: /usr/local/bin/dev-agents-shell
+    owner: root
+    group: root
+    mode: "0755"
+
 # Only the terminal profile and the extension pin; the owner's own settings are in User/, which pons never touches.
 - name: Open the editor's terminals in the agents' slice
   ansible.builtin.template:

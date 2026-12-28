@@ -597,7 +597,7 @@ The `dev` workflow sets up the development server (spec 008). dev is stopped by 
 
 ## dev-agents-out-of-memory
 
-An agent, a build or a terminal command stopped suddenly. T3 Code, its agents and every editor terminal share 3.5 GB
+An agent, a build or a terminal command stopped suddenly. T3 Code, its agents and every editor terminal share 3 GB
 (`dev_limits`); past it, the largest process is stopped, and the editor keeps its own memory.
 
 1. See it: `journalctl --user -u t3code -n 50`, or `dmesg | grep -i "out of memory"` (over SSH).

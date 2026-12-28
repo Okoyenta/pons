@@ -1,8 +1,8 @@
 {
   "terminal.integrated.profiles.linux": {
     "agents": {
-      "path": "/usr/bin/systemd-run",
-      "args": ["--user", "--scope", "--slice=dev-agents.slice", "--quiet", "--", "/bin/bash", "-l"]
+      "path": "/usr/local/bin/dev-agents-shell",
+      "args": ["-l"]
     }
   },
   "terminal.integrated.defaultProfile.linux": "agents",
