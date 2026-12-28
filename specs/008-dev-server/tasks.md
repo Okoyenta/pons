@@ -178,13 +178,13 @@ start of `dev`, a browser, or a run that changes a server.
   - `dev-work-out`: fetch commits from `dev` over SSH and push from the laptop;
   - `dev-tool-add`: edit `dev_tools`.
 - [x] T029 Run `scripts/checks.sh` (on Windows the Docker command in `README.md`), `ansible-lint` and syntax checks; fix what they find
-- [ ] T030 Open PR 1 "Set up the dev server: code-server and T3 Code behind Access, with memory limits". Create uat with terra's `uat` workflow and run `server` target `uat` from the branch (quickstart.md 1), then destroy uat. Link the run, and merge after review **(owner)**
+- [x] T030 Open PR 1 "Set up the dev server: code-server and T3 Code behind Access, with memory limits". Create uat with terra's `uat` workflow and run `server` target `uat` from the branch (quickstart.md 1), then destroy uat. Link the run, and merge after review **(owner)**
 
 ---
 
 ## Phase 9: On `dev`, and the proof
 
-- [ ] T031 Start `dev` (terra's `dev` workflow); run `dev` `check: setup`, read the preview, then run it again: 0 changes (quickstart.md 2) **(owner)**
+- [x] T031 Start `dev` (terra's `dev` workflow); run `dev` `check: setup`, read the preview, then run it again: 0 changes (quickstart.md 2) **(owner)**
 - [ ] T032 Open both addresses in a private window and with another account (quickstart.md 3, V1); record whether T3 Code asked to pair **(owner)**
 - [ ] T033 Run `dev` `check: reach`; record what listens and `cloudflared`'s start time and version before and after (quickstart.md 4, 5, V6) **(owner starts dev)**
 - [ ] T034 Run the memory stand-in in an editor terminal while using the editor (quickstart.md 6, V3) **(owner)**
