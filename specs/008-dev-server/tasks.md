@@ -217,3 +217,10 @@ start of `dev`, a browser, or a run that changes a server.
 MVP = Phases 2 to 4: both tools installed, behind Access, back after every start. Then US3 (isolation proof and the
 base login rules), US4 (the tools), US5 (limits) and US6 (workflow, runbook). All of it ships in PR 1, because the uat
 gate tests the role as a whole; the stories are the order of work and of the checks, not separate merges.
+
+## Phase 10: Convergence
+
+- [ ] T038 Describe the finished dev setup in `CLAUDE.md`'s "Current state" (the `dev` workflow, non-stop since terra #117 with reboots at 03:00 UTC, `docs/proofs/0008-dev-server.md`) and add the `dev` workflow to `README.md` per FR-021 (missing)
+- [ ] T039 Update the build guide's `dev-dev` rows (`pons Infrastructure Repository Build Guide.md`, "stopped by default") to dev running non-stop since terra #117 per FR-021 (contradicts)
+- [ ] T040 Look up the `ubuntu` user's uid in `playbooks/uat-dev.yml` (as `roles/dev/tasks/main.yml` does) instead of the fixed `XDG_RUNTIME_DIR: /run/user/1000`; uat's `ubuntu` is uid 1001 (run 52264597734) per FR-018, plan R5 (partial)
+- [ ] T041 Bring `specs/008-dev-server/contracts/dev-setup.md` in line with the limits since PR 93 (no `MemoryHigh`, agents stopped at 3 GB) per FR-009, FR-010 (contradicts)
