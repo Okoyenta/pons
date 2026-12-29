@@ -463,7 +463,7 @@ The work is split into 15 briefs in `brainstorm/`, one spec each (14 Dec 2026; b
 
 | Done | Brief | Waiting on |
 | --- | --- | --- |
-| [ ] | 9. Host any Docker image at a subdomain, from one entry | 2, 3; terra brief 18 (a wildcard route per domain); for images with no arm64 build, a rebuild workflow in fabrica |
+| [ ] | 9. Host any site or app at a subdomain, from an image or its source, on Pages or `app`, from one entry | 2, 3; terra brief 18 (a wildcard route per domain); for images with no arm64 build, a rebuild workflow in fabrica |
 | [ ] | 10. fabrica's checks on the dev server, so fabrica can be private | 7; terra brief 17 (dev contract) |
 | [ ] | 11. First real API, without sign-in | 4 to 6; fabrica's first image |
 | [ ] | 12. Product analytics and business dashboards | 3, 4, 11 |

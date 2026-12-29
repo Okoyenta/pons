@@ -1,49 +1,73 @@
-# Brief 9: Host any Docker image at an address
+# Brief 9: Host any site or app, from an image or its source
 
 ## Goal
-Let the owner put a website or API that is not one of fabrica's products online from a Docker image
-link, at a subdomain of any domain on Cloudflare, with one entry in one place.
+Let the owner put a website or API that is not one of fabrica's products online, from a Docker image
+link or from its source code, at a subdomain of any domain on Cloudflare, with one entry in one place.
 
 ## What
-- One file in pons, for example `sites.yml`, with one entry per site:
+- One file in pons, for example `sites.yml`, with one entry per site. An entry starts from either an
+  image or a git repository, and runs either on Cloudflare Pages (static files) or on `app` (a program):
+
+  | Starts from | `on: pages` (static files) | `on: app` (a program) |
+  |---|---|---|
+  | `image:` a Docker link | the site's folder is taken out of the image and published | the image runs as a container |
+  | `source:` a git repository | CI runs the build command and publishes the output folder; no Docker | CI builds an arm64 image from the repository's Dockerfile, then it runs as a container |
 
   ```yaml
   sites:
-    blog:
-      image: ghcr.io/someone/blog:1.4     # any public Docker image link
+    blog:                                 # an image of a program, on app
+      image: ghcr.io/someone/blog:1.4
       host: blog.mybrand.com              # a subdomain of a domain terra has set up
+      on: app
       port: 3000
       health: /                           # a page that must answer
       memory: 256M
-    docs:
+    docs:                                 # an image holding a static site, on Pages
       image: ghcr.io/someone/docs-site:2.0
       host: docs.mybrand.com
-      on: pages                           # static files: publish to Cloudflare Pages, not app
+      on: pages
       files: /usr/share/nginx/html        # the folder inside the image that holds the site
+    landing:                              # a static site's source, on Pages, no Docker at all
+      source: https://github.com/someone/landing
+      ref: v1.2.0                         # a tag or commit, never a moving branch
+      build: npm ci && npm run build
+      output: dist
+      host: www.mybrand.com
+      on: pages
+    tracker:                              # a program's source, on app
+      source: https://github.com/someone/tracker
+      ref: 3f2c9e1
+      host: tracker.mybrand.com
+      on: app
+      port: 8080
+      health: /health
+      memory: 384M
   ```
 
-- **Static websites go to Cloudflare Pages when the entry says `on: pages`.** The workflow takes the
-  folder named by `files` out of the image, checks that it holds an `index.html` and stays within Pages'
-  limits (number of files, size of each), and publishes it to the site's Pages project with its own
-  subdomain. Nothing runs on `app` and no memory is used there. Without `on: pages` the site runs on
-  `app` as below.
-
-- A workflow the owner starts with the link and the subdomain. It finds the image's exact digest, checks
-  that the image has an arm64 build and opens the pull request that adds or changes the entry. The owner
+- **On Pages** nothing runs on our servers and no memory is used on `app`. The workflow checks that the
+  folder holds an `index.html` and stays within Pages' limits (number of files, size of each), and
+  publishes it to the site's Pages project at its subdomain. Pages can also build from a repository by
+  itself on every push; the spec decides between that and our own CI, which keeps the pinned `ref`.
+- **From source**, the build runs in CI, never on our servers: fabrica's CI builds images, since pons
+  builds none (constitution). A static build needs no Docker. A program's build needs a Dockerfile in the
+  repository; the image is stored in our registry and the entry points at it by digest.
+- A workflow the owner starts with the link (image or repository) and the subdomain. It pins what it was
+  given (the image's exact digest, or the source's commit), checks that an image has an arm64 build, and
+  opens the pull request that adds or changes the entry. The owner
   only merges it. Merging deploys it.
 - **Images with no arm64 build.** An amd64 image cannot be converted: its programs are compiled for
   another processor. When the image has no arm64 build, the workflow rebuilds it for arm64 from its
   source (a git repository with a Dockerfile), in fabrica's CI, since pons builds no images
   (constitution). The result is stored in our registry and the entry points at it by digest. Running an
   amd64 image under emulation was considered and rejected: slow, and some programs fail under it.
-- pons runs each site on `app` as its own container with a memory limit, a health check, its own network,
+- pons runs each `on: app` site as its own container with a memory limit, a health check, its own network,
   no secrets and no database access unless the entry asks for them, and routes its host to it in Caddy.
 - Health alerts and logs like every other container (Constitution IX). Removing the entry removes the
   site.
 
 **In scope:** everything above; runbook entries (add a site, a site that is not healthy, remove a site,
-an image with no arm64 build, a site moved between `app` and Pages); a proof with one real site on
-`app` and one on Pages.
+an image with no arm64 build, a build that fails, a site moved between `app` and Pages); a proof with
+one site of each of the four kinds.
 **Out of scope:** adding a domain to Cloudflare and its wildcard route (terra brief 18, once per domain);
 sites only the team may open, which need an Access app from terra each; sites with a database or stored
 files, which come later as an option of the entry; fabrica's products, which keep the release path of
@@ -78,19 +102,20 @@ domain in terra and the rest from one entry in pons keeps every site reviewed an
 next one a single step.
 
 ## Prompt for /specify
-Let the owner put any website or API online from a Docker image link, at a subdomain of one of our
-domains on Cloudflare, by adding one entry in one file. A workflow takes the link and the subdomain,
-pins the image to its exact digest, checks that it runs on our Arm servers, and opens the pull request;
-when the entry says the site is static, its files are taken out of the image and published to our
-static site host instead of running on a server;
-merging it puts the site online. An image with no Arm build is rebuilt for Arm from its source by the
-application repository's CI and stored in our registry, because programs built for another processor
-cannot be converted. Each site runs on the app server as its own container with a memory limit, a health
-check, its own network and no secrets or database access unless its entry asks for them, and the site is
-watched like every other container. Removing the entry removes the site. Done means: a public image
-added by one entry answers at its subdomain over HTTPS; a static site marked for the static host is
-served from there with nothing running on our servers; an image with no Arm build is refused with the
-reason, or rebuilt from its source and then served; an unknown subdomain gets a not-found page; a site
-over its memory limit is restarted without affecting the other containers; removing the entry removes
-the site and its route; and a second run changes nothing. Adding a domain to Cloudflare and sites only
-the team may open are not part of this. The cost is zero.
+Let the owner put any website or API online at a subdomain of one of our domains on Cloudflare by adding
+one entry in one file. An entry starts from a Docker image link or from a git repository, and says
+whether the site is static files, served by our static site host, or a program, run on the app server.
+A workflow takes the link and the subdomain, pins exactly what was given, and opens the pull request;
+merging it puts the site online. Static files are taken out of the image, or built from the source
+without Docker, and published to the static site host, so nothing runs on our servers. A program given
+as an image must have an Arm build; a program given as source, or an image with no Arm build whose
+source is known, is built for Arm by the application repository's CI and stored in our registry, since
+programs built for another processor cannot be converted. Each program runs on the app server as its
+own container with a memory limit, a health check, its own network and no secrets or database access
+unless its entry asks for them, and is watched like every other container. Removing the entry removes
+the site. Done means: one site of each kind (static from an image, static from source, a program from an
+image, a program from source) answers at its subdomain over HTTPS; the static ones run nothing on our
+servers; an image with no Arm build and no known source is refused with the reason; an unknown subdomain
+gets a not-found page; a program over its memory limit is restarted without affecting the other
+containers; removing an entry removes its site and route; and a second run changes nothing. Adding a
+domain to Cloudflare and sites only the team may open are not part of this. The cost is zero.
