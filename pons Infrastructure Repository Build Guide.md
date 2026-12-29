@@ -226,7 +226,7 @@ apps:
       worker: { image: peel-worker, server: workers, command: [worker], memory: 128m, metrics_port: 3001 }
 ```
 
-`environments/shared/versions.yml` (Keycloak, Kill Bill) comes with brief 11.
+`environments/shared/versions.yml` (Keycloak, Kill Bill) comes with brief 13.
 
 - Containers run by **digest**, so a moved tag can never change what runs. The version is for people to read.
 - Promotion to prod copies an entry from staging's file to prod's in its own PR, digest unchanged: one PR never changes both environments' version files, configuration or app secrets (database passwords excepted). `checks` refuses a prod digest that never ran in staging on `main` (`versions.py --promotion`, from staging's file history).
@@ -329,7 +329,7 @@ and heartbeat addresses are in their own folder, readable by root only. The mont
 1st of each month, also from the `backups` workflow) restores last night's prod copies into `<db>_drill` databases as
 `drill_prod`, checks every table's rows against the manifest, and drops them. `restore` puts a chosen copy into an
 empty database made by `databases`. There is no Grafana export: Grafana keeps nothing of its own. The Keycloak realm
-export and its heartbeat wait for brief 11. The rest of this section is the original design; where they differ, the
+export and its heartbeat wait for brief 13. The rest of this section is the original design; where they differ, the
 role wins.
 
 | What | When | Where | Name |
@@ -407,7 +407,7 @@ A server-level change can lock everyone out, so it is tested first:
 4. Destroy uat (or let terra's reaper do it after 3 hours). Link both runs in the PR.
 5. Merge, then run `server.yml` for prod: `app` first, then `workers`.
 
-`main` requires the status `uat-tested`. `uat-required.yml` turns it red on a PR that touches a path in `scripts/server-level-paths.txt`, until `server.yml` has passed on a new uat from that commit. Brief 11 decides about `environments/shared/versions.yml`.
+`main` requires the status `uat-tested`. `uat-required.yml` turns it red on a PR that touches a path in `scripts/server-level-paths.txt`, until `server.yml` has passed on a new uat from that commit. Brief 13 decides about `environments/shared/versions.yml`.
 
 ## CI/CD
 
@@ -444,36 +444,46 @@ A server-level change can lock everyone out, so it is tested first:
 
 ## Build order
 
-The work is split into 13 briefs in `brainstorm/`, one spec each (14 Dec 2026; brief 13 added 26 Dec 2026). They replace the 10 steps that stood here. Each brief holds its scope, open questions and the prompt for `/speckit-specify`. The terra changes they need are all applied (see "Linked terra work"). Where a brief records a later decision than this guide, the brief wins; the constitution wins over both.
+The work is split into 14 briefs in `brainstorm/`, one spec each (14 Dec 2026; brief 8, Redis, added 26 Dec 2026; brief 9, fabrica's checks on dev, added 29 Dec 2026). They replace the 10 steps that stood here. Each brief holds its scope, open questions and the prompt for `/speckit-specify`. Where a brief records a later decision than this guide, the brief wins; the constitution wins over both.
+
+**Built**
+
+| Done | Brief | Left |
+| --- | --- | --- |
+| [x] | 1. Repository, checks and reaching the servers | nothing |
+| [x] | 2. Server base, on uat then prod | nothing |
+| [x] | 3. Monitoring and alerts | nothing |
+| [x] | 4. Databases and users, AI PostgreSQL included | the week's memory peaks |
+| [~] | 5. Backups and restore drill (live since 2026-12-24) | proofs |
+| [~] | 6. Release pipeline (on prod since 2026-12-26) | the test-app proof, which waits for fabrica's `pons-test` image and release bot |
+| [x] | 7. Dev server (set up 2026-12-28, `docs/proofs/0008-dev-server.md`) | nothing |
+| [~] | 8. Redis for apps, one Valkey cache per environment on `workers` (live since 2026-12-27, `docs/proofs/0007-cache.md`) | the week's memory peaks; product logins when a product needs one |
+
+**Still to do, in working order**
 
 | Done | Brief | Waiting on |
 | --- | --- | --- |
-| [x] | 1. Repository, checks and reaching the servers | nothing |
-| [x] | 2. Server base, on uat then prod | 1 |
-| [x] | 3. Monitoring and alerts | 2 |
-| [x] | 4. Databases and users, AI PostgreSQL included | 1 to 3 |
-| [ ] | 5. Backups and restore drill (live since 2026-12-24; proofs open) | 3, 4 |
-| [ ] | 6. Release pipeline, proven with a test image (built and on prod 2026-12-26; the test-app proof waits for fabrica's `pons-test` image) | 2 to 4; fabrica's `pons-test` image and release bot |
-| [ ] | 7. First real API, without sign-in | 4 to 6; fabrica's first image |
-| [ ] | 8. Product analytics and business dashboards | 3, 4, 7 |
-| [ ] | 9. Dev server, whenever the owner wants to work from it | 1 |
-| [ ] | 10. MySQL admin password rotation, any time | 4 |
-| [ ] | 11. Shared login (Keycloak) with Google sign-in, when a product needs sign-in | 3 to 5; a constitution amendment |
-| [ ] | 12. Billing with Kill Bill, only when a product is about to charge | 3 to 7, and 11 |
-| [ ] | 13. Redis for apps (one per environment on `workers`), when a product needs it (Valkey caches live since 2026-12-27, `docs/proofs/0007-cache.md`; the week's memory peaks open) | 3 to 6; a product that needs it |
+| [ ] | 9. fabrica's checks on the dev server, so fabrica can be private | 7; terra brief 17 (dev contract) |
+| [ ] | 10. First real API, without sign-in | 4 to 6; fabrica's first image |
+| [ ] | 11. Product analytics and business dashboards | 3, 4, 10 |
+| [ ] | 12. MySQL admin password rotation, any time | 4 |
+| [ ] | 13. Shared login (Keycloak) with Google sign-in, when a product needs sign-in | 3 to 5; a constitution amendment |
+| [ ] | 14. Billing with Kill Bill, only when a product is about to charge | 3 to 6, 10 and 13 |
 
-The briefs are numbered in working order (renumbered 24 Dec 2026, the owner's decision): what lets fabrica ship a
-product comes first, and the login and billing services wait until a product needs them. Old numbers, which terra's
-briefs and anything written before that date may still use: Keycloak was 6, the release pipeline 7, the first API 8,
-analytics 9 and the dev server 11. Brief 7 no longer includes sign-in: brief 11, when it comes, adds sign-in to every
-API already live.
+The briefs are numbered in working order: what is built first, then what is left, with what lets fabrica
+ship a product ahead of the login and billing services, which wait until a product needs them. They were
+renumbered on 29 Dec 2026 (the owner's decision). Numbers used from 24 to 28 Dec 2026, which specs,
+proofs and pull requests from those days still use: first API 7, analytics 8, dev server 9, MySQL rotation
+10, Keycloak 11, Kill Bill 12, Redis 13. Before 24 Dec 2026: Keycloak 6, release pipeline 7, first API 8,
+analytics 9, dev server 11; terra's briefs may still use these. Brief 10 does not include sign-in: brief
+13, when it comes, adds sign-in to every API already live.
 
 Decisions in the briefs that change earlier sections of this guide:
 
 - pons has two credential sets, one for prod servers and one for uat and dev, not one shared set (brief 1).
-- Keycloak and Kill Bill are separate pieces of work, and Kill Bill waits (briefs 11 and 12).
-- Users sign in with Google only for now (brief 11).
-- Shared-service upgrades are rehearsed on a scratch copy on the prod side, not on uat, once the constitution is amended (brief 11).
+- Keycloak and Kill Bill are separate pieces of work, and Kill Bill waits (briefs 13 and 14).
+- Users sign in with Google only for now (brief 13).
+- Shared-service upgrades are rehearsed on a scratch copy on the prod side, not on uat, once the constitution is amended (brief 13).
 
 ## Risks and open questions
 

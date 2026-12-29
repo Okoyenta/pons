@@ -1,4 +1,4 @@
-# Brief 13: Redis for apps, when a product needs it
+# Brief 8: Redis for apps, when a product needs it
 
 ## Goal
 Give apps a fast shared store for caches, rate limits, sessions and short queues, without any product
