@@ -222,5 +222,5 @@ gate tests the role as a whole; the stories are the order of work and of the che
 
 - [x] T038 Describe the finished dev setup in `CLAUDE.md`'s "Current state" (the `dev` workflow, non-stop since terra #117 with reboots at 03:00 UTC, `docs/proofs/0008-dev-server.md`) and add the `dev` workflow to `README.md` per FR-021 (missing)
 - [x] T039 Update the build guide's `dev-dev` rows (`pons Infrastructure Repository Build Guide.md`, "stopped by default") to dev running non-stop since terra #117 per FR-021 (contradicts)
-- [ ] T040 Look up the `ubuntu` user's uid in `playbooks/uat-dev.yml` (as `roles/dev/tasks/main.yml` does) instead of the fixed `XDG_RUNTIME_DIR: /run/user/1000`; uat's `ubuntu` is uid 1001 (run 52264597734) per FR-018, plan R5 (partial)
+- [x] T040 Look up the `ubuntu` user's uid in `playbooks/uat-dev.yml` (as `roles/dev/tasks/main.yml` does) instead of the fixed `XDG_RUNTIME_DIR: /run/user/1000`; uat's `ubuntu` is uid 1001 (run 52264597734) per FR-018, plan R5 (partial)
 - [x] T041 Bring `specs/008-dev-server/contracts/dev-setup.md` in line with the limits since PR 93 (no `MemoryHigh`, agents stopped at 3 GB) per FR-009, FR-010 (contradicts)
