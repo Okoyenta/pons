@@ -10,7 +10,8 @@
   become: true
   become_user: ubuntu
   vars:
-    dev_runtime: { XDG_RUNTIME_DIR: /run/user/1000 }
+    # The user's own id, looked up as the role does: on uat it is 1001, not 1000 (run 52264597734; T040).
+    dev_runtime: { XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd.ubuntu[1] }}" }
   tasks:
     - name: Refuse any other target
       ansible.builtin.assert:
@@ -19,6 +20,11 @@
         quiet: true
       delegate_to: localhost
       become: false
+
+    - name: Know the user's id
+      ansible.builtin.getent:
+        database: passwd
+        key: ubuntu
 
     - name: Read both services
       ansible.builtin.systemd_service:
