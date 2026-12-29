@@ -183,6 +183,12 @@ class Playbooks(unittest.TestCase):
     def load(self, name):
         return yaml.safe_load((ROOT / "playbooks" / name).read_text(encoding="utf-8"))
 
+    def test_no_user_id_is_written_in(self):
+        # The user's id differs between servers (1001 on uat and dev), so it is looked up (T040).
+        for name in ("dev.yml", "uat-dev.yml"):
+            with self.subTest(playbook=name):
+                self.assertNotRegex((ROOT / "playbooks" / name).read_text(encoding="utf-8"), r"/run/user/[0-9]")
+
     def test_the_setup_runs_on_dev_and_uat_only(self):
         plays = self.load("dev.yml")
         self.assertEqual(plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
