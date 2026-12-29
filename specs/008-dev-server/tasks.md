@@ -185,12 +185,12 @@ start of `dev`, a browser, or a run that changes a server.
 ## Phase 9: On `dev`, and the proof
 
 - [x] T031 Start `dev` (terra's `dev` workflow); run `dev` `check: setup`, read the preview, then run it again: 0 changes (quickstart.md 2) **(owner)**
-- [ ] T032 Open both addresses in a private window and with another account (quickstart.md 3, V1); record whether T3 Code asked to pair **(owner)**
-- [ ] T033 Run `dev` `check: reach`; record what listens and `cloudflared`'s start time and version before and after (quickstart.md 4, 5, V6) **(owner starts dev)**
-- [ ] T034 Run the memory stand-in in an editor terminal while using the editor (quickstart.md 6, V3) **(owner)**
-- [ ] T035 Stop and start `dev`; both tools answer with no run; `check: setup` once more changes nothing (quickstart.md 7) **(owner)**
-- [ ] T036 Sign in to the agents and add the read-only git token (runbook `dev-first-sign-in`); search the runs' logs for token shapes (quickstart.md 8) **(owner signs in)**
-- [ ] T037 Write `docs/proofs/0008-dev-server.md` with every step's run and result, and V1–V6.
+- [x] T032 Open both addresses in a private window and with another account (quickstart.md 3, V1); record whether T3 Code asked to pair **(owner)**
+- [x] T033 Run `dev` `check: reach`; record what listens and `cloudflared`'s start time and version before and after (quickstart.md 4, 5, V6) **(owner starts dev)**
+- [x] T034 Run the memory stand-in in an editor terminal while using the editor (quickstart.md 6, V3) **(owner)**
+- [x] T035 Stop and start `dev`; both tools answer with no run; `check: setup` once more changes nothing (quickstart.md 7) **(owner)**
+- [x] T036 Sign in to the agents and add the read-only git token (runbook `dev-first-sign-in`); search the runs' logs for token shapes (quickstart.md 8) **(owner signs in)**
+- [x] T037 Write `docs/proofs/0008-dev-server.md` with every step's run and result, and V1–V6.
   - Update the build guide's dev rows (the memory split) and brief 9's row.
   - Update `README.md` and `CLAUDE.md`'s current state.
   - Open PR 2 "Record the dev server's proof", and merge after review **(owner)**
