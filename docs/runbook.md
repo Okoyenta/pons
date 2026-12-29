@@ -147,7 +147,7 @@ now and do not wait for a quiet moment.**
 
 For an exposed key that cannot wait for uat, remove it by hand in an SSH session first, then do the steps above.
 
-The dev server is not set up by these runs (brief 9). Replace its key as terra's `credentials.md` says, with dev
+The dev server is not set up by these runs (brief 7). Replace its key as terra's `credentials.md` says, with dev
 started.
 
 ## encryption-key-lost-or-exposed

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-Briefs 1 to 5 and 13 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
+Briefs 1 to 5, 7 and 8 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
 key-only logins, the `pons-firewall` service, daily security updates with reboots at 04:00 and 04:30 UTC, Docker,
 and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). Since 2026-12-21 the
 `monitoring` workflow runs a collector on both servers and Prometheus, Alertmanager, Loki and Grafana on `workers`,
@@ -28,8 +28,8 @@ below are the planned design; check that one exists before relying on it. Update
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
 - `pons Infrastructure Repository Build Guide.md`: the design: repository layout, terra's handover,
   memory budget and deploy flow. Where the two differ, the constitution wins.
-- `brainstorm/NN-brainstorm-*.md`: 13 briefs, one spec each. They hold decisions later than the guide
-  and win over it. The guide's "Build order" lists them with what each waits on, terra changes included.
+- `brainstorm/NN-brainstorm-*.md`: 15 briefs, one spec each: built first, then by importance (2026-12-29).
+  They hold decisions later than the guide and win over it. The guide's "Build order" lists them with what each waits on, terra changes included.
 
 Work follows the briefs, one at a time, each through Spec Kit, starting from the brief's
 "Prompt for /specify":

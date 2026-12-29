@@ -1,4 +1,4 @@
-# Brief 9: Dev server
+# Brief 7: Dev server
 
 ## Goal
 Give the owner a coding environment that works from any browser, with no path to prod or its data.
@@ -12,7 +12,7 @@ Give the owner a coding environment that works from any browser, with no path to
 - A run started by hand while dev is on. It never touches the tunnel software.
 
 **In scope:** everything above; a runbook entry. The contract is terra's `docs/pons/dev-role.md`.
-**Out of scope:** starting and stopping dev (terra's workflow; it also stops nightly at 22:00 UTC);
+**Out of scope:** starting and stopping dev (terra's workflow; dev runs non-stop since terra #117, 2026-12-28);
 monitoring, since dev cannot reach it and is exempt; backups of dev.
 **Waiting on:** brief 1 only. Can be done earlier if the owner wants to work from it.
 **Open questions:**

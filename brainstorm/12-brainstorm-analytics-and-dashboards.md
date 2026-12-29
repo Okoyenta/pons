@@ -1,4 +1,4 @@
-# Brief 8: Product analytics and business dashboards
+# Brief 12: Product analytics and business dashboards
 
 ## Goal
 Let the owner see whether people use the products, from numbers that test traffic cannot distort.
@@ -13,9 +13,9 @@ Let the owner see whether people use the products, from numbers that test traffi
 
 **In scope:** everything above, for the products that are live.
 **Out of scope:** events in web and mobile apps, and Google Analytics on the sites (fabrica and the
-owner); revenue and subscription figures (brief 12); hosting analytics ourselves, which the guide
+owner); revenue and subscription figures (brief 15); hosting analytics ourselves, which the guide
 rejected for memory.
-**Waiting on:** briefs 3, 4 and 7; the owner creating the two PostHog projects.
+**Waiting on:** briefs 3, 4 and 11; the owner creating the two PostHog projects.
 **Open questions:**
 - The three to five questions the dashboards must answer. Without them this becomes charts nobody
   opens.
