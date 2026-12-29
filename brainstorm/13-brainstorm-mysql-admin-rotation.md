@@ -1,4 +1,4 @@
-# Brief 12: Database admin password rotation
+# Brief 13: Database admin password rotation
 
 ## Goal
 Be able to change the most powerful database password safely and quickly, above all on the day it

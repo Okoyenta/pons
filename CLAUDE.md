@@ -28,7 +28,7 @@ below are the planned design; check that one exists before relying on it. Update
 - `.specify/memory/constitution.md`: the binding rules. Read it before any spec, plan or change.
 - `pons Infrastructure Repository Build Guide.md`: the design: repository layout, terra's handover,
   memory budget and deploy flow. Where the two differ, the constitution wins.
-- `brainstorm/NN-brainstorm-*.md`: 14 briefs, one spec each, numbered in working order (renumbered 2026-12-29).
+- `brainstorm/NN-brainstorm-*.md`: 15 briefs, one spec each: built first, then by importance (2026-12-29).
   They hold decisions later than the guide and win over it. The guide's "Build order" lists them with what each waits on, terra changes included.
 
 Work follows the briefs, one at a time, each through Spec Kit, starting from the brief's

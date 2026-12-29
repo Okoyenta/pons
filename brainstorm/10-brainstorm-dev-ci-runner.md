@@ -1,4 +1,4 @@
-# Brief 9: fabrica's checks on the dev server
+# Brief 10: fabrica's checks on the dev server
 
 ## Goal
 Let fabrica become a private repository without paying for CI, by running its tests and checks on the
