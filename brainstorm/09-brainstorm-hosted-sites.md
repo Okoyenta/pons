@@ -72,28 +72,39 @@ one site of each of the four kinds.
 sites only the team may open, which need an Access app from terra each; sites with a database or stored
 files, which come later as an option of the entry; fabrica's products, which keep the release path of
 brief 6 (staging first, then prod).
-**Waiting on:** briefs 2 and 3; terra brief 18 (a wildcard route per domain to `app`'s tunnel); for
-images with no arm64 build, a rebuild workflow and one registry repository for sites in fabrica and terra.
-**Open questions:**
-- **Who may publish to Pages and create its projects.** The constitution gives Pages to fabrica and
-  every cloud resource, a Pages project and its custom domain included, to terra. For one place per
-  site, the options are: terra gives the sites workflow a token limited to Pages, which creates a project
-  and its domain per site (a constitution amendment in pons and terra); or terra creates a Pages project
-  per entry in its own list (a second place per Pages site). The token would be a secret in pons's
-  `sites` environment, never in a log.
+**Waiting on:** briefs 2 and 3; terra brief 18 (a wildcard route per domain to `app`'s tunnel, the Pages
+token and a registry repository for sites); for sites from source, fabrica's sites workflow; for private
+source, brief 10 (fabrica private, with its CI).
+**Decided (the owner, 29 Dec 2026), for the spec to confirm:**
+- **Pages first.** A static site goes to Pages. The workflow warns when an `on: app` image looks static
+  (an `index.html` and only a web server).
+- **Memory on `app`.** Hosted programs share at most 1 GB, at most 512 MB each, which keeps about 1 GB of
+  `app`'s 6 GB spare after the guide's budget. The workflow refuses an entry that does not fit and says
+  how much is left.
+- **Builds and Pages publishing in fabrica's CI**, where the constitution puts both, with private logs.
+  pons's workflow starts fabrica's sites workflow with a token that can only start fabrica's workflows,
+  never push. When the build is done, pons opens the pull request with the pinned digest or commit. The
+  owner still starts everything from pons.
+- **Pages projects and domains: made by fabrica's sites workflow** the first time a site appears, with a
+  token terra issues that is limited to Pages, kept only in that workflow. This needs an amendment to
+  pons's and terra's constitutions, linked to this spec.
+- **Our CI builds static sites, not Pages' own Git builds**, so only the pinned `ref` is ever published.
+- **No staging copy.** Images we did not build are third-party (constitution): pinned by digest, no
+  staging copy. Rollback is reverting the entry. A Pages site can be checked at its free preview address
+  first.
+- **Checks before the pull request.** Refused: no arm64 build, an image over 1 GB, a static folder with
+  no `index.html`, a critical known vulnerability that has a fix (Trivy). Warned: a container that runs
+  as root.
+- **No secrets or databases** for hosted sites in this brief. A later spec adds `secrets:` and
+  `database:` when a site needs one.
+- **No outside monitors.** The free plan's monitors are for product APIs; hosted programs get the internal
+  health alerts by mail.
+- **Built in three pull requests:** (a) a program's image on `app`; (b) static sites to Pages, from an
+  image or from source; (c) programs from source, built for arm64.
+
+**Still open:**
 - **Finding the files.** The owner names the folder; the workflow can suggest the usual ones
   (`/usr/share/nginx/html`, `/var/www/html`, `/app/dist`) when it finds an `index.html` there.
-- **Staging.** Proposed: no staging copy for these sites; the constitution treats images we did
-  not build as third-party, pinned by digest with no staging copy. A site that breaks is fixed by
-  reverting its entry.
-- **Memory.** `app` has 6 GB for Caddy, every prod and staging API and later Keycloak. The workflow should
-  refuse a site whose limit does not fit what is left, and say how much is left.
-- **The rebuild.** How the workflow in pons starts the rebuild in fabrica without pons holding a
-  credential that can write to fabrica, since pons is public: the owner starts fabrica's workflow, or pons
-  only reports that a rebuild is needed.
-- **Trust.** These containers run next to the prod APIs. Which checks run before merge: image size, the
-  user it runs as, a vulnerability scan.
-- **The apex.** `mybrand.com` itself, not only its subdomains, needs its own record from terra.
 
 ## Why
 The owner will add more domains to Cloudflare and wants to host software and sites that are not fabrica
