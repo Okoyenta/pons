@@ -42,6 +42,8 @@ Rationale: what was tested is exactly what ships, and undoing a release is one r
 - Every change MUST arrive by pull request with `checks.yml` passing.
 - Staging deploys automatically from `main`. Prod and shared-service deploys MUST run in CI, from
   `main`, only when the owner starts them, and MUST NOT run from a laptop.
+- For hosted sites only (websites and programs that are not fabrica products), the owner's merge to `main` of a
+  change to `environments/prod/sites.yml` counts as the owner's start. No automatic merge may change that file.
 - Server-level changes (OS, users, SSH, Docker, Caddy, host firewall, `cloudflared` upgrades) MUST
   be run on a uat server created by terra from the PR's commit before merge, and then applied to
   prod one server at a time.
@@ -189,7 +191,7 @@ Rationale: a solo team's scarcest resource is attention.
 | Inventory | `oracle.oci.oci` dynamic inventory, `freeform_tags.managed_by == "terra"`, groups `env_<env>` and `role_<role>`; host `ssh-<role>.appliedintelligent.com`, user `ubuntu` |
 | Access | SSH only through `cloudflared access ssh` with the CI Access service token (`pons-access-ci`) and the environment's key: `pons-ci` on prod servers, `pons-ci-uat-dev` on uat and dev |
 | Servers | Ubuntu 24.04 aarch64 on Ampere A1; `app` and `workers`, 1 core and 6 GB each; a 2 GB swap file |
-| Runtime | Docker Engine and the Compose plugin from Docker's apt repository; Compose projects `ai-prod`, `ai-staging`, `ai-shared`, `monitoring`, `databases` on `workers` (the AI PostgreSQL), and `cache-prod` and `cache-staging` on `workers` (the Valkey caches) |
+| Runtime | Docker Engine and the Compose plugin from Docker's apt repository; Compose projects `ai-prod`, `ai-staging`, `ai-shared`, `monitoring`, `databases` on `workers` (the AI PostgreSQL), and `cache-prod` and `cache-staging` on `workers` (the Valkey caches), and one `site-<name>` per hosted program on `app` |
 | Images | fabrica's images from the OCI Container Registry (`ocir.eu-frankfurt-1.oci.oraclecloud.com`), pulled through the service gateway; third-party images from their publisher's registry; all run by digest, arm64 only |
 | Proxy | Caddy on `app`, `127.0.0.1:80`, automatic HTTPS off (Cloudflare ends TLS), routing by `Host` |
 | Databases | MySQL HeatWave at `10.10.2.20:3306` (databases and users `<app>_<env>`, `keycloak`, `killbill`); PostgreSQL with pgvector on `workers` (`ai_prod`, `ai_staging`) |
@@ -270,6 +272,12 @@ Complexity Tracking section.
 
 None.
 
+1.3.0 (2026-12-30, spec 009, decided by the owner): merging a change to the sites file deploys hosted sites to
+production without a second approval. Hosted sites are third-party software with no staging copy (II), one file decides
+what is online, and only the owner merges, so the merge is already a deliberate start. The deploy still shows its
+preview, waits for health and checks the answer. Every other production deploy keeps its approval. The Runtime row
+names the Compose projects `site-<name>` (`specs/009-hosted-sites/plan.md`).
+
 1.2.1 (2026-12-27, spec 007): wording only. The Runtime row names the Compose projects `cache-prod` and
 `cache-staging`, one Valkey cache per environment on `workers`, kept apart as the other projects are
 (`specs/007-redis/research.md` R2, R13).
@@ -286,4 +294,4 @@ The three earlier ones ended on 2026-12-16. Two ended when the repository became
 the required reviewer on `prod` and `shared`, and `main` is protected. The third ended when `checks` became a
 required status check on `main` (`docs/github-settings.md`).
 
-**Version**: 1.2.1 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-27
+**Version**: 1.3.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-30
