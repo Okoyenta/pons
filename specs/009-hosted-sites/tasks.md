@@ -134,7 +134,7 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 - [X] T043 [P] Write the step 2 runbook entries of contracts/server.md in `docs/runbook.md`, and `roles/sites/README.md` (FR-032)
 - [X] T044 [P] Update the memory budget in `pons Infrastructure Repository Build Guide.md`: hosted sites 1 GB on `app`, 85% planned, 93% during an update
 - [X] T045 Add `playbooks/sites.yml` and `scripts/site_answers.py` to `scripts/compare.sh`, so that `drift` reports a difference and a name terra has taken (FR-029); tests in `tests/test_compare.py`
-- [ ] T046 Run `scripts/checks.sh`; mark PR 2 ready, with its rollback in the description (`docs/runbook.md`)
+- [X] T046 Run `scripts/checks.sh`; mark PR 2 ready, with its rollback in the description (`docs/runbook.md`)
 - [ ] T047 Create uat in terra, run `server` for `uat` from the branch, and record V1 to V6 in `docs/proofs/0009-hosted-sites.md`; destroy uat **(owner)**
 - [ ] T048 Save the baseline of every existing address with terra's `scripts/address-baseline.sh`; merge PR 2; run `server` and then `monitoring` for `prod`; compare the baseline and ask 10 unused names; record in `docs/proofs/0009-hosted-sites.md` (SC-005, SC-011) **(owner)**
 - [ ] T049 Put the first site online with `site-prepare`, timed; run `sites` again: 0 changes; record in `docs/proofs/0009-hosted-sites.md` (SC-002, SC-009) **(owner)**
