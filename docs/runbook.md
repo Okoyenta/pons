@@ -35,7 +35,7 @@ left, so that it still has time for its own work.
 2. If this run gave up (`still held by … giving up while this job has time left`), start it again once the holder has
    finished. Short jobs such as `connect` (15 minutes) give up after about 7 minutes.
 3. A holder that died (cancelled runner, lost connection) leaves the lock behind. The next run takes it over once it is
-   older than the holder's limit (65 minutes; 245 for `backups` start and `restore`), and says so in its summary. Do not
+   older than the holder's limit (65 minutes; 125 for a uat test; 245 for `backups` start and `restore`), and says so in its summary. Do not
    remove the lock by hand: wait, or start the run again later.
 4. The lock is `/var/lib/pons/run-lock` on `app` (production's servers), `uat` or `dev`, written by
    `scripts/run-lock.sh` and kept across reboots. `holder` names the run, its start and its limit.
