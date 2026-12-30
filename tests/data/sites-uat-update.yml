@@ -1,0 +1,21 @@
+# sites-uat.yml with a good update of uat-bin, whose new setting holds what YAML and Compose treat specially.
+sites:
+  uat-web:
+    host: uat-web.appliedintelligent.com
+    on: app
+    image: docker.io/library/nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    tag: stable-alpine
+    slot: 0
+    port: 80
+    health: /
+    memory: 64m
+    writable: [/run, /var/cache/nginx]
+  uat-bin:
+    host: uat-bin.appliedintelligent.com
+    on: app
+    image: docker.io/mccutchen/go-httpbin@sha256:873b4fdb27fe7cc66fa12cb9362574e1b0bf31df7ca8a71b2502988327a0b8a4
+    slot: 1
+    port: 8080
+    health: /status/200
+    memory: 64m
+    settings: { MAX_BODY_SIZE: "300000000", NOTE: "costs $5 \"or\" more" }

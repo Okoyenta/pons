@@ -16,8 +16,21 @@ http://{{ name }}{{ ' {' if loop.last else ',' }}
 # deploy never rewrites prod's routes. None yet is no error.
 import /etc/caddy/sites/*.caddy
 
-# Any other name that reaches this server has no service here yet.
+# Any other name: every unused subdomain of our domains arrives here, from anyone (terra's docs/pons/hosted-sites.md P1).
+# The page names no site and nothing about us.
 http:// {
 	bind 127.0.0.1
-	respond 404
+	header Content-Type "text/html; charset=utf-8"
+	header Cache-Control no-store
+	respond <<HTML
+		<!doctype html>
+		<html lang="en">
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width">
+		<title>Not found</title>
+		<body style="font: 1.1rem system-ui, sans-serif; margin: 20vh auto; max-width: 30rem; padding: 0 1rem">
+		<h1>Not found</h1>
+		<p>There is no website at this address.</p>
+		</html>
+		HTML 404
 }

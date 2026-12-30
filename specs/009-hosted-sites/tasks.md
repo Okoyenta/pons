@@ -12,8 +12,8 @@ server.md), quickstart.md
 **Tests**: included. The constitution's definition of done requires `checks.yml` to pass, and every earlier spec tests
 its scripts, templates, firewall rules, workflow queues and alert rules.
 
-**Organization**: by user story. US1 to US5 ship together as the plan's step 2, in two pull requests: PR 2a (the file and
-its checks, no server change) and PR 2b (the rest, after uat). US6 is step 3 and US7 is step 4; both wait for fabrica.
+**Organization**: by user story. US1 to US5 ship together as the plan's step 2, in one pull request, PR 2, after uat. (A first PR 2a without
+server changes was planned; `inventory/` and `scripts/server-level-paths.txt` need uat by themselves, so it was folded in.) US6 is step 3 and US7 is step 4; both wait for fabrica.
 Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -27,20 +27,20 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 
 - [ ] T001 Commit `specs/009-hosted-sites/` on branch `009-hosted-sites`, update `brainstorm/09-brainstorm-hosted-sites.md` with the owner's answers of 2026-12-30, and open PR 0 "Plan hosted sites (no server changes)"; merge after review **(owner)**
 - [ ] T002 Open PR 1 "Let a merge of the sites file deploy hosted sites (constitution 1.3.0, no server changes)": amendments 1 and 3 of plan.md in `.specify/memory/constitution.md`, with their reason; merge **(owner)**
-- [ ] T003 [P] Choose the test images and note their arm64 digests in `specs/009-hosted-sites/research.md`: a common web server that starts as root (V4, V5), and a stand-in whose main process itself grows when asked over HTTP, configured by plain settings only (V2, V6; first candidate `mccutchen/go-httpbin`)
-- [ ] T004 [P] Try `docker buildx imagetools inspect` on public images without a login, and record in `specs/009-hosted-sites/research.md` how it gives digest, platforms and layer sizes (V11)
+- [X] T003 [P] Choose the test images and note their arm64 digests in `specs/009-hosted-sites/research.md`: a common web server that starts as root (V4, V5), and a stand-in whose main process itself grows when asked over HTTP, configured by plain settings only (V2, V6; first candidate `mccutchen/go-httpbin`)
+- [X] T004 [P] Try `docker buildx imagetools inspect` on public images without a login, and record in `specs/009-hosted-sites/research.md` how it gives digest, platforms and layer sizes (V11)
 
 ---
 
-## Phase 2: Foundational (blocks every story; PR 2a, no server change)
+## Phase 2: Foundational (blocks every story)
 
-- [ ] T005 Create `environments/prod/sites.yml` with `sites: {}` and a comment that names its rules and says that everything in it is public (FR-001)
-- [ ] T006 [P] Add `site_domains` (domain and `apex`) and `reserved_hostnames` to `inventory/group_vars/all.yml`, copied from terra's committed files (`stacks/domains.yaml` and the names compared in `docs/proofs/0017-sites-any-domain.md`); terra's state is never read, and the owner checks the list in the pull request (R12)
-- [ ] T007 Write `scripts/sites.py` with the schema for programs from an image, citing data-model.md "Site entry": Site entry.host, Site entry.on (only `app` until T061), Site entry.image, Site entry.tag, Site entry.slot, Site entry.port, Site entry.health, Site entry.memory, Site entry.wait, Site entry.settings, Site entry.writable, Site entry.accept; `secrets`, `database` and `volumes` refused by name; no setting's value ever printed (FR-002 to FR-006, FR-015, FR-034)
-- [ ] T008 Add `--plan` to `scripts/sites.py`: project, folder, bridge, ports, `pons.config`, routes and health list from data-model.md "Derived" (R4)
-- [ ] T009 [P] Tests in `tests/test_sites.py`: every rule of T007 refused with its key named; memory of all entries together; a `DB_PASSWORD` setting refused without its value; hosts that are reserved, foreign, two levels deep or repeated; the plan of a sample file, and a label that changes only with fields that affect the container
-- [ ] T010 Run `scripts/sites.py` from `scripts/checks.sh`, and add its new paths to `scripts/server-level-paths.txt` (`roles/sites/`, `playbooks/sites.yml`; not the sites file itself, or every site would need uat)
-- [ ] T011 Run `scripts/checks.sh`; open PR 2a "Add the hosted sites file and its checks (no server changes)"; merge **(owner)**
+- [X] T005 Create `environments/prod/sites.yml` with `sites: {}` and a comment that names its rules and says that everything in it is public (FR-001)
+- [X] T006 [P] Add `site_domains` (domain and `apex`) and `reserved_hostnames` to `inventory/group_vars/all.yml`, copied from terra's committed files (`stacks/domains.yaml` and the names compared in `docs/proofs/0017-sites-any-domain.md`); terra's state is never read, and the owner checks the list in the pull request (R12)
+- [X] T007 Write `scripts/sites.py` with the schema for programs from an image, citing data-model.md "Site entry": Site entry.host, Site entry.on (only `app` until T061), Site entry.image, Site entry.tag, Site entry.slot, Site entry.port, Site entry.health, Site entry.memory, Site entry.wait, Site entry.settings, Site entry.writable, Site entry.accept; `secrets`, `database` and `volumes` refused by name; no setting's value ever printed (FR-002 to FR-006, FR-015, FR-034)
+- [X] T008 Add `--plan` to `scripts/sites.py`: project, folder, bridge, ports, `pons.config`, routes and health list from data-model.md "Derived" (R4)
+- [X] T009 [P] Tests in `tests/test_sites.py`: every rule of T007 refused with its key named; memory of all entries together; a `DB_PASSWORD` setting refused without its value; hosts that are reserved, foreign, two levels deep or repeated; the plan of a sample file, and a label that changes only with fields that affect the container
+- [X] T010 Run `scripts/sites.py` from `scripts/checks.sh`, and add its new paths to `scripts/server-level-paths.txt` (`roles/sites/`; not the sites file itself, or every site would need uat)
+- [X] T011 Push branch `009-sites-app` and open PR 2 as a draft, "Run hosted sites on app, with their firewall rules and alerts", so that `checks` runs `scripts/checks.sh` on every push; it is merged in T048
 
 **Checkpoint**: the file exists, is empty and is checked.
 
@@ -54,21 +54,21 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 
 ### Tests
 
-- [ ] T012 [P] [US1] Tests in `tests/test_sites_playbook.py`: render the Compose and route files from a sample plan and compare with contracts/server.md; targets other than `staging` and `uat` refused; the route is written only after the health wait; the old slot stops only after the route
-- [ ] T013 [P] [US1] Tests in `tests/test_site_image.py` with recorded registry answers in `tests/data/`: pinning a tag, a digest given directly, an image with one platform and with several
+- [X] T012 [P] [US1] Tests in `tests/test_sites_playbook.py`: render the Compose and route files from a sample plan and compare with contracts/server.md; targets other than `staging` and `uat` refused; the route is written only after the health wait; the old slot stops only after the route
+- [X] T013 [P] [US1] Tests in `tests/test_site_image.py` with recorded registry answers in `tests/data/`: pinning a tag, a digest given directly, an image with one platform and with several
 
 ### Implementation
 
-- [ ] T014 [P] [US1] Create `roles/sites/defaults/main.yml` and `roles/sites/templates/compose.yml.j2`: one service per slot, digest, `127.0.0.1` port, restart, labels, the site's network (FR-013, contracts/server.md "Container"; limits and rights come in T025)
-- [ ] T015 [P] [US1] Create `roles/sites/templates/site.caddy.j2` for a program, with `X-Pons-Site` (contracts/server.md "Caddy")
-- [ ] T016 [US1] Write `roles/sites/tasks/main.yml` and `roles/sites/tasks/site.yml`: read each live slot from its route and label, do nothing when the label matches, else pull by digest, refuse another platform, start the free slot, wait for health from the server, switch the route with `caddy validate` and put-back, stop the old slot; on failure remove the new slot, go on with the next site, and fail at the end naming each (data-model.md "States of a program", FR-023, FR-024, FR-035)
-- [ ] T017 [US1] Refuse an update in `roles/sites/tasks/site.yml` when available memory is under the new limit plus 256 MB, before anything starts (plan.md Complexity Tracking)
-- [ ] T018 [US1] Create `playbooks/sites.yml`: import `playbooks/expected-servers.yml`, accept `staging` and `uat`, run `scripts/sites.py`, apply the role on `role_app` or `role_uat`; uat reads `tests/data/sites-uat.yml` (contracts/workflows.md)
-- [ ] T019 [US1] Write `scripts/site_image.py`: resolve a link to its digest, list platforms, size, user, volumes and command (R10)
-- [ ] T020 [US1] Create `.github/workflows/site-prepare.yml` and `scripts/site_prepare.py`: inputs as environment variables only, the next free Site entry.slot (data-model.md), the image's volumes added to Site entry.writable (data-model.md), an existing entry changed only where an input is given, the branch, and the summary with the pull request link (contracts/workflows.md, FR-007, FR-008)
-- [ ] T021 [P] [US1] Tests in `tests/test_site_prepare.py`: a new entry, a changed one, the file's other entries and comments untouched, a hostile input (quotes, line breaks, `$()`) kept as text
-- [ ] T022 [US1] Create `.github/workflows/sites.yml`: on a push to `main` changing `environments/prod/sites.yml` and by hand, environment `staging`, queue `servers-prod`, preview, apply, summary, then `scripts/site_answers.py`, which asks each public address for its `X-Pons-Site` (FR-022, FR-028, R3, R12)
-- [ ] T023 [P] [US1] Extend `tests/test_workflow_queues.py` (the queue; no use of `SOPS_AGE_KEY` in `sites.yml`) and `tests/test_release_merge.py` (a bot pull request that changes `environments/prod/sites.yml` is never merged)
+- [X] T014 [P] [US1] Create `roles/sites/defaults/main.yml` and `roles/sites/templates/compose.yml.j2`: one service per slot, digest, `127.0.0.1` port, restart, labels, the site's network (FR-013, contracts/server.md "Container"; limits and rights come in T025)
+- [X] T015 [P] [US1] Create `roles/sites/templates/site.caddy.j2` for a program, with `X-Pons-Site` (contracts/server.md "Caddy")
+- [X] T016 [US1] Write `roles/sites/tasks/main.yml` and `roles/sites/tasks/site.yml`: read each live slot from its route and label, do nothing when the label matches, else pull by digest, refuse another platform, start the free slot, wait for health from the server, switch the route with `caddy validate` and put-back, stop the old slot; on failure remove the new slot, go on with the next site, and fail at the end naming each (data-model.md "States of a program", FR-023, FR-024, FR-035)
+- [X] T017 [US1] Refuse an update in `roles/sites/tasks/site.yml` when available memory is under the new limit plus 256 MB, before anything starts (plan.md Complexity Tracking)
+- [X] T018 [US1] Create `playbooks/sites.yml`: import `playbooks/expected-servers.yml`, accept `staging` and `uat`, run `scripts/sites.py`, apply the role on `role_app` or `role_uat`; uat reads `tests/data/sites-uat.yml` (contracts/workflows.md); add it to `scripts/server-level-paths.txt`
+- [X] T019 [US1] Write `scripts/site_image.py`: resolve a link to its digest, list platforms, size, user, volumes and command (R10)
+- [X] T020 [US1] Create `.github/workflows/site-prepare.yml` and `scripts/site_prepare.py`: inputs as environment variables only, the next free Site entry.slot (data-model.md), the image's volumes added to Site entry.writable (data-model.md), an existing entry changed only where an input is given, the branch, and the summary with the pull request link (contracts/workflows.md, FR-007, FR-008)
+- [X] T021 [P] [US1] Tests in `tests/test_site_prepare.py`: a new entry, a changed one, the file's other entries and comments untouched, a hostile input (quotes, line breaks, `$()`) kept as text
+- [X] T022 [US1] Create `.github/workflows/sites.yml`: on a push to `main` changing `environments/prod/sites.yml` and by hand, environment `staging`, queue `servers-prod`, preview, apply, summary, then `scripts/site_answers.py`, which asks each public address for its `X-Pons-Site` (FR-022, FR-028, R3, R12)
+- [X] T023 [P] [US1] Extend `tests/test_workflow_queues.py` (the queue; no use of `SOPS_AGE_KEY` in `sites.yml`) and `tests/test_release_merge.py` (a bot pull request that changes `environments/prod/sites.yml` is never merged)
 
 **Checkpoint**: works on uat. It does not go live before US2 to US5.
 
@@ -80,12 +80,12 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 
 **Independent Test**: quickstart step 2.7: past its memory limit only the stand-in restarts; every connection of SC-007 fails.
 
-- [ ] T024 [P] [US2] Extend `tests/test_firewall_rules.py`: the two `site-*` rules exist and come before every `accept` for databases and caches; extend `tests/test_sites_playbook.py`: each limit and right of R6 to R8 is in the rendered file, and nothing on the "Never" list
-- [ ] T025 [US2] Add to `roles/sites/templates/compose.yml.j2`: memory without swap from Site entry.memory (data-model.md), processor and process limits, `read_only`, in-memory folders for `/tmp` and Site entry.writable (data-model.md), dropped rights, `no-new-privileges` (R6 to R8, FR-014, FR-017)
-- [ ] T026 [US2] Refuse in `roles/sites/tasks/site.yml` an image that declares a volume the entry's `writable` lacks (R7)
-- [ ] T027 [US2] Add the `site-*` rules to `roles/firewall/templates/firewall.nft.j2` and explain them in `roles/firewall/README.md`; name the bridge in the role's network task, IPv6 off (R9, FR-016)
-- [ ] T028 [US2] Create `playbooks/uat-sites.yml` with V1 to V6: throwaway clients on a site's network for the connections; the stand-in past its limit and at full processor use; the web server image; a good and a bad update under steady requests. Refuses every target but uat
-- [ ] T029 [US2] Create `tests/data/sites-uat.yml` with T003's images, and add to `scripts/uat-test.sh`: `playbooks/sites.yml` twice, again after the reboot, then `playbooks/uat-sites.yml`
+- [X] T024 [P] [US2] Extend `tests/test_firewall_rules.py`: the two `site-*` rules exist and come before every `accept` for databases and caches; extend `tests/test_sites_playbook.py`: each limit and right of R6 to R8 is in the rendered file, and nothing on the "Never" list
+- [X] T025 [US2] Add to `roles/sites/templates/compose.yml.j2`: memory without swap from Site entry.memory (data-model.md), processor and process limits, `read_only`, in-memory folders for `/tmp` and Site entry.writable (data-model.md), dropped rights, `no-new-privileges` (R6 to R8, FR-014, FR-017)
+- [X] T026 [US2] Refuse in `roles/sites/tasks/site.yml` an image that declares a volume the entry's `writable` lacks (R7)
+- [X] T027 [US2] Add the `site-*` rules to `roles/firewall/templates/firewall.nft.j2` and explain them in `roles/firewall/README.md`; name the bridge in the role's network task, IPv6 off (R9, FR-016)
+- [X] T028 [US2] Create `playbooks/uat-sites.yml` with V1 to V6: throwaway clients on a site's network for the connections; the stand-in past its limit and at full processor use; the web server image; a good and a bad update under steady requests. Refuses every target but uat
+- [X] T029 [US2] Create `tests/data/sites-uat.yml` with T003's images, and add to `scripts/uat-test.sh`: `playbooks/sites.yml` twice, again after the reboot, then `playbooks/uat-sites.yml`
 
 ---
 
@@ -95,11 +95,11 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 
 **Independent Test**: quickstart step 2.6, one run per refusal.
 
-- [ ] T030 [P] [US3] Extend `tests/test_site_image.py`: no Arm build; over 1 GB; a critical finding with a fix, one without; an acceptance for this digest, for another digest, and one of two findings accepted; each warning of FR-010
-- [ ] T031 [US3] Install Trivy with a pinned version and checksum in `scripts/install-tools.sh`, for `checks` and for `site-prepare`
-- [ ] T032 [US3] Add the refusals and warnings to `scripts/site_image.py`, with Site entry.accept (data-model.md) read as R11 says (FR-009, FR-010, FR-036)
-- [ ] T033 [US3] In `scripts/site_prepare.py` refuse before any download: bad name or host, memory that does not fit (saying how much is left), no Arm build without a source (saying why it cannot be converted); the reason is the summary's last line
-- [ ] T034 [US3] Add `--changed <base>` to `scripts/sites.py` and check those images in `scripts/checks.sh`; an entry identical to one `main` has held is not scanned again (R10); raise the time limit in `.github/workflows/checks.yml` if a measured run needs it; tests in `tests/test_sites.py`
+- [X] T030 [P] [US3] Extend `tests/test_site_image.py`: no Arm build; over 1 GB; a critical finding with a fix, one without; an acceptance for this digest, for another digest, and one of two findings accepted; each warning of FR-010
+- [X] T031 [US3] Install Trivy with a pinned version and checksum in `scripts/install-tools.sh`, for `checks` and for `site-prepare`
+- [X] T032 [US3] Add the refusals and warnings to `scripts/site_image.py`, with Site entry.accept (data-model.md) read as R11 says (FR-009, FR-010, FR-036)
+- [X] T033 [US3] In `scripts/site_prepare.py` refuse before any download: bad name or host, memory that does not fit (saying how much is left), no Arm build without a source (saying why it cannot be converted); the reason is the summary's last line
+- [X] T034 [US3] Add `--changed <base>` to `scripts/sites.py` and check those images in `scripts/checks.sh`; an entry identical to one `main` has held is not scanned again (R10); raise the time limit in `.github/workflows/checks.yml` if a measured run needs it; tests in `tests/test_sites.py`
 
 ---
 
@@ -109,10 +109,10 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 
 **Independent Test**: quickstart step 2.8.
 
-- [ ] T035 [P] [US4] Tests: `tests/test_caddy.py` (an unknown name gives status 404 and a page naming no site) and `tests/test_sites_playbook.py` (removal order; nothing outside `site-*` is ever selected; an empty file removes everything)
-- [ ] T036 [US4] Write `roles/sites/tasks/remove.yml`: route first, then container, network, image and folder of each `site-*` the file no longer names (R15, FR-025)
-- [ ] T037 [US4] Answer unknown names with a not-found page in `roles/caddy/templates/Caddyfile.j2`, from a new `roles/caddy/files/not-found.html` (FR-026)
-- [ ] T038 [US4] Add a removal and an unknown name to `playbooks/uat-sites.yml`
+- [X] T035 [P] [US4] Tests: `tests/test_caddy.py` (an unknown name gives status 404 and a page naming no site) and `tests/test_sites_playbook.py` (removal order; nothing outside `site-*` is ever selected; an empty file removes everything)
+- [X] T036 [US4] Write `roles/sites/tasks/remove.yml`: route first, then container, network, image and folder of each `site-*` the file no longer names (R15, FR-025)
+- [X] T037 [US4] Answer unknown names with a not-found page in `roles/caddy/templates/Caddyfile.j2`, as a short page inside the file (FR-026)
+- [X] T038 [US4] Add a removal and an unknown name to `playbooks/uat-sites.yml`
 
 ---
 
@@ -122,21 +122,21 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 
 **Independent Test**: quickstart step 2.7: a paused program leads to a mail that names it, and a second one clears it.
 
-- [ ] T039 [P] [US5] Write `roles/monitoring/files/rule-tests/sites.test.yml`: raised after 5 minutes, cleared, silent for a removed site
-- [ ] T040 [P] [US5] Write `roles/monitoring/files/rules/sites.yml` with `SiteUnhealthy` (contracts/server.md "Alerts")
-- [ ] T041 [US5] Add `roles/sites/files/pons-site-health` with its service and timer in `roles/sites/tasks/health.yml`, the health list and the expected list `sites.prom`; both lists are written after the route switch and before a removal, so that neither raises an alert (R5, FR-030); tests in `tests/test_container_health.py`
-- [ ] T042 [US5] Check in `playbooks/uat-sites.yml` that `pons_site_unhealthy` turns 1 for a paused program and 0 after
+- [X] T039 [P] [US5] Write `roles/monitoring/files/rule-tests/sites.test.yml`: raised after 5 minutes, cleared, silent for a removed site
+- [X] T040 [P] [US5] Write `roles/monitoring/files/rules/sites.yml` with `SiteUnhealthy` (contracts/server.md "Alerts")
+- [X] T041 [US5] Add `roles/sites/files/pons-site-health` with its service and timer in `roles/sites/tasks/health.yml`, the health list and the expected list, one file per site; both are written after the route switch and before a removal, so that neither raises an alert (R5, FR-030); tests in `tests/test_container_health.py`
+- [X] T042 [US5] Check in `playbooks/uat-sites.yml` that `pons_site_unhealthy` turns 1 for a paused program and 0 after
 
 ---
 
-## Phase 8: Release step 2 (US1 to US5; PR 2b)
+## Phase 8: Release step 2 (US1 to US5; PR 2)
 
-- [ ] T043 [P] Write the step 2 runbook entries of contracts/server.md in `docs/runbook.md`, and `roles/sites/README.md` (FR-032)
-- [ ] T044 [P] Update the memory budget in `pons Infrastructure Repository Build Guide.md`: hosted sites 1 GB on `app`, 85% planned, 93% during an update
-- [ ] T045 Add `playbooks/sites.yml` and `scripts/site_answers.py` to `scripts/compare.sh`, so that `drift` reports a difference and a name terra has taken (FR-029); tests in `tests/test_compare.py`
-- [ ] T046 Run `scripts/checks.sh`; open PR 2b "Run hosted sites on app, with their firewall rules and alerts"; list its rollback
+- [X] T043 [P] Write the step 2 runbook entries of contracts/server.md in `docs/runbook.md`, and `roles/sites/README.md` (FR-032)
+- [X] T044 [P] Update the memory budget in `pons Infrastructure Repository Build Guide.md`: hosted sites 1 GB on `app`, 85% planned, 93% during an update
+- [X] T045 Add `playbooks/sites.yml` and `scripts/site_answers.py` to `scripts/compare.sh`, so that `drift` reports a difference and a name terra has taken (FR-029); tests in `tests/test_compare.py`
+- [X] T046 Run `scripts/checks.sh`; mark PR 2 ready, with its rollback in the description (`docs/runbook.md`)
 - [ ] T047 Create uat in terra, run `server` for `uat` from the branch, and record V1 to V6 in `docs/proofs/0009-hosted-sites.md`; destroy uat **(owner)**
-- [ ] T048 Save the baseline of every existing address with terra's `scripts/address-baseline.sh`; merge PR 2b; run `server` and then `monitoring` for `prod`; compare the baseline and ask 10 unused names; record in `docs/proofs/0009-hosted-sites.md` (SC-005, SC-011) **(owner)**
+- [ ] T048 Save the baseline of every existing address with terra's `scripts/address-baseline.sh`; merge PR 2; run `server` and then `monitoring` for `prod`; compare the baseline and ask 10 unused names; record in `docs/proofs/0009-hosted-sites.md` (SC-005, SC-011) **(owner)**
 - [ ] T049 Put the first site online with `site-prepare`, timed; run `sites` again: 0 changes; record in `docs/proofs/0009-hosted-sites.md` (SC-002, SC-009) **(owner)**
 - [ ] T050 Run each refusal of quickstart step 2.6 and record its reason in `docs/proofs/0009-hosted-sites.md` (SC-004)
 - [ ] T051 Add a stand-in site and `playbooks/sites-drill.yml`, started by an input of `.github/workflows/sites.yml` that accepts only the stand-in's name: memory, connections, pause (quickstart step 2.7)

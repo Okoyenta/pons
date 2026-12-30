@@ -1,0 +1,50 @@
+# The hosted sites of sites_plan (scripts/sites.py --plan) on one server (spec 009, data-model.md "States of a program").
+# A preview (--check) shows the files, routes and containers that would change, and fetches and starts nothing.
+- name: Look at the proxy's routes folder
+  ansible.builtin.stat:
+    path: "{{ sites_routes_folder }}"
+  register: sites_routes
+
+- name: Look at the firewall
+  ansible.builtin.command:
+    argv: [nft, list, chain, inet, pons, forwarded]
+  register: sites_firewall
+  changed_when: false
+  failed_when: false
+  # Reads only: a preview runs it too.
+  check_mode: false
+
+# Without its rule a hosted program could reach our databases (research.md R9). Nothing is started before it is there.
+- name: Stop if the server base is not ready for hosted sites
+  ansible.builtin.assert:
+    that:
+      - sites_routes.stat.isdir | default(false)
+      - sites_firewall.stdout is search('iifname "site-\*" ip daddr \{[^}]*10\.0\.0\.0/8[^}]*\} drop')
+    fail_msg: >-
+      base: {{ sites_routes_folder }} or the firewall's rules for hosted sites are missing here. Run the server workflow
+      first; nothing was changed
+    quiet: true
+  when: sites_plan.programs | length > 0
+
+- name: Remove the sites the file no longer names
+  ansible.builtin.import_tasks: remove.yml
+
+- name: Watch the sites' health
+  ansible.builtin.import_tasks: health.yml
+
+- name: Start with no failed site
+  ansible.builtin.set_fact:
+    sites_failed: []
+
+# One at a time, so that at most one site runs twice (FR-035).
+- name: Set up each site
+  ansible.builtin.include_tasks: site.yml
+  loop: "{{ sites_plan.programs }}"
+  loop_control:
+    loop_var: sites_site
+    label: "{{ sites_site.name }}"
+
+- name: Stop, naming each site that failed
+  ansible.builtin.fail:
+    msg: "{{ sites_failed | join('\n') }}\nThe other sites are as the file says (runbook site-unhealthy)"
+  when: sites_failed | length > 0

@@ -1,0 +1,8 @@
+# Written by pons (spec 009).
+[Unit]
+Description=Write whether each hosted site answers (pons)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pons-site-health

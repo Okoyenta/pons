@@ -1,0 +1,50 @@
+# The new version failed. The old one never stopped: it keeps or gets back its route, exactly as it was. A site that is
+# new leaves nothing. Its health list and expected list were not changed yet (finish.yml does that).
+- name: Put back the old route of {{ sites_site.name }}
+  ansible.builtin.copy:
+    content: "{{ sites_route.content | b64decode }}"
+    dest: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+    owner: root
+    group: root
+    mode: "0644"
+  register: sites_route_back
+  when: sites_live != ''
+
+- name: Remove the first route of {{ sites_site.name }}
+  ansible.builtin.file:
+    path: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+    state: absent
+  register: sites_route_gone
+  when: sites_live == ''
+
+- name: Reload the proxy with the routes it had
+  ansible.builtin.systemd_service:
+    name: caddy
+    state: reloaded
+  when: (sites_route_back is changed or sites_route_gone is changed) and not ansible_check_mode
+
+- name: Remove the new version of {{ sites_site.name }}
+  community.docker.docker_container:
+    name: "{{ sites_site.project }}-{{ sites_next }}-1"
+    state: absent
+
+- name: Remove the new version's file of {{ sites_site.name }}
+  ansible.builtin.file:
+    path: "{{ sites_folder }}/{{ sites_site.name }}{{ '/' ~ sites_next ~ '.yml' if sites_live != '' else '' }}"
+    state: absent
+
+- name: Remove the unused network of {{ sites_site.name }}
+  community.docker.docker_network:
+    name: "{{ sites_site.project }}"
+    state: absent
+  when: sites_live == ''
+
+# The Docker module cannot remove an image named by its digest (uat run 52811399728).
+- name: Remove the new version's image of {{ sites_site.name }}
+  ansible.builtin.command:
+    argv: [docker, image, rm, "{{ sites_site.image }}"]
+  register: sites_image_gone
+  changed_when: sites_image_gone.rc == 0
+  # Another site may run the same image, and an interrupted run may have removed it.
+  failed_when: sites_image_gone.rc != 0 and sites_image_gone.stderr is not search('conflict|No such image')
+  when: sites_old_image != sites_site.image

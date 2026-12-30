@@ -28,3 +28,5 @@ roles/cache/
 playbooks/cache.yml
 roles/dev/
 playbooks/dev.yml
+roles/sites/
+playbooks/sites.yml

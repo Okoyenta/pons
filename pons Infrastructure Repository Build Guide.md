@@ -269,7 +269,8 @@ Each server has 6 GB, so every container gets a `mem_limit`. These are starting 
 | Kill Bill (shared, heap capped) | 1.0 GB |
 | Four prod APIs (Express) | 1.0 GB |
 | Four staging APIs | 0.6 GB |
-| **Total** | about 4.1 GB of 6 GB, plus a 2 GB swap file. The web apps cost nothing here: they are on Pages |
+| Hosted sites, all together (spec 009, `scripts/sites.py` refuses more) | 1.0 GB, and up to 0.5 GB more while one is updated |
+| **Total** | about 5.1 GB of 6 GB (85%; about 93% during an update of a hosted site), plus a 2 GB swap file. The web apps cost nothing here: they are on Pages |
 
 **`workers`**
 

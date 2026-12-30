@@ -1,0 +1,31 @@
+# promtool test rules: SiteUnhealthy fires after 5 minutes, not at 4, clears, and is silent for a removed site.
+rule_files: [../rules/sites.yml]
+evaluation_interval: 1m
+tests:
+  - name: a site that stops answering and comes back, and a healthy one
+    interval: 1m
+    input_series:
+      - {series: 'pons_site_unhealthy{server="app",project="site-blog"}', values: 1x7 0x5}
+      - {series: 'pons_site_unhealthy{server="app",project="site-docs"}', values: 0x12}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: SiteUnhealthy
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: SiteUnhealthy
+        exp_alerts:
+          - exp_labels: {severity: warning, server: app, project: site-blog}
+            exp_annotations:
+              summary: The hosted site site-blog on app has not answered for 5 minutes.
+              runbook: site-unhealthy
+      - eval_time: 9m
+        alertname: SiteUnhealthy
+        exp_alerts: []
+  - name: a site removed while it was unhealthy
+    interval: 1m
+    input_series:
+      - {series: 'pons_site_unhealthy{server="app",project="site-blog"}', values: 1x3 stale}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: SiteUnhealthy
+        exp_alerts: []

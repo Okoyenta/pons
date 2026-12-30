@@ -67,3 +67,23 @@ registry_repositories: [pons-test]
 # The managed MySQL, terra's output `mysql_endpoint`.
 mysql_address: 10.10.2.20
 mysql_port: 3306
+
+# Domains whose unused subdomains reach Caddy on app, for hosted sites (spec 009, research.md R12): terra's prod output
+# `site_domains`, from its stacks/domains.yaml. apex: the domain itself may be a site too.
+site_domains:
+  appliedintelligent.com: { apex: false }
+# Names terra uses on them, which no hosted site may take: terra's docs/proofs/0017-sites-any-domain.md, copied by PR.
+# Product addresses are worked out from environments/ by scripts/sites.py and need no line here.
+reserved_hostnames:
+  - alerts.appliedintelligent.com
+  - auth.appliedintelligent.com
+  - auth-admin.appliedintelligent.com
+  - code.appliedintelligent.com
+  - customer.appliedintelligent.com
+  - grafana.appliedintelligent.com
+  - ssh-app.appliedintelligent.com
+  - ssh-dev.appliedintelligent.com
+  - ssh-uat.appliedintelligent.com
+  - ssh-workers.appliedintelligent.com
+  - staging.appliedintelligent.com
+  - vscode.appliedintelligent.com

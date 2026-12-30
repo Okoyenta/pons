@@ -1,0 +1,5 @@
+# Every hosted site: a website or program that is not a fabrica product, online at a subdomain of one of our domains
+# (spec 009, contracts/sites-file.md). Add or change one with the site-prepare workflow (runbook site-add); removing an
+# entry removes the site. Merging a change to this file deploys it, with no further approval (constitution III).
+# Everything here is public, settings included: never a password, token or key. Checked by scripts/sites.py.
+sites: {}

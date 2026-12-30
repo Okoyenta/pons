@@ -1,0 +1,4 @@
+# Written by pons's deploy of hosted sites (spec 009, data-model.md).
+# HELP pons_expected_container A container that must be running here.
+# TYPE pons_expected_container gauge
+pons_expected_container{project="{{ sites_site.project }}",service="{{ sites_slot }}"} 1

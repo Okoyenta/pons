@@ -135,6 +135,21 @@ class FirewallRules(unittest.TestCase):
         self.assertFalse([line for line in self.forwarded["app"] if "6380" in line])
         self.assertFalse([line for line in self.incoming["workers"] if "6380" in line or "6381" in line])
 
+    def test_hosted_sites_reach_nothing_of_ours(self):
+        # Spec 009, research.md R9: straight after the answers, so that no line that lets something through comes first.
+        ours = "{ 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 }"
+        for server, forwarded in self.forwarded.items():
+            with self.subTest(server=server):
+                first = forwarded.index("ct state established,related accept")
+                self.assertEqual(first, 1)
+                self.assertEqual(
+                    forwarded[first + 1 : first + 3],
+                    [
+                        'iifname "site-*" ip daddr 169.254.169.254 meta l4proto { tcp, udp } th dport 53 accept',
+                        f'iifname "site-*" ip daddr {ours} drop',
+                    ],
+                )
+
     def test_containers(self):
         order = [
             "ct state established,related accept",
@@ -145,7 +160,7 @@ class FirewallRules(unittest.TestCase):
         ]
         for server, forwarded in self.forwarded.items():
             with self.subTest(server=server):
-                rest = [line for line in forwarded if not line.startswith("ip saddr 10.")]
+                rest = [line for line in forwarded if not line.startswith(("ip saddr 10.", 'iifname "site-*"'))]
                 self.assertEqual(rest[-5:], order)
 
 

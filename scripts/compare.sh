@@ -4,7 +4,8 @@
 # backup jobs, their keys' files and the drill (spec 005 FR-029, playbooks/backups.yml with scope=all), both caches
 # (spec 007, playbooks/cache.yml with scope=all), each
 # environment's apps (spec 006, playbooks/deploy.yml for staging and for prod) and the images the registry's clean-up
-# must keep (playbooks/protected-images.yml). Needs main's history: the promotion check and the protected images read it.
+# must keep (playbooks/protected-images.yml), and the hosted sites: what runs, and that each public address still leads
+# to us (spec 009 FR-029, playbooks/sites.yml and scripts/site_answers.py). Needs main's history: the promotion check and the protected images read it.
 # Changes nothing. Writes the result to the run's summary.
 #
 #   usage: scripts/compare.sh <target> [ansible options]
@@ -22,7 +23,7 @@ trap 'rm -rf "$work"' EXIT
 playbooks=(playbooks/server.yml)
 if [[ "$(python3 scripts/targets.py "$target")" == prod ]]; then
   playbooks+=(playbooks/monitoring.yml playbooks/databases.yml playbooks/backups.yml playbooks/cache.yml)
-  playbooks+=(playbooks/deploy.yml:staging playbooks/deploy.yml:prod playbooks/protected-images.yml)
+  playbooks+=(playbooks/deploy.yml:staging playbooks/deploy.yml:prod playbooks/sites.yml playbooks/protected-images.yml)
 fi
 
 code=0
@@ -55,6 +56,15 @@ for entry in "${playbooks[@]}"; do
 
   full+="$(printf '#### %s\n\n%s' "$name" "$part")"$'\n\n'
 done
+
+# A name terra has since given to something else answers without our mark: 3, a difference.
+if [[ " ${playbooks[*]} " == *" playbooks/sites.yml "* ]]; then
+  found=0
+  part="$(python3 scripts/site_answers.py)" || found=$?
+  if ((found != 0 && found != 3)); then found=1; fi
+  if ((found == 1 || code == 1)); then code=1; elif ((found == 3)); then code=3; fi
+  full+="$(printf '#### site addresses\n\n%s' "$part")"$'\n\n'
+fi
 
 printf '\n%s\n' "$full"
 if [[ -n "${REPORT_FILE:-}" ]]; then printf '%s\n' "$full" > "$REPORT_FILE"; fi

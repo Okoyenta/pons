@@ -25,10 +25,11 @@ jobs:
     if: inputs.target == 'uat'
     runs-on: ubuntu-24.04
     # The whole test took about 75 minutes once spec 008 added the dev setup (run 52155695909 stopped at 60).
-    timeout-minutes: 90
+    # 56 to 65 since; spec 009 adds about 30 for the hosted sites (run 52811399728). terra removes uat after 3 hours.
+    timeout-minutes: 135
     environment: uat
     env:
-      PONS_RUN_LOCK_HOLD: "5700"
+      PONS_RUN_LOCK_HOLD: "8400"
     concurrency:
       group: servers-uat
       cancel-in-progress: false
@@ -45,7 +46,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           for: run
-          timeout-minutes: 90
+          timeout-minutes: 135
 
       - name: Test on uat
         id: test

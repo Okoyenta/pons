@@ -1,0 +1,69 @@
+# Hosted sites on app (spec 009, contracts/workflows.md). Started by the sites workflow when environments/prod/sites.yml
+# changes on main (constitution III: the owner's merge is the start), and by drift as a preview. Reads no secret.
+# Target staging: production's servers, through the GitHub environment that needs no approval, as drift does.
+# Target uat: a rehearsal, with the sites of sites_file (tests/data/). Runbook entries: site-*.
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Check the target and read the sites file
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    sites_root: "{{ playbook_dir }}/.."
+    sites_real_file: environments/prod/sites.yml
+  tasks:
+    - name: Refuse any other target
+      ansible.builtin.assert:
+        that:
+          - target in ['staging', 'uat']
+          # Only uat may run another file.
+          - target == 'uat' or sites_file is not defined
+          - target != 'uat' or (sites_file | default('')) is match('^tests/data/sites-uat[a-z-]*\.yml$')
+        fail_msg: "target: {{ target }} is not allowed, or not with this sites_file. See the top of playbooks/sites.yml"
+        quiet: true
+
+    - name: Work out what the file asks for
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ sites_root }}/scripts/sites.py"
+          - --plan
+          - --file
+          - "{{ sites_file | default(sites_real_file) }}"
+          - "{{ sites_root }}"
+      register: sites_read
+      changed_when: false
+      # Reads only: a preview runs it too.
+      check_mode: false
+
+    - name: Keep the plan
+      ansible.builtin.set_fact:
+        sites_plan: "{{ sites_read.stdout | from_json }}"
+
+    - name: Show it
+      ansible.builtin.debug:
+        msg: >-
+          {{ sites_plan.programs | map(attribute='name') | zip(sites_plan.programs | map(attribute='host'))
+             | map('join', ' at ') | list or ['no hosted site'] }}
+
+- name: Run the hosted sites
+  hosts: "{{ 'role_uat' if target | default('') == 'uat' else 'role_app' }}"
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  vars:
+    sites_plan: "{{ hostvars['localhost'].sites_plan }}"
+  pre_tasks:
+    # In production the monitoring role makes it; uat has no monitoring.
+    - name: Make the metrics folder on uat
+      ansible.builtin.file:
+        path: /var/lib/pons/metrics
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when: target == 'uat'
+  roles:
+    - sites

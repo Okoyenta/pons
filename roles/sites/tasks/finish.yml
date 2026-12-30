@@ -1,0 +1,43 @@
+# The route names sites_slot. Watch it, and stop what the other slot (sites_other) still runs.
+# For ServiceDown and SiteUnhealthy. After the switch, so that neither watches a container that is not live yet.
+- name: Expect the container of {{ sites_site.name }}
+  ansible.builtin.template:
+    src: expected.prom.j2
+    dest: "{{ sites_metrics_folder }}/{{ sites_site.project }}.prom"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Watch the health of {{ sites_site.name }}
+  ansible.builtin.copy:
+    content: "{{ sites_site.ports[sites_slot] }} {{ sites_site.host }} {{ sites_site.health }}\n"
+    dest: "{{ sites_health_folder }}/{{ sites_site.project }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Let running answers finish for {{ sites_site.name }}
+  ansible.builtin.wait_for:
+    timeout: "{{ sites_drain }}"
+  when: not sites_same and sites_live != '' and not ansible_check_mode
+
+- name: Stop the other slot of {{ sites_site.name }}
+  community.docker.docker_container:
+    name: "{{ sites_site.project }}-{{ sites_other }}-1"
+    state: absent
+    stop_timeout: 20
+
+- name: Remove the other slot's file of {{ sites_site.name }}
+  ansible.builtin.file:
+    path: "{{ sites_folder }}/{{ sites_site.name }}/{{ sites_other }}.yml"
+    state: absent
+
+# The Docker module cannot remove an image named by its digest (uat run 52811399728).
+- name: Remove the old image of {{ sites_site.name }}
+  ansible.builtin.command:
+    argv: [docker, image, rm, "{{ sites_old_image }}"]
+  register: sites_image_gone
+  changed_when: sites_image_gone.rc == 0
+  # Another site may run the same image, and an interrupted run may have removed it.
+  failed_when: sites_image_gone.rc != 0 and sites_image_gone.stderr is not search('conflict|No such image')
+  when: not sites_same and sites_old_image not in ['', sites_site.image]

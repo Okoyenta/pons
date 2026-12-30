@@ -30,7 +30,7 @@ http://<host> {
 A static site (step 3) forwards to `https://<published>` with that host name, the header changes of research R13, and
 the same `X-Pons-Site`.
 
-`Caddyfile.j2`'s last block answers an unknown name with a short not-found page, status 404, which names no site and no
+The live slot is read from the port. `Caddyfile.j2`'s last block answers an unknown name with a short not-found page, status 404, which names no site and no
 company detail. `caddy validate` runs before every reload, and the old file is put back if it fails.
 
 ## Alerts

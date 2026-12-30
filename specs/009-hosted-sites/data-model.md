@@ -43,10 +43,10 @@ names the setting only.
 
 ## On `app`
 
-- `/srv/pons/sites/<name>/compose.yml`: no secret, but mode 0640.
-- `/var/lib/pons/metrics/sites.prom`: the expected containers, for `ServiceDown`.
-- `/etc/pons/sites-health.list`: project, service, port, host and path of each live program, read by `pons-site-health`.
-- `/var/lib/pons/metrics/site-health.prom`: `pons_site_unhealthy{project,service}`.
+- `/srv/pons/sites/<name>/<slot>.yml`: the live slot's Compose file; no secret, but mode 0640.
+- `/var/lib/pons/metrics/site-<name>.prom`: the expected container, for `ServiceDown`.
+- `/etc/pons/sites/site-<name>`: port, host and path of one live program, read by `pons-site-health`.
+- `/var/lib/pons/metrics/site-health.prom`: `pons_site_unhealthy{project}`.
 
 ## States of a program
 

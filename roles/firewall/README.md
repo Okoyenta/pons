@@ -20,6 +20,10 @@ which carries terra's emergency access. `tests/test_firewall_rules.py` fails wit
   6379 by the time the forward chain sees it, so the rule matches the original port (`ct original proto-dst`).
   Containers on `workers` reach them without crossing the drop; each store's password keeps the other environment out.
 
+- Hosted sites (spec 009): a container on a bridge named `site-*` reaches the internet and name lookups, and no private
+  address: not the databases, the caches, the other server or another container. The two lines come before every line
+  that lets something through. `roles/sites` refuses to start a site while they are missing.
+
 | Variable | From |
 |---|---|
 | `private_network` | `inventory/group_vars/env_*.yml`, a copy of terra's output `vcn_cidr` |

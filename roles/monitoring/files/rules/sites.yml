@@ -1,0 +1,13 @@
+# Hosted sites (spec 009, contracts/server.md "Alerts"). ServiceDown and ServiceRestarting cover a container that stops.
+# There is no outside monitor for these sites, so this is the only word that one does not answer.
+groups:
+  - name: sites
+    rules:
+      # Written every minute on app by pons-site-health: 1 while the site's own health page does not answer.
+      - alert: SiteUnhealthy
+        expr: pons_site_unhealthy == 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "The hosted site {{ $labels.project }} on {{ $labels.server }} has not answered for 5 minutes."
+          runbook: site-unhealthy
