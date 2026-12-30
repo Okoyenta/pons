@@ -83,8 +83,8 @@ chain.
 
 ## R10 — Checking an image
 
-**Decision**: `scripts/site_image.py`, used by `site-prepare` and by `checks`, asks the registry for the image and
-refuses: no `linux/arm64`; more than 1 GB as downloaded (the sum of the compressed layers); a critical vulnerability
+**Decision**: `scripts/site_image.py`, used by `site-prepare` and by `checks`, asks the registry for the image over its
+public HTTP interface, with Python's own library, and refuses: no `linux/arm64`; more than 1 GB as downloaded (the sum of the compressed layers); a critical vulnerability
 with a fix that is not accepted. It warns: runs as root; looks static (its command is a known web server and it holds
 an `index.html` in a usual folder). Trivy scans, installed by `scripts/install-tools.sh` with a pinned checksum.
 **In `checks`**: only for entries whose image changed, so an ordinary pull request does not depend on an outside
@@ -163,4 +163,13 @@ previous digest per site for terra's clean-up (P5), in the form `scripts/version
 | V8 | Tunnel → Caddy → Pages answers 200 with the right content, redirects and no `X-Robots-Tag`. **If not, static sites go back to the owner** | first in step 3 |
 | V9 | How many Pages projects the free plan allows | step 3 |
 | V10 | The token can start fabrica's workflow and read its result, and a push with it is refused | step 3 |
-| V11 | `docker buildx imagetools` on GitHub's runner gives the digest, platforms and layer sizes without a login | step 2 |
+| V11 | A registry gives the digest, platforms, layer sizes, user, volumes and command without a login. **Yes** (2026-12-30, Docker Hub, plain HTTPS requests), so `buildx` is not needed | done |
+
+## Test images (T003, looked up 2026-12-30)
+
+| Use | Image | Why |
+|---|---|---|
+| Starts as root (V4, V5) | `docker.io/library/nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce` (`stable-alpine`) | The most common web server; needs folders to write in |
+| Stand-in (V2, V3, V6) | `docker.io/mccutchen/go-httpbin@sha256:873b4fdb27fe7cc66fa12cb9362574e1b0bf31df7ca8a71b2502988327a0b8a4` | One process, no root, no shell; a large request body grows its own memory, with the setting `MAX_BODY_SIZE`. That it passes its limit this way is for uat to show |
+
+Both list `linux/arm64`; 29 MB and 5 MB as downloaded.

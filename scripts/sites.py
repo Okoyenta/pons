@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Check the hosted sites file and work out what its deploy runs (spec 009, data-model.md, contracts/sites-file.md).
+
+usage: scripts/sites.py [--file <path>] [folder]
+       scripts/sites.py --plan [--file <path>] [folder]
+
+With no mode: the schema of environments/prod/sites.yml, addresses that are ours and free, slots, memory of all sites
+together, nothing that looks like a secret.
+--plan: prints the deploy's plan as JSON: each program's project, ports, limits, configuration label and route.
+--file: another file in place of environments/prod/sites.yml, for the rehearsal on uat.
+
+Prints one line per fault: file, key, reason. Never a setting's value: this repository and its logs are public.
+Exit 0: all good. 1: a fault. 2: wrong usage.
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+import versions
+import yaml
+
+SITES_FILE = "environments/prod/sites.yml"
+COMPOSE_TEMPLATE = "roles/sites/templates/compose.yml.j2"
+SITES_FOLDER = "/srv/pons/sites"
+MAIN_DOMAIN = "appliedintelligent.com"
+
+NAME = re.compile(r"[a-z][a-z0-9-]{1,30}")
+LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+# <registry>/<path>@sha256:<64 hex>. The registry is always written: docker.io too.
+IMAGE = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+@sha256:[0-9a-f]{64}")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+HEALTH = re.compile(r"/[A-Za-z0-9._~/?=&%-]*")
+FOLDER = re.compile(r"(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+")
+MEMORY = re.compile(r"([1-9][0-9]*)m")
+SETTING = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+FINDING = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}|GHSA(-[0-9a-z]{4}){3}")
+
+MEMORY_LEAST, MEMORY_MOST, MEMORY_TOGETHER = 32, 512, 1024
+SLOTS = 50
+FIRST_PORT = 21000
+DEFAULT_WAIT, LONGEST_WAIT = 60, 300
+MOST_FOLDERS = 8
+# Folders of the system itself, and /tmp, which every program gets.
+KEPT_FOLDERS = ("/proc", "/sys", "/dev", "/tmp")  # noqa: S108
+
+REQUIRED = {"host", "on", "image", "slot", "port", "health", "memory"}
+OPTIONAL = {"tag", "wait", "settings", "writable", "accept"}
+NOT_OFFERED = {"secrets", "database", "volumes"}
+
+# FR-034: a name containing one of these, or a word of versions.SECRET_WORDS.
+SECRET_NAMES = ("PASSWORD", "SECRET", "TOKEN", "KEY")
+SECRET_VALUE = re.compile(
+    r"-----BEGIN |ghp_|gho_|ghs_|github_pat_|glpat-|AKIA[0-9A-Z]{12}|xox[abprs]-|\bsk-[A-Za-z0-9]|\bsk_live_"
+    r"|eyJ[A-Za-z0-9_-]{8,}\.|://[^/\s:@]*:[^/\s@]+@"
+)
+
+
+class OneOfEach(yaml.SafeLoader):
+    """Keys as they are written, each once. Plain YAML reads the key `on` as true, and keeps the last of two equal keys
+    without a word: a second site of the same name would replace the first."""
+
+
+def one_of_each(loader, node, deep=False):
+    found = {}
+    for key_node, value_node in node.value:
+        key = key_node.value
+        if not isinstance(key, str):
+            raise ValueError("a key is not text")  # noqa: TRY004 - a fault of the file, reported as the others
+        if key in found:
+            raise ValueError(f"{key}: given twice")
+        found[key] = loader.construct_object(value_node, deep=True)
+    return found
+
+
+OneOfEach.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, one_of_each)
+
+
+def read_sites(text):
+    """The entries of a sites file's text; ValueError, naming no value, when it is not one."""
+    try:
+        data = yaml.load(text, Loader=OneOfEach)  # noqa: S506 - a SafeLoader
+    except yaml.YAMLError:
+        raise ValueError("not valid YAML") from None  # The parser's message may quote the file.
+    if not isinstance(data, dict) or set(data) != {"sites"} or not isinstance(data["sites"], dict):
+        raise ValueError("must hold sites, a mapping, and nothing else")
+    return data["sites"]
+
+
+def load(root, name=SITES_FILE):
+    path = Path(root) / name
+    if not path.is_file():
+        raise ValueError("missing")
+    return read_sites(path.read_text(encoding="utf-8"))
+
+
+def shared_settings(root):
+    data = versions.read(root, versions.REGISTRY_FILE)
+    return data if isinstance(data, dict) else {}
+
+
+def product_hosts(root):
+    """Every address terra gives a product (its stacks/products.yaml), from the names this repository knows."""
+    names = set(versions.products(root))
+    for environment in versions.ENVIRONMENTS:
+        config = versions.read(root, versions.config_file(environment)) or {}
+        names |= {str(app) for app in config.get("apps") or {}}
+    return {f"{name}{end}.{MAIN_DOMAIN}" for name in names for end in ("", "-staging", "-api", "-api-staging")}
+
+
+def host_fault(host, domains, taken):
+    if not isinstance(host, str):
+        return "must be a host name"
+    if host in taken:
+        return f"{host} is already used by terra or a product"
+    if host in domains:
+        return None if (domains[host] or {}).get("apex") else f"{host} itself is not routed here (terra's apex)"
+    label, _, domain = host.partition(".")
+    if domain in domains:
+        return None if LABEL.fullmatch(label) else "must be lower-case letters, digits and -"
+    if any(host.endswith(f".{name}") for name in domains):
+        return f"{host} is more than one level below its domain, which has no certificate"
+    return f"{host} is not on a domain of site_domains ({versions.REGISTRY_FILE})"
+
+
+def looks_secret(name, value):
+    upper = name.upper()
+    return (
+        any(word in upper for word in SECRET_NAMES)
+        or bool(set(upper.split("_")) & versions.SECRET_WORDS)
+        or bool(SECRET_VALUE.search(str(value)))
+    )
+
+
+def setting_text(value):
+    """A setting as the program gets it: YAML's true is written `true`."""
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def settings_faults(where, settings):
+    if not isinstance(settings, dict):
+        return [f"{where}: must be a mapping"]
+    faults = []
+    for name, value in settings.items():
+        if not SETTING.fullmatch(name):
+            faults.append(f"{where}.{name}: name must be letters, digits and _")
+        elif not isinstance(value, (str, int, float)):
+            faults.append(f"{where}.{name}: must be a single value; quote it")
+        elif re.search(r"[\r\n\0]", str(value)):
+            faults.append(f"{where}.{name}: must be one line")
+        elif looks_secret(name, value):
+            faults.append(
+                f"{where}.{name}: looks like a secret. Secrets are not offered yet, and this file is public: if it is a "
+                "real one, replace it first (runbook site-secret-pasted)"
+            )
+    return faults
+
+
+def writable_faults(where, folders):
+    if not isinstance(folders, list) or not all(isinstance(folder, str) for folder in folders):
+        return [f"{where}: must be a list of folders"]
+    faults = []
+    if len(folders) > MOST_FOLDERS:
+        faults.append(f"{where}: at most {MOST_FOLDERS} folders")
+    if len(set(folders)) != len(folders):
+        faults.append(f"{where}: a folder is given twice")
+    for folder in folders:
+        if not FOLDER.fullmatch(folder):
+            faults.append(f"{where}: {folder} must be a full path of plain names, such as /var/cache/app")
+        elif folder == "/tmp":  # noqa: S108
+            faults.append(f"{where}: /tmp is always writable; leave it out")
+        elif any(folder == kept or folder.startswith(f"{kept}/") for kept in KEPT_FOLDERS):
+            faults.append(f"{where}: {folder} belongs to the system or lies in /tmp")
+    return faults
+
+
+def accept_faults(where, accepted):
+    if not isinstance(accepted, list):
+        return [f"{where}: must be a list"]
+    faults = []
+    for number, item in enumerate(accepted, 1):
+        if not isinstance(item, dict) or set(item) != {"id", "reason", "digest"}:
+            faults.append(f"{where} {number}: must hold id, reason and digest, and nothing else")
+            continue
+        if not isinstance(item["id"], str) or not FINDING.fullmatch(item["id"]):
+            faults.append(f"{where} {number}.id: must be a CVE-... or GHSA-... identifier")
+        if not isinstance(item["reason"], str) or not item["reason"].strip():
+            faults.append(f"{where} {number}.reason: required")
+        if not isinstance(item["digest"], str) or not DIGEST.fullmatch(item["digest"]):
+            faults.append(f"{where} {number}.digest: must be sha256: and 64 lower-case hex digits")
+    return faults
+
+
+def megabytes(memory):
+    """The number of a memory limit such as 256m, or None."""
+    match = MEMORY.fullmatch(memory) if isinstance(memory, str) else None
+    return int(match.group(1)) if match else None
+
+
+def entry_faults(where, name, fields, domains, taken):
+    faults = []
+    if not NAME.fullmatch(name):
+        faults.append(f"{where}: name must be lower-case letters, digits and -, 2 to 31, starting with a letter")
+    if not isinstance(fields, dict):
+        return [*faults, f"{where}: must be a mapping"]
+    for field in sorted(set(fields) - REQUIRED - OPTIONAL):
+        reason = "not offered yet" if field in NOT_OFFERED else "unknown field"
+        faults.append(f"{where}.{field}: {reason}")
+    faults += [f"{where}.{field}: required" for field in sorted(REQUIRED - set(fields))]
+
+    def number(field, least, most):
+        if field in fields and not (versions.is_int(fields[field]) and least <= fields[field] <= most):
+            faults.append(f"{where}.{field}: must be a whole number from {least} to {most}")
+
+    if "host" in fields and (fault := host_fault(fields["host"], domains, taken)):
+        faults.append(f"{where}.host: {fault}")
+    if "on" in fields and fields["on"] != "app":
+        faults.append(f"{where}.on: must be app")
+    if "image" in fields and not (isinstance(fields["image"], str) and IMAGE.fullmatch(fields["image"])):
+        faults.append(f"{where}.image: must be <registry>/<path>@sha256:<64 hex digits>; a tag alone is not enough")
+    if "tag" in fields and not isinstance(fields["tag"], str):
+        faults.append(f"{where}.tag: must be text; quote it")
+    number("slot", 0, SLOTS - 1)
+    number("port", 1, 65535)
+    number("wait", 1, LONGEST_WAIT)
+    if "health" in fields and not (isinstance(fields["health"], str) and HEALTH.fullmatch(fields["health"])):
+        faults.append(f"{where}.health: must be a path starting with /")
+    if "memory" in fields:
+        size = megabytes(fields["memory"])
+        if size is None or not MEMORY_LEAST <= size <= MEMORY_MOST:
+            faults.append(f"{where}.memory: must be from {MEMORY_LEAST}m to {MEMORY_MOST}m")
+    if "settings" in fields:
+        faults += settings_faults(f"{where}.settings", fields["settings"])
+    if "writable" in fields:
+        faults += writable_faults(f"{where}.writable", fields["writable"])
+    if "accept" in fields:
+        faults += accept_faults(f"{where}.accept", fields["accept"])
+    return faults
+
+
+def memory_left(sites, without=None):
+    """Megabytes of the share no entry has taken, leaving one entry out of the count."""
+    taken = [megabytes(f.get("memory")) or 0 for n, f in sites.items() if n != without and isinstance(f, dict)]
+    return MEMORY_TOGETHER - sum(taken)
+
+
+def sites_faults(root, name=SITES_FILE):
+    """(faults, entries) of the sites file."""
+    try:
+        sites = load(root, name)
+    except ValueError as error:
+        return [f"{name}: {error}"], {}
+    shared = shared_settings(root)
+    domains = shared.get("site_domains") or {}
+    taken = set(shared.get("reserved_hostnames") or []) | product_hosts(root)
+    faults, used = [], {"host": {}, "slot": {}}
+    for site, fields in sites.items():
+        where = f"{name}: sites.{site}"
+        faults += entry_faults(where, site, fields, domains, taken)
+        for field, seen in used.items():
+            value = fields.get(field) if isinstance(fields, dict) else None
+            if not isinstance(value, (str, int)):
+                continue
+            if value in seen:
+                faults.append(f"{where}.{field}: {value} is also used by {seen[value]}")
+            seen.setdefault(value, site)
+    if (left := memory_left(sites)) < 0:
+        faults.append(f"{name}: the sites' memory is {-left} MB over the {MEMORY_TOGETHER} MB they share on app")
+    return faults, sites
+
+
+def label(fields, template):
+    """Changes when, and only when, the container has to be replaced."""
+    parts = {field: fields.get(field) for field in ("image", "port", "memory", "settings", "writable")}
+    return hashlib.sha256((json.dumps(parts, sort_keys=True) + template).encode()).hexdigest()[:32]
+
+
+def plan(root, name=SITES_FILE):
+    """The deploy's plan, or ValueError with the faults."""
+    faults, sites = sites_faults(root, name)
+    if faults:
+        raise ValueError("\n".join(faults))
+    template = Path(root) / COMPOSE_TEMPLATE
+    text = template.read_text(encoding="utf-8") if template.is_file() else ""
+    programs = []
+    for site, fields in sorted(sites.items()):
+        first = FIRST_PORT + 2 * fields["slot"]
+        programs.append(
+            {
+                "name": site,
+                "project": f"site-{site}",
+                "folder": f"{SITES_FOLDER}/{site}",
+                "bridge": f"site-{fields['slot']}",
+                "ports": {"a": first, "b": first + 1},
+                "host": fields["host"],
+                "image": fields["image"],
+                "tag": fields.get("tag"),
+                "port": fields["port"],
+                "health": fields["health"],
+                "memory": fields["memory"],
+                "wait": fields.get("wait", DEFAULT_WAIT),
+                "settings": {key: setting_text(value) for key, value in sorted((fields.get("settings") or {}).items())},
+                "writable": sorted(fields.get("writable") or []),
+                "config": label(fields, text),
+            }
+        )
+    return {"programs": programs, "memory_left": memory_left(sites)}
+
+
+def main(arguments):
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--file", default=SITES_FILE)
+    parser.add_argument("folder", nargs="?", default=str(Path(__file__).resolve().parent.parent))
+    try:
+        options = parser.parse_args(arguments)
+    except SystemExit:
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        result = plan(options.folder, options.file)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
+    if options.plan:
+        print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

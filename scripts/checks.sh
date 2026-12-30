@@ -37,6 +37,8 @@ check "secrets are encrypted" python3 scripts/check_secrets.py
 # Spec 006 (contracts/versions.md): the version files and app configuration, and prod runs only what staging has run.
 check "version files" python3 scripts/versions.py
 check "promotion" python3 scripts/versions.py --promotion
+# Spec 009: the hosted sites file.
+check "hosted sites file" python3 scripts/sites.py
 check "script tests" python3 -m unittest discover --start-directory tests
 
 # Spec 004, SC-008: on a pull request, say which databases and logins it adds. Information, never a failure.
