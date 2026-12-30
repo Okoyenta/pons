@@ -128,7 +128,7 @@ class Role(unittest.TestCase):
 
     def stand_ins(self):
         (self.folder / "docker.json").write_text('{"containers": {}, "images": [], "networks": []}', encoding="utf-8")
-        (self.folder / "ansible.cfg").write_text("[defaults]\n", encoding="utf-8")
+        (self.folder / "ansible.cfg").write_text("[connection]\npipelining = True\n", encoding="utf-8")
         for name in ("bin", "caddy", "metrics", "units", "sbin"):
             (self.folder / name).mkdir()
         for name, text in (("systemctl", SYSTEMCTL), ("nft", NFT), ("caddy", CADDY)):
