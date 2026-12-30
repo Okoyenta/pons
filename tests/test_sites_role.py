@@ -36,7 +36,6 @@ SPEC = {
     "docker_compose_v2": ["project_src", "files", "state", "pull", "remove_orphans"],
     "docker_image_pull": ["name", "platform"],
     "docker_image_info": ["name"],
-    "docker_image_remove": ["name"],
     "docker_network": ["name", "state"],
 }
 
@@ -58,10 +57,6 @@ def main():
         held["images"] = sorted({*held["images"], name})
     elif KIND == "docker_image_info":
         answer = {"images": [{"Architecture": "arm64", "Config": {"Volumes": None}}] if name in held["images"] else []}
-    elif KIND == "docker_image_remove":
-        if name in [c["Config"]["Image"] for c in held["containers"].values()]:
-            module.fail_json(msg="in use")
-        held["images"] = [n for n in held["images"] if n != name]
     elif KIND == "docker_compose_v2":
         with open(os.path.join(asked["project_src"], asked["files"][0])) as file:
             compose = yaml.safe_load(file)
@@ -92,6 +87,20 @@ case "$*" in
   *enable*|*start*) touch "$on" ;;
   *disable*|*stop*) rm -f "$on" ;;
 esac
+"""
+# `docker image rm <image>`, as Docker answers it.
+DOCKER = """#!/usr/bin/env python3
+import json, os, sys
+path = os.path.join(os.environ["STAND_IN"], "docker.json")
+held = json.load(open(path))
+assert sys.argv[1:3] == ["image", "rm"], sys.argv
+name = sys.argv[3]
+if name not in held["images"]:
+    sys.exit("Error response from daemon: No such image: " + name)
+if name in [c["Config"]["Image"] for c in held["containers"].values()]:
+    sys.exit("Error response from daemon: conflict: unable to remove repository reference (must force)")
+held["images"].remove(name)
+json.dump(held, open(path, "w"))
 """
 NFT = """#!/bin/sh
 echo 'iifname "site-*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop'
@@ -131,7 +140,7 @@ class Role(unittest.TestCase):
         (self.folder / "ansible.cfg").write_text("[connection]\npipelining = True\n", encoding="utf-8")
         for name in ("bin", "caddy", "metrics", "units", "sbin"):
             (self.folder / name).mkdir()
-        for name, text in (("systemctl", SYSTEMCTL), ("nft", NFT), ("caddy", CADDY)):
+        for name, text in (("systemctl", SYSTEMCTL), ("docker", DOCKER), ("nft", NFT), ("caddy", CADDY)):
             path = self.folder / "bin" / name
             path.write_text(text, encoding="utf-8")
             path.chmod(0o755)

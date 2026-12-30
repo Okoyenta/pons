@@ -66,11 +66,14 @@
     state: absent
   loop: "{{ sites_gone }}"
 
-# Fails harmlessly while another site runs the same image.
+# The Docker module cannot remove an image named by its digest (uat run 52811399728).
 - name: Remove their images
-  community.docker.docker_image_remove:
-    name: "{{ item }}"
-  failed_when: false
+  ansible.builtin.command:
+    argv: [docker, image, rm, "{{ item }}"]
+  register: sites_images_gone
+  changed_when: sites_images_gone.rc == 0
+  # Another site may run the same image, and an interrupted run may have removed it.
+  failed_when: sites_images_gone.rc != 0 and sites_images_gone.stderr is not search('conflict|No such image')
   loop: >-
     {{ sites_containers_gone.results | default([]) | selectattr('exists') | map(attribute='container.Config.Image')
        | unique | difference(sites_plan.programs | map(attribute='image') | list) }}

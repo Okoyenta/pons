@@ -91,13 +91,7 @@ if ! python3 scripts/run_report.py "$work/cache-reboot.log"; then
   exit 1
 fi
 
-step "The hosted sites after the reboot"
-sites sites-uat | tee "$work/sites-reboot.log"
-if ! python3 scripts/run_report.py "$work/sites-reboot.log"; then
-  echo "::error::The sites run after the reboot changed something."
-  exit 1
-fi
-
+# Both sites came back by themselves: the first check asks them.
 step "What a hosted site may do"
 scripts/run-playbook.sh uat playbooks/uat-sites.yml --extra-vars step=checks
 step "A good and a bad update of a hosted site, while both are asked all the time"

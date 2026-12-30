@@ -32,9 +32,12 @@
     path: "{{ sites_folder }}/{{ sites_site.name }}/{{ sites_other }}.yml"
     state: absent
 
-# Fails harmlessly while another site runs the same image.
+# The Docker module cannot remove an image named by its digest (uat run 52811399728).
 - name: Remove the old image of {{ sites_site.name }}
-  community.docker.docker_image_remove:
-    name: "{{ sites_old_image }}"
-  failed_when: false
+  ansible.builtin.command:
+    argv: [docker, image, rm, "{{ sites_old_image }}"]
+  register: sites_image_gone
+  changed_when: sites_image_gone.rc == 0
+  # Another site may run the same image, and an interrupted run may have removed it.
+  failed_when: sites_image_gone.rc != 0 and sites_image_gone.stderr is not search('conflict|No such image')
   when: not sites_same and sites_old_image not in ['', sites_site.image]
