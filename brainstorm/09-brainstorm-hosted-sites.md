@@ -102,6 +102,18 @@ source, brief 10 (fabrica private, with its CI).
 - **Built in three pull requests:** (a) a program's image on `app`; (b) static sites to Pages, from an
   image or from source; (c) programs from source, built for arm64.
 
+**Changed in the spec (the owner, 30 Dec 2026; `specs/009-hosted-sites/`), which wins over the text above:**
+- **Static sites** stay in this brief, but their addresses reach Pages through Caddy on `app`, not through records of
+  their own: a token that can add a record could also redirect sign-in and mail. So they stop answering when `app` is
+  down. The forwarding is tried first; if it fails, static sites come back to the owner.
+- **Merging is the start.** A merged change to the file deploys without a further approval (constitution 1.3.0).
+- **Settings.** An entry may pass plain, public settings; anything that looks like a secret is refused.
+- **Updates** start beside the old version, which keeps serving until the new one is healthy.
+- **A critical vulnerability** may be accepted by name, with a reason, for that exact image.
+- **Our own domain** may carry hosted sites, with a warning in every such pull request.
+- **The file** is `environments/prod/sites.yml`; the owner opens each pull request from a link the workflow gives.
+- **A program's disk is read-only**; the folders it may write are named and held in memory.
+
 **Still open:**
 - **Finding the files.** The owner names the folder; the workflow can suggest the usual ones
   (`/usr/share/nginx/html`, `/var/www/html`, `/app/dist`) when it finds an `index.html` there.
