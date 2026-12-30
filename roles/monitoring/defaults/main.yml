@@ -8,13 +8,14 @@ monitoring_images:
   alloy: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
 
 # research.md R11. The stack on workers totals 1,344 MB, as the memory budget plans; Alloy comes out of the system
-# share. Go programs are told to stay at about 80% of their limit.
+# share. Go programs are told to stay at about 80% of their limit. Alloy has 256m since 2026-12-30: with 192m it
+# peaked at 191 MiB on app after a reboot (docs/proofs/0004-databases.md, row S1).
 monitoring_memory:
   prometheus: { limit: 512m, go: 400MiB }
   loki: { limit: 512m, go: 400MiB }
   grafana: { limit: 256m, go: 200MiB }
   alertmanager: { limit: 64m, go: 48MiB }
-  alloy: { limit: 192m, go: 150MiB }
+  alloy: { limit: 256m, go: 200MiB }
 
 # research.md R10: 15 days of metrics, at most 6 GB; 7 days of logs, at about 30 KB a second at most.
 monitoring_metrics_retention: { time: 15d, size: 6GB }

@@ -264,12 +264,12 @@ Each server has 6 GB, so every container gets a `mem_limit`. These are starting 
 | Item | Limit |
 | --- | --- |
 | Caddy, cloudflared, OS | 0.5 GB |
-| Alloy (monitoring) | 192 MB |
+| Alloy (monitoring) | 256 MB (192 MB until 2026-12-30, when it peaked at 191 MiB) |
 | Keycloak (shared, heap capped) | 0.75 GB |
 | Kill Bill (shared, heap capped) | 1.0 GB |
 | Four prod APIs (Express) | 1.0 GB |
 | Four staging APIs | 0.6 GB |
-| **Total** | about 4.05 GB of 6 GB, plus a 2 GB swap file. The web apps cost nothing here: they are on Pages |
+| **Total** | about 4.1 GB of 6 GB, plus a 2 GB swap file. The web apps cost nothing here: they are on Pages |
 
 **`workers`**
 
@@ -280,11 +280,11 @@ Each server has 6 GB, so every container gets a `mem_limit`. These are starting 
 | Grafana | 256 MB |
 | Alertmanager | 64 MB |
 | PostgreSQL (pgvector) for AI data, Compose project `databases` | 1 GB (37 MB on 2026-12-23, before any app) |
-| Alloy | 192 MB |
+| Alloy | 256 MB |
 | cloudflared, OS | 0.4 GB |
 | Backup jobs and the drill (`pons-backup-*` units, one at a time: 02:00 to 04:20 UTC, and the 1st of the month) | 256 MB, while one runs |
 | Valkey cache, Compose projects `cache-prod` and `cache-staging` (spec 007; a cache only, nothing on disk) | 128 MB + 64 MB |
-| `<app>-worker` containers, prod and staging | the rest, about 2.36 GB |
+| `<app>-worker` containers, prod and staging | the rest, about 2.3 GB |
 
 ## Databases
 
