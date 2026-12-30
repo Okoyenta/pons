@@ -21,7 +21,10 @@ for fabrica's `pons-test` image and release bot. Since 2026-12-27 the `cache` wo
 environment on `workers` (Compose projects `cache-prod` on 6380 and `cache-staging` on 6381, open to `app` only, no
 data on disk, one login per product limited to its key prefix); an app gets `REDIS_URL` and `REDIS_PREFIX` by naming
 its cache in `config.yml` (`docs/proofs/0007-cache.md`). No product has a cache login yet. `drift` compares all of it
-with the repository daily. No
+with the repository daily. Since 2026-12-28 the `dev` workflow sets up the dev server (role `dev`): code-server and
+T3 Code on `127.0.0.1` behind Access, the tools and extensions in `inventory/group_vars/role_dev.yml`, and memory
+limits so agent work cannot freeze the editor (`docs/proofs/0008-dev-server.md`). dev runs non-stop (terra #117) and
+reboots at 03:00 UTC on a day an update needs it. No
 application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 

@@ -72,6 +72,11 @@ Changing the servers:
   or login restarts the store, empty ([runbook](docs/runbook.md#cache-product-add)). `proof` proves a store with two
   temporary logins; `drill` (`fill`, `down`) rehearses a full and a stopped staging store; target `dev` with `proof`
   checks that dev cannot connect ([runbook](docs/runbook.md#cache-proof-and-drills)).
+- **`dev`** sets up the dev server from `playbooks/dev.yml`, by hand from `main` (`check: setup`): code-server and
+  T3 Code for the owner, listening on `127.0.0.1` only behind Cloudflare Access, the tools and editor extensions in
+  `inventory/group_vars/role_dev.yml`, and memory limits for agent work. It shows a preview first. `check: reach`
+  proves, read-only, that dev cannot connect to prod. dev must be running (terra's `dev` workflow;
+  [runbook](docs/runbook.md#dev-setup)).
 - **`backups`** installs the nightly copies for one `target` (`prod` or `staging`) from `playbooks/backups.yml`:
   `pons-backup` and its timers on `workers`, which copy every database of the target to its R2 store from 02:00 UTC
   and report to their outside checks; prod's also run the restore drill on the 1st of each month. It shows a preview

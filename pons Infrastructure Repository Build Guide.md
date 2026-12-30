@@ -57,7 +57,7 @@ Everything in this section is already built and applied in terra (see terra's bu
 | `prod-app` | prod | 1 core, 6 GB, 50 GB | 10.10.1.0/24 | `appliedintelligent.com` and `staging.appliedintelligent.com` → `http://localhost:80` (public); `ssh-app` |
 | `prod-workers` | prod | 1 core, 6 GB, 50 GB | 10.10.2.148 | `grafana.appliedintelligent.com` → `http://localhost:3000` (Access, people); `ssh-workers` |
 | `uat-uat` | uat | 1 core, 6 GB, 50 GB | 10.20.1.0/24 | `ssh-uat`; exists only during a test, destroyed after 3 hours at most |
-| `dev-dev` | dev | 1 core, 6 GB, 50 GB | 10.30.1.0/24 | `ssh-dev`, `code` → `127.0.0.1:3773`, `vscode` → `127.0.0.1:8080` (Access, owner); stopped by default |
+| `dev-dev` | dev | 1 core, 6 GB, 50 GB | 10.30.1.0/24 | `ssh-dev`, `code` → `127.0.0.1:3773`, `vscode` → `127.0.0.1:8080` (Access, owner); runs non-stop since 2026-12-28 (terra #117) |
 
 All servers are `VM.Standard.A1.Flex` (Arm), Ubuntu 24.04 aarch64, user `ubuntu`, no public IP. They reach the internet outward through a NAT gateway and Oracle services through a service gateway. Inside a VCN, the `internal` NSG allows all TCP between servers. dev and uat cannot reach prod.
 

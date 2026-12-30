@@ -178,19 +178,19 @@ start of `dev`, a browser, or a run that changes a server.
   - `dev-work-out`: fetch commits from `dev` over SSH and push from the laptop;
   - `dev-tool-add`: edit `dev_tools`.
 - [x] T029 Run `scripts/checks.sh` (on Windows the Docker command in `README.md`), `ansible-lint` and syntax checks; fix what they find
-- [ ] T030 Open PR 1 "Set up the dev server: code-server and T3 Code behind Access, with memory limits". Create uat with terra's `uat` workflow and run `server` target `uat` from the branch (quickstart.md 1), then destroy uat. Link the run, and merge after review **(owner)**
+- [x] T030 Open PR 1 "Set up the dev server: code-server and T3 Code behind Access, with memory limits". Create uat with terra's `uat` workflow and run `server` target `uat` from the branch (quickstart.md 1), then destroy uat. Link the run, and merge after review **(owner)**
 
 ---
 
 ## Phase 9: On `dev`, and the proof
 
-- [ ] T031 Start `dev` (terra's `dev` workflow); run `dev` `check: setup`, read the preview, then run it again: 0 changes (quickstart.md 2) **(owner)**
-- [ ] T032 Open both addresses in a private window and with another account (quickstart.md 3, V1); record whether T3 Code asked to pair **(owner)**
-- [ ] T033 Run `dev` `check: reach`; record what listens and `cloudflared`'s start time and version before and after (quickstart.md 4, 5, V6) **(owner starts dev)**
-- [ ] T034 Run the memory stand-in in an editor terminal while using the editor (quickstart.md 6, V3) **(owner)**
-- [ ] T035 Stop and start `dev`; both tools answer with no run; `check: setup` once more changes nothing (quickstart.md 7) **(owner)**
-- [ ] T036 Sign in to the agents and add the read-only git token (runbook `dev-first-sign-in`); search the runs' logs for token shapes (quickstart.md 8) **(owner signs in)**
-- [ ] T037 Write `docs/proofs/0008-dev-server.md` with every step's run and result, and V1–V6.
+- [x] T031 Start `dev` (terra's `dev` workflow); run `dev` `check: setup`, read the preview, then run it again: 0 changes (quickstart.md 2) **(owner)**
+- [x] T032 Open both addresses in a private window and with another account (quickstart.md 3, V1); record whether T3 Code asked to pair **(owner)**
+- [x] T033 Run `dev` `check: reach`; record what listens and `cloudflared`'s start time and version before and after (quickstart.md 4, 5, V6) **(owner starts dev)**
+- [x] T034 Run the memory stand-in in an editor terminal while using the editor (quickstart.md 6, V3) **(owner)**
+- [x] T035 Stop and start `dev`; both tools answer with no run; `check: setup` once more changes nothing (quickstart.md 7) **(owner)**
+- [x] T036 Sign in to the agents and add the read-only git token (runbook `dev-first-sign-in`); search the runs' logs for token shapes (quickstart.md 8) **(owner signs in)**
+- [x] T037 Write `docs/proofs/0008-dev-server.md` with every step's run and result, and V1–V6.
   - Update the build guide's dev rows (the memory split) and brief 9's row.
   - Update `README.md` and `CLAUDE.md`'s current state.
   - Open PR 2 "Record the dev server's proof", and merge after review **(owner)**
@@ -217,3 +217,10 @@ start of `dev`, a browser, or a run that changes a server.
 MVP = Phases 2 to 4: both tools installed, behind Access, back after every start. Then US3 (isolation proof and the
 base login rules), US4 (the tools), US5 (limits) and US6 (workflow, runbook). All of it ships in PR 1, because the uat
 gate tests the role as a whole; the stories are the order of work and of the checks, not separate merges.
+
+## Phase 10: Convergence
+
+- [x] T038 Describe the finished dev setup in `CLAUDE.md`'s "Current state" (the `dev` workflow, non-stop since terra #117 with reboots at 03:00 UTC, `docs/proofs/0008-dev-server.md`) and add the `dev` workflow to `README.md` per FR-021 (missing)
+- [x] T039 Update the build guide's `dev-dev` rows (`pons Infrastructure Repository Build Guide.md`, "stopped by default") to dev running non-stop since terra #117 per FR-021 (contradicts)
+- [x] T040 Look up the `ubuntu` user's uid in `playbooks/uat-dev.yml` (as `roles/dev/tasks/main.yml` does) instead of the fixed `XDG_RUNTIME_DIR: /run/user/1000`; uat's `ubuntu` is uid 1001 (run 52264597734) per FR-018, plan R5 (partial)
+- [x] T041 Bring `specs/008-dev-server/contracts/dev-setup.md` in line with the limits since PR 93 (no `MemoryHigh`, agents stopped at 3 GB) per FR-009, FR-010 (contradicts)
