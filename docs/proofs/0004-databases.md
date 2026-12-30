@@ -40,7 +40,7 @@ production's servers only.
 
 | # | What | When | Task |
 |---|---|---|---|
-| S1 | A week's peaks of `max_over_time(container_memory_working_set_bytes{service=~"postgres\|alloy"}[7d])`: `postgres` within 1 GB, Alloy within 192 MB on both servers. On 2026-12-23: `postgres` 37 MB, Alloy 88 MB on `workers` | from 2026-12-30 | T077 |
+| S1 | A week's peaks of `max_over_time(container_memory_working_set_bytes{service=~"postgres\|alloy"}[7d])`: `postgres` within 1 GB, Alloy within 192 MB on both servers. On 2026-12-23: `postgres` 37 MB, Alloy 88 MB on `workers` | 2026-12-30, 7 days from 2026-12-23 20:59 UTC: `postgres` 102.3 MiB of its 1 GiB; Alloy 162.6 MiB on `workers` and **191.3 MiB on `app`** of their 192 MiB (`container_spec_memory_limit_bytes` 201326592). Within the limits, but Alloy on `app` with no margin: its peak came at 04:27 on 2026-12-26, 27 minutes after `app`'s 04:00 update reboot started it, and it stayed at 175 to 186 MiB that morning and about 177 MiB on 2026-12-28; 134 MiB now. It was not restarted in the week (started 2026-12-26 04:00:32), so it was never stopped for memory. Follow-up: raise Alloy's limit (owner's decision) | T077 |
 
 Alloy's `process_resident_memory_bytes` (272 MB on `workers`, 245 MB on `app`) is above its limit and is not a fault.
 Its Go runtime holds 96 MB from the system (`go_memstats_sys_bytes`; heap in use 56 MB), close to the container's
