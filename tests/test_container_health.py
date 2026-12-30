@@ -84,5 +84,54 @@ class ContainerHealth(unittest.TestCase):
         self.assertEqual(mode, 0o644)
 
 
+@unittest.skipIf(sys.platform == "win32", "needs a POSIX shell")
+class SiteHealth(unittest.TestCase):
+    """roles/sites/files/pons-site-health: what SiteUnhealthy reads (spec 009, research.md R5). A stand-in curl answers
+    with the code its site's file in `codes` names."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        for name in ("bin", "list", "metrics", "codes"):
+            (self.folder / name).mkdir()
+        curl = self.folder / "bin/curl"
+        curl.write_text(
+            '#!/bin/sh\nfor last; do :; done\necho "$*" >> "$HERE/asked"\n'
+            'port="${last#http://127.0.0.1:}"\ncat "$HERE/codes/${port%%/*}" || exit 7\n',
+            encoding="utf-8",
+        )
+        curl.chmod(0o755)
+
+    def test_every_site_of_the_list(self):
+        for port, name, code in (
+            (21000, "blog", "200"),
+            (21003, "docs", "302"),
+            (21004, "shop", "503"),
+            (21006, "wiki", "000"),
+        ):
+            (self.folder / f"list/site-{name}").write_text(f"{port} {name}.example.com /up?x=1\n", encoding="utf-8")
+            (self.folder / f"codes/{port}").write_text(code, encoding="utf-8")
+        env = os.environ | {
+            "PATH": f"{self.folder / 'bin'}:{os.environ['PATH']}",
+            "HERE": str(self.folder),
+            "PONS_SITES_LIST": str(self.folder / "list"),
+            "PONS_METRICS_FOLDER": str(self.folder / "metrics"),
+        }
+        script = ROOT / "roles/sites/files/pons-site-health"
+        for codes, bad in ((None, "0011"), ({"21000": "500"}, "1011")):
+            for port, code in (codes or {}).items():
+                (self.folder / f"codes/{port}").write_text(code, encoding="utf-8")
+            done = subprocess.run(["sh", str(script)], env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            written = (self.folder / "metrics/site-health.prom").read_text(encoding="utf-8").splitlines()[2:]
+            expected = [
+                f'pons_site_unhealthy{{project="site-{name}"}} {value}'
+                for name, value in zip(("blog", "docs", "shop", "wiki"), bad, strict=True)
+            ]
+            self.assertEqual(written, expected)
+        self.assertIn("Host: blog.example.com http://127.0.0.1:21000/up?x=1", (self.folder / "asked").read_text())
+        self.assertEqual([p.name for p in (self.folder / "metrics").iterdir()], ["site-health.prom"])
+        self.assertEqual(stat.S_IMODE((self.folder / "metrics/site-health.prom").stat().st_mode), 0o644)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,84 @@
+# Deploy the hosted sites (spec 009, contracts/workflows.md). The owner's merge of environments/prod/sites.yml is the start
+# (constitution III since 1.3.0); by hand it repeats main's state. Runbook: site-*.
+name: sites
+run-name: sites
+
+on:
+  push:
+    branches: [main]
+    paths: [environments/prod/sites.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # In `staging`, which holds production's servers' credentials and needs no approval, as drift does. It opens no secret
+  # of any app: hosted sites have none.
+  sites:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: staging
+    concurrency:
+      group: servers-prod
+      cancel-in-progress: false
+      queue: max
+    steps:
+      # main's head, not the commit that started the run: a queued run deploys what main says now.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: run
+          timeout-minutes: 45
+
+      - name: Check the sites file
+        run: python3 scripts/sites.py
+
+      - name: Show what would change
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh staging playbooks/sites.yml --check --diff 2>&1 | tee "$RUNNER_TEMP/preview.log" || ran=$?
+          {
+            echo "### Hosted sites at $(git rev-parse --short HEAD): what would change"; echo
+            python3 scripts/run_report.py "$RUNNER_TEMP/preview.log" || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+      - name: Deploy
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -o pipefail
+          ran=0
+          scripts/run-playbook.sh staging playbooks/sites.yml --diff 2>&1 | tee "$RUNNER_TEMP/apply.log" || ran=$?
+          { echo "### What changed"; echo; python3 scripts/run_report.py "$RUNNER_TEMP/apply.log" || true; } \
+            >> "$GITHUB_STEP_SUMMARY"
+          exit "$ran"
+
+      # Also after a failed deploy: the other sites, and the old version of the failed one, must answer.
+      - name: Ask each site through its public address
+        if: "!cancelled()"
+        run: |
+          code=0
+          answers="$(python3 scripts/site_answers.py --tries 6)" || code=$?
+          printf '%s\n' "$answers"
+          printf '### Public addresses\n\n%s\n' "$answers" >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"

@@ -1,0 +1,82 @@
+# Sites on the server that the file no longer names (research.md R15): first nobody watches them, then nobody is sent to
+# them, then they stop. Only names this role gives are looked at: folders of sites_folder and routes named site-*.caddy.
+- name: Find the sites on the server
+  ansible.builtin.find:
+    paths: "{{ item.path }}"
+    patterns: "{{ item.pattern }}"
+    file_type: "{{ item.type }}"
+  loop:
+    - { path: "{{ sites_folder }}", pattern: "*", type: directory }
+    - { path: "{{ sites_routes_folder }}", pattern: "site-*.caddy", type: file }
+  loop_control:
+    label: "{{ item.path }}"
+  register: sites_found
+
+- name: Know which of them are gone from the file
+  ansible.builtin.set_fact:
+    sites_gone: >-
+      {{ ((sites_found.results[0].files | map(attribute='path') | map('basename') | list)
+          + (sites_found.results[1].files | map(attribute='path') | map('basename')
+             | map('regex_replace', '^site-(.*)\.caddy$', '\1') | list))
+         | unique | sort | difference(sites_plan.programs | map(attribute='name') | list) }}
+
+- name: Stop watching the sites that go
+  ansible.builtin.file:
+    path: "{{ item[1] }}{{ item[0] }}{{ item[2] }}"
+    state: absent
+  loop: >-
+    {{ sites_gone | product([[sites_metrics_folder ~ '/site-', '.prom'], [sites_health_folder ~ '/site-', '']])
+       | map('flatten') | list }}
+  loop_control:
+    label: "{{ item[0] }}"
+
+- name: Remove the routes of the sites that go
+  ansible.builtin.file:
+    path: "{{ sites_routes_folder }}/site-{{ item }}.caddy"
+    state: absent
+  loop: "{{ sites_gone }}"
+  register: sites_routes_gone
+
+- name: Reload the proxy without them
+  ansible.builtin.systemd_service:
+    name: caddy
+    state: reloaded
+  when: sites_routes_gone is changed and not ansible_check_mode
+
+- name: Read the containers of the sites that go
+  community.docker.docker_container_info:
+    name: site-{{ item[0] }}-{{ item[1] }}-1
+  loop: "{{ sites_gone | product(['a', 'b']) | list }}"
+  loop_control:
+    label: "{{ item | join(' ') }}"
+  register: sites_containers_gone
+
+- name: Stop and remove their containers
+  community.docker.docker_container:
+    name: site-{{ item[0] }}-{{ item[1] }}-1
+    state: absent
+    stop_timeout: 20
+  loop: "{{ sites_gone | product(['a', 'b']) | list }}"
+  loop_control:
+    label: "{{ item | join(' ') }}"
+
+- name: Remove their networks
+  community.docker.docker_network:
+    name: site-{{ item }}
+    state: absent
+  loop: "{{ sites_gone }}"
+
+# Fails harmlessly while another site runs the same image.
+- name: Remove their images
+  community.docker.docker_image_remove:
+    name: "{{ item }}"
+  failed_when: false
+  loop: >-
+    {{ sites_containers_gone.results | default([]) | selectattr('exists') | map(attribute='container.Config.Image')
+       | unique | difference(sites_plan.programs | map(attribute='image') | list) }}
+
+- name: Remove their folders
+  ansible.builtin.file:
+    path: "{{ sites_folder }}/{{ item }}"
+    state: absent
+  loop: "{{ sites_gone }}"

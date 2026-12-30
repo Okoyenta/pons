@@ -27,6 +27,11 @@ name = open(sys.argv[1]).read().split("playbook=")[1].split()[0]
 print("report for " + name)
 sys.exit(int(os.environ.get("CODE_" + name.upper(), "0")))
 """
+ANSWERS = """#!/usr/bin/env python3
+import os, sys
+print("asked the public addresses")
+sys.exit(int(os.environ.get("CODE_ANSWERS", "0")))
+"""
 
 
 @unittest.skipIf(sys.platform == "win32", "needs bash")
@@ -40,6 +45,7 @@ class Compare(unittest.TestCase):
         (scripts / "run-playbook.sh").write_text(RUNNER)
         (scripts / "run_report.py").write_text(REPORT)
         (scripts / "targets.py").write_text(TARGETS)
+        (scripts / "site_answers.py").write_text(ANSWERS)
         for script in scripts.iterdir():
             script.chmod(0o755)
         report = Path(folder.name) / "report.md"
@@ -79,17 +85,25 @@ class Compare(unittest.TestCase):
         self.assertEqual(code, 0)
         lines = [line for line in out.splitlines() if line.startswith("ran ")]
         self.assertEqual(
-            lines[-3:],
+            lines[-4:],
             [
                 "ran playbooks/deploy.yml --check --diff --extra-vars target=staging",
                 "ran playbooks/deploy.yml --check --diff --extra-vars target=prod",
+                "ran playbooks/sites.yml --check --diff",
                 "ran playbooks/protected-images.yml --check --diff",
             ],
         )
-        for name in ("deploy-staging", "deploy-prod", "protected-images"):
+        for name in ("deploy-staging", "deploy-prod", "sites", "protected-images", "site addresses"):
             self.assertIn(f"#### {name}", report)
         self.assertEqual(self.run_compare(CODE_DEPLOY="3")[0], 3)
         self.assertEqual(self.run_compare(**{"CODE_PROTECTED-IMAGES": "3"})[0], 3)
+
+    def test_an_address_that_is_no_longer_ours_is_a_difference(self):
+        # Spec 009, FR-029.
+        self.assertEqual(self.run_compare(CODE_SITES="3")[0], 3)
+        self.assertEqual(self.run_compare(CODE_ANSWERS="3")[0], 3)
+        self.assertEqual(self.run_compare(CODE_ANSWERS="2")[0], 1)
+        self.assertEqual(self.run_compare(CODE_ANSWERS="3", CODE_SERVER="1")[0], 1)
 
     def test_uat_has_no_monitoring_or_databases(self):
         code, out, report = self.run_compare(
@@ -102,6 +116,7 @@ class Compare(unittest.TestCase):
         self.assertNotIn("cache", out + report)
         self.assertNotIn("deploy", out + report)
         self.assertNotIn("protected", out + report)
+        self.assertNotIn("site", out + report)
 
     def test_differences_in_any(self):
         self.assertEqual(self.run_compare(CODE_SERVER="3")[0], 3)

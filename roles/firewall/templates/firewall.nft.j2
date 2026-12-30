@@ -29,6 +29,10 @@ table inet pons {
 		type filter hook forward priority filter - 10; policy accept;
 
 		ct state established,related accept
+		# Hosted sites run software we did not write (spec 009, research.md R9): the internet and name lookups, and nothing
+		# of ours. Each site's bridge is named site-<slot> (roles/sites). Before every line that lets something through.
+		iifname "site-*" ip daddr 169.254.169.254 meta l4proto { tcp, udp } th dport 53 accept
+		iifname "site-*" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop
 		# Containers may not send monitoring data, staging's included (spec 003). The collector runs in the host's network.
 		tcp dport { {{ monitoring_receiver_ports.metrics }}, {{ monitoring_receiver_ports.logs }} } drop
 {% for client in database_clients %}

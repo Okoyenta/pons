@@ -1,0 +1,86 @@
+# One program (sites_site), in two slots with a port each (research.md R4). The live slot is the one the route names. A
+# changed entry starts in the other slot and takes the route only once it answers; until then the old one serves.
+- name: Read the route of {{ sites_site.name }}
+  ansible.builtin.slurp:
+    src: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+  register: sites_route
+  failed_when: false
+
+- name: Read the containers of {{ sites_site.name }}
+  community.docker.docker_container_info:
+    name: "{{ sites_site.project }}-{{ item }}-1"
+  loop: [a, b]
+  register: sites_containers
+
+- name: Know the port the route names
+  ansible.builtin.set_fact:
+    sites_live_port: >-
+      {{ (sites_route.content | default('') | b64decode
+          | regex_search('reverse_proxy 127\.0\.0\.1:([0-9]+)', '\1') | default(['0'], true) | first) | int }}
+
+- name: Stop if the slot of {{ sites_site.name }} was changed
+  ansible.builtin.assert:
+    that: sites_live_port | int in [0, sites_site.ports.a, sites_site.ports.b]
+    fail_msg: >-
+      {{ sites_site.name }}: its slot changed in the file, and a slot stays for as long as the site exists. Put the old
+      one back, or remove the site in one pull request and add it in the next
+    quiet: true
+
+- name: Know the live slot of {{ sites_site.name }}
+  ansible.builtin.set_fact:
+    sites_live: >-
+      {{ {sites_site.ports.a: 'a', sites_site.ports.b: 'b'}[sites_live_port | int] | default('') }}
+
+- name: Know whether {{ sites_site.name }} runs as the file says
+  ansible.builtin.set_fact:
+    sites_same: >-
+      {{ sites_live != ''
+         and sites_live_container.exists
+         and sites_live_container.container.State.Running
+         and sites_live_container.container.Config.Labels['pons.config'] | default('') == sites_site.config }}
+    sites_next: "{{ 'b' if sites_live == 'a' else 'a' }}"
+    sites_old_image: >-
+      {{ sites_live_container.container.Config.Image
+         if sites_live != '' and sites_live_container.exists else '' }}
+  vars:
+    sites_live_container: "{{ sites_containers.results[1 if sites_live == 'b' else 0] }}"
+
+- name: Bring {{ sites_site.name }} to what the file says
+  block:
+    - name: Start the new version of {{ sites_site.name }} beside the old one
+      ansible.builtin.include_tasks: start.yml
+      vars:
+        sites_slot: "{{ sites_next }}"
+      when: not sites_same
+
+    # Also when nothing else changed: a new address needs no new container.
+    - name: Send visitors to {{ sites_site.name }}
+      ansible.builtin.include_tasks: route.yml
+      vars:
+        sites_slot: "{{ sites_live if sites_same else sites_next }}"
+
+    - name: Ask {{ sites_site.name }} as a visitor
+      ansible.builtin.include_tasks: smoke.yml
+      when: not sites_same and not ansible_check_mode
+
+    - name: Know that {{ sites_site.name }} is well
+      ansible.builtin.set_fact:
+        sites_well: true
+  rescue:
+    - name: Note why {{ sites_site.name }} failed
+      ansible.builtin.set_fact:
+        sites_well: false
+        sites_failed: >-
+          {{ sites_failed
+             + [sites_site.name ~ ': ' ~ (ansible_failed_result.msg | default('failed at: ' ~ ansible_failed_task.name))] }}
+
+    - name: Go back to the old version of {{ sites_site.name }}
+      ansible.builtin.include_tasks: back.yml
+      when: not sites_same
+
+- name: Finish {{ sites_site.name }}
+  ansible.builtin.include_tasks: finish.yml
+  vars:
+    sites_slot: "{{ sites_live if sites_same else sites_next }}"
+    sites_other: "{{ sites_next if sites_same else (sites_live or 'b') }}"
+  when: sites_well

@@ -1,0 +1,15 @@
+# Hosted sites (spec 009, data-model.md "On app"). The plan itself comes from scripts/sites.py, on the runner. A
+# container's limits and rights are in templates/compose.yml.j2: the plan's label covers that file, so a change to them
+# replaces every container.
+sites_folder: /srv/pons/sites
+sites_routes_folder: /etc/caddy/sites
+sites_caddyfile: /etc/caddy/Caddyfile
+sites_metrics_folder: /var/lib/pons/metrics
+# One file per live program, read every minute by pons-site-health.
+sites_health_folder: /etc/pons/sites
+# Free memory that must stay after a new container's limit is taken (plan.md, Complexity Tracking).
+sites_spare_megabytes: 256
+# Seconds between two questions while a new container starts.
+sites_health_delay: 2
+# Seconds the old container keeps running after the switch, to finish the answers it began.
+sites_drain: 5

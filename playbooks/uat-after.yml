@@ -11,6 +11,8 @@
   vars:
     test_image: docker.io/library/busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
     address: "{{ ansible_facts.default_ipv4.address }}"
+    # The line that drops traffic from another machine to a container.
+    test_drop: iifname "{{ ansible_facts.default_ipv4.interface }}" drop
     identity: http://169.254.169.254/opc/v2/instance/
   tasks:
     - name: Refuse any other target
@@ -113,14 +115,14 @@
           failed_when: >-
             test_forwarded.rc != 0
             or ('ip saddr ' ~ private_network ~ ' tcp dport 5432 accept') not in test_forwarded.stdout
-            or test_forwarded.stdout.find('tcp dport 5432 accept') > test_forwarded.stdout.find('iifname')
+            or test_forwarded.stdout.find('tcp dport 5432 accept') > test_forwarded.stdout.find(test_drop)
 
         # Spec 007 (contracts/store.md "Firewall"): the caches' line, loaded, above the same drop.
         - name: The firewall admits only the cache clients to the caches' ports, before the drop
           ansible.builtin.assert:
             that:
               - ('ip saddr ' ~ private_network ~ ' ct original proto-dst { 6380, 6381 } accept') in test_forwarded.stdout
-              - test_forwarded.stdout.find('proto-dst { 6380, 6381 }') < test_forwarded.stdout.find('iifname')
+              - test_forwarded.stdout.find('proto-dst { 6380, 6381 }') < test_forwarded.stdout.find(test_drop)
             fail_msg: "The caches' firewall line is missing or below the drop:\n{{ test_forwarded.stdout }}"
             quiet: true
 

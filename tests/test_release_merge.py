@@ -64,6 +64,9 @@ class Decide(unittest.TestCase):
     def test_another_file_or_more_files(self):
         for files in (
             [{"filename": "environments/prod/versions.yml", "status": "modified"}],
+            # Spec 009: merging this file deploys to production, so only the owner merges it.
+            [{"filename": "environments/prod/sites.yml", "status": "modified"}],
+            [*FILES, {"filename": "environments/prod/sites.yml", "status": "modified"}],
             [*FILES, {"filename": "scripts/checks.sh", "status": "modified"}],
             [{"filename": "environments/staging/other.yml", "previous_filename": FILE, "status": "renamed"}],
             [{"filename": FILE, "status": "added"}],

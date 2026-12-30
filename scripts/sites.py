@@ -3,10 +3,12 @@
 
 usage: scripts/sites.py [--file <path>] [folder]
        scripts/sites.py --plan [--file <path>] [folder]
+       scripts/sites.py --changed <base> [folder]
 
 With no mode: the schema of environments/prod/sites.yml, addresses that are ours and free, slots, memory of all sites
 together, nothing that looks like a secret.
 --plan: prints the deploy's plan as JSON: each program's project, ports, limits, configuration label and route.
+--changed: prints the names of entries whose image the base commit's history never held, for scripts/site_image.py.
 --file: another file in place of environments/prod/sites.yml, for the rehearsal on uat.
 
 Prints one line per fault: file, key, reason. Never a setting's value: this repository and its logs are public.
@@ -253,6 +255,11 @@ def sites_faults(root, name=SITES_FILE):
         sites = load(root, name)
     except ValueError as error:
         return [f"{name}: {error}"], {}
+    return entries_faults(root, sites, name), sites
+
+
+def entries_faults(root, sites, name=SITES_FILE):
+    """The faults of these entries, as the sites file would hold them."""
     shared = shared_settings(root)
     domains = shared.get("site_domains") or {}
     taken = set(shared.get("reserved_hostnames") or []) | product_hosts(root)
@@ -269,7 +276,7 @@ def sites_faults(root, name=SITES_FILE):
             seen.setdefault(value, site)
     if (left := memory_left(sites)) < 0:
         faults.append(f"{name}: the sites' memory is {-left} MB over the {MEMORY_TOGETHER} MB they share on app")
-    return faults, sites
+    return faults
 
 
 def label(fields, template):
@@ -310,9 +317,23 @@ def plan(root, name=SITES_FILE):
     return {"programs": programs, "memory_left": memory_left(sites)}
 
 
+def changed(root, base):
+    """The entries whose image the base branch never held under that name: only those are looked at again, so a finding
+    published later never blocks a rollback, and an ordinary pull request asks no registry (research.md R10)."""
+    held = set()
+    for commit in versions.git(root, "log", "--first-parent", "--format=%H", base, "--", SITES_FILE).split():
+        try:
+            entries = read_sites(versions.git(root, "show", f"{commit}:{SITES_FILE}"))
+        except (RuntimeError, ValueError):
+            continue  # Not there yet, or not valid then.
+        held |= {(site, fields.get("image")) for site, fields in entries.items() if isinstance(fields, dict)}
+    return sorted(site for site, fields in load(root).items() if (site, fields["image"]) not in held)
+
+
 def main(arguments):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--changed", metavar="base")
     parser.add_argument("--file", default=SITES_FILE)
     parser.add_argument("folder", nargs="?", default=str(Path(__file__).resolve().parent.parent))
     try:
@@ -325,7 +346,13 @@ def main(arguments):
     except ValueError as error:
         print(error, file=sys.stderr)
         return 1
-    if options.plan:
+    if options.changed:
+        try:
+            print("\n".join(changed(options.folder, options.changed)))
+        except RuntimeError as error:
+            print(error, file=sys.stderr)
+            return 1
+    elif options.plan:
         print(json.dumps(result, indent=2))
     return 0
 

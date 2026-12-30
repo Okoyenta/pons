@@ -1,0 +1,19 @@
+# As a visitor: the route answers, with this site's page and not another's.
+- name: Ask {{ sites_site.name }} through the proxy
+  ansible.builtin.uri:
+    url: http://127.0.0.1{{ sites_site.health }}
+    headers:
+      Host: "{{ sites_site.host }}"
+    follow_redirects: none
+    timeout: 5
+  register: sites_smoke
+  until: 200 <= sites_smoke.status < 400 and sites_smoke.x_pons_site | default('') == sites_site.name
+  retries: 5
+  delay: "{{ sites_health_delay }}"
+  failed_when: false
+
+- name: Stop if {{ sites_site.name }} does not answer through the proxy
+  ansible.builtin.fail:
+    msg: "through the proxy it answered {{ sites_smoke.status }}, or another site's page"
+  when: >-
+    not (200 <= sites_smoke.status < 400 and sites_smoke.x_pons_site | default('') == sites_site.name)

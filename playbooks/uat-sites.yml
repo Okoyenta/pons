@@ -1,0 +1,260 @@
+# The hosted sites' part of a uat test (spec 009, research.md V1 to V6), after `playbooks/sites.yml` with target uat. Every
+# refusal has a control that must work. Started by scripts/uat-test.sh with one step at a time:
+#
+# checks:  what a site reaches and does not, its limits, memory and processor exhaustion, the health metric, unknown names
+# watch:   ask both sites ten times a second from now on, while the next runs of sites.yml replace them
+# watched: stop asking; every answer must have been a success
+# removed: nothing of uat-web is left, and uat-bin still answers
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Test the hosted sites on uat
+  hosts: role_uat
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  vars:
+    uat_address: "{{ ansible_facts.default_ipv4.address }}"
+    # The first deploy uses slot a, and a reboot keeps it.
+    uat_web: site-uat-web-a-1
+    uat_bin: site-uat-bin-a-1
+    uat_ask: curl --silent --show-error --output /dev/null --max-time 5 --write-out '%{http_code}' --header
+    uat_metric: grep --line-regexp --quiet 'pons_site_unhealthy{project="site-uat-bin"}
+  tasks:
+    - name: Refuse any other target or step
+      ansible.builtin.assert:
+        that:
+          - target == 'uat'
+          - step in ['checks', 'watch', 'watched', 'removed']
+        fail_msg: This playbook is for uat only, one step at a time
+        quiet: true
+
+    - name: What a site may and may not do
+      when: step == 'checks'
+      block:
+        - name: Both sites answer through the proxy, each with its own mark
+          ansible.builtin.uri:
+            url: http://127.0.0.1/
+            headers:
+              Host: uat-{{ item }}.appliedintelligent.com
+          register: uat_answer
+          failed_when: uat_answer.status != 200 or uat_answer.x_pons_site | default('') != 'uat-' ~ item
+          loop: [web, bin]
+
+        - name: An unknown name gets the not-found page, which names nobody
+          ansible.builtin.uri:
+            url: http://127.0.0.1/
+            headers:
+              Host: uat-nobody.appliedintelligent.com
+            status_code: 404
+            return_content: true
+          register: uat_unknown
+          failed_when: >-
+            uat_unknown.status != 404 or 'There is no website at this address' not in uat_unknown.content
+            or uat_unknown.x_pons_site is defined
+
+        - name: Read what Docker applies to both
+          community.docker.docker_container_info:
+            name: "{{ item }}"
+          loop: ["{{ uat_web }}", "{{ uat_bin }}"]
+          register: uat_containers
+
+        - name: The limits and rights hold
+          ansible.builtin.assert:
+            that:
+              - item.container.HostConfig.Memory == 67108864
+              - item.container.HostConfig.MemorySwap == 67108864
+              - item.container.HostConfig.NanoCpus == 500000000
+              - item.container.HostConfig.CpuShares == 128
+              - item.container.HostConfig.PidsLimit == 256
+              - item.container.HostConfig.ReadonlyRootfs
+              - item.container.HostConfig.CapDrop == ['ALL']
+              - item.container.HostConfig.CapAdd | length == 4
+              - not item.container.HostConfig.Privileged
+              - item.container.Mounts | length == 0
+              - item.container.NetworkSettings.Networks | length == 1
+            quiet: true
+          loop: "{{ uat_containers.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+
+        - name: "Control: a site looks names up and reaches the internet"
+          ansible.builtin.command:
+            argv: [docker, exec, "{{ uat_web }}", nc, -z, -w, "10", example.com, "443"]
+          register: uat_internet
+          until: uat_internet.rc == 0
+          retries: 3
+          delay: 5
+          changed_when: false
+
+        - name: Know what a site must not reach
+          ansible.builtin.set_fact:
+            uat_ours:
+              - { what: the server's login, host: "{{ uat_address }}", port: 22 }
+              - { what: the AI database, host: "{{ uat_address }}", port: 5432 }
+              - { what: prod's kind of cache, host: "{{ uat_address }}", port: 6380 }
+              - { what: staging's kind of cache, host: "{{ uat_address }}", port: 6381 }
+              - what: another site's container
+                host: "{{ (uat_containers.results[1].container.NetworkSettings.Networks | dict2items | first).value.IPAddress }}"
+                port: 8080
+              - { what: the cloud identity, host: 169.254.169.254, port: 80 }
+
+        - name: "Control: the server itself reaches each of them"
+          ansible.builtin.wait_for:
+            host: "{{ item.host }}"
+            port: "{{ item.port }}"
+            timeout: 10
+          loop: "{{ uat_ours }}"
+          loop_control:
+            label: "{{ item.what }}"
+
+        - name: A site reaches none of them
+          ansible.builtin.command:
+            argv: [docker, exec, "{{ uat_web }}", nc, -z, -w, "5", "{{ item.host }}", "{{ item.port | string }}"]
+          register: uat_refused
+          changed_when: false
+          failed_when: uat_refused.rc == 0
+          loop: "{{ uat_ours }}"
+          loop_control:
+            label: "{{ item.what }}"
+
+        - name: Keep one site at full processor use for 20 seconds
+          ansible.builtin.command:
+            argv: [docker, exec, --detach, "{{ uat_web }}", timeout, "20", sh, -c, "while :; do :; done"]
+          changed_when: true
+
+        - name: The others still answer within a second
+          ansible.builtin.uri:
+            url: http://127.0.0.1/status/200
+            headers:
+              Host: uat-bin.appliedintelligent.com
+            timeout: 1
+          loop: "{{ range(10) | list }}"
+          loop_control:
+            pause: 1
+
+        - name: Know when every container started
+          ansible.builtin.shell:
+            cmd: "docker ps --quiet | xargs docker inspect --format '{% raw %}{{.Name}} {{.State.StartedAt}}{% endraw %}' | sort"
+          register: uat_before
+          changed_when: false
+
+        - name: Send uat-bin more than its memory holds
+          ansible.builtin.shell:
+            cmd: >-
+              set -o pipefail; head --bytes 300000000 /dev/zero
+              | {{ uat_ask }} 'Host: uat-bin.appliedintelligent.com' --max-time 60 --upload-file - http://127.0.0.1/put
+            executable: /bin/bash
+          changed_when: true
+          failed_when: false
+
+        - name: It answers again within a minute
+          ansible.builtin.uri:
+            url: http://127.0.0.1/status/200
+            headers:
+              Host: uat-bin.appliedintelligent.com
+          register: uat_again
+          until: uat_again.status == 200
+          retries: 30
+          delay: 2
+
+        - name: Read when every container started now
+          ansible.builtin.shell:
+            cmd: "docker ps --quiet | xargs docker inspect --format '{% raw %}{{.Name}} {{.State.StartedAt}}{% endraw %}' | sort"
+          register: uat_later
+          changed_when: false
+
+        - name: Only uat-bin was restarted
+          ansible.builtin.assert:
+            that: >-
+              uat_later.stdout_lines | difference(uat_before.stdout_lines) | map('split', ' ') | map('first') | list
+              == ['/' ~ uat_bin]
+            fail_msg: "Before:\n{{ uat_before.stdout }}\nAfter:\n{{ uat_later.stdout }}"
+            quiet: true
+
+        - name: A paused site is unhealthy, and well again after
+          ansible.builtin.shell:
+            cmd: |
+              set -eu
+              docker pause {{ uat_bin }}
+              trap 'docker unpause {{ uat_bin }}' EXIT
+              systemctl start pons-site-health.service
+              {{ uat_metric }} 1' /var/lib/pons/metrics/site-health.prom
+              docker unpause {{ uat_bin }}
+              trap - EXIT
+              systemctl start pons-site-health.service
+              {{ uat_metric }} 0' /var/lib/pons/metrics/site-health.prom
+          changed_when: true
+
+    - name: Start asking both sites
+      when: step == 'watch'
+      block:
+        # A file, because systemd-run would fill in the $ of a command itself.
+        - name: Write what asks
+          ansible.builtin.copy:
+            content: |
+              #!/bin/bash
+              while :; do
+                for site in web bin; do
+                  code="$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' \
+                    --header "Host: uat-$site.appliedintelligent.com" http://127.0.0.1/)"
+                  echo "$site $code"
+                done
+                sleep 0.1
+              done > /run/pons-uat-answers
+            dest: /run/pons-uat-watch
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Start it
+          ansible.builtin.command:
+            argv: [systemd-run, --collect, --unit=pons-uat-watch, /bin/bash, /run/pons-uat-watch]
+          changed_when: true
+
+    - name: Stop asking, and count the answers
+      when: step == 'watched'
+      block:
+        - name: Stop asking
+          ansible.builtin.command:
+            argv: [systemctl, stop, pons-uat-watch]
+          changed_when: true
+
+        - name: Count the answers
+          ansible.builtin.shell:
+            cmd: sort /run/pons-uat-answers | uniq --count; rm /run/pons-uat-answers
+          register: uat_answers
+          changed_when: true
+
+        - name: Every one was a success, for both sites
+          ansible.builtin.assert:
+            that:
+              - uat_answers.stdout_lines | length == 2
+              - uat_answers.stdout_lines | reject('search', ' 200$') | list | length == 0
+              - uat_answers.stdout_lines | map('trim') | map('split', ' ') | map('first') | map('int') | min > 50
+            fail_msg: "{{ uat_answers.stdout }}"
+
+    - name: Nothing of a removed site is left
+      when: step == 'removed'
+      block:
+        - name: Its address gets the not-found page, and the other site answers
+          ansible.builtin.uri:
+            url: http://127.0.0.1/
+            headers:
+              Host: uat-{{ item.site }}.appliedintelligent.com
+            status_code: "{{ item.status }}"
+          loop:
+            - { site: web, status: 404 }
+            - { site: bin, status: 200 }
+
+        - name: Look for its containers, network, image and files
+          ansible.builtin.shell:
+            cmd: |
+              docker ps --all --quiet --filter label=pons.site=uat-web
+              docker network ls --quiet --filter name=site-uat-web
+              docker image ls --quiet nginx
+              ls -d /srv/pons/sites/uat-web /etc/caddy/sites/site-uat-web.caddy* /etc/pons/sites/site-uat-web \
+                /var/lib/pons/metrics/site-uat-web.prom 2> /dev/null || true
+          register: uat_left
+          changed_when: false
+          failed_when: uat_left.stdout | trim != ''

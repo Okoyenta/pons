@@ -1,0 +1,51 @@
+# The route to one slot (sites_slot). The whole configuration is checked before Caddy reloads, and an invalid route is
+# taken back, so the proxy always keeps working routes.
+- name: Write the route of {{ sites_site.name }}, and put the old one back if the proxy refuses it
+  block:
+    - name: Write the route of {{ sites_site.name }}
+      ansible.builtin.template:
+        src: site.caddy.j2
+        dest: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: sites_new_route
+
+    - name: Check the proxy's whole configuration
+      ansible.builtin.command:
+        argv: [caddy, validate, --adapter, caddyfile, --config, "{{ sites_caddyfile }}"]
+      changed_when: false
+      when: sites_new_route is changed and not ansible_check_mode
+
+    - name: Reload the proxy, keeping its connections
+      ansible.builtin.systemd_service:
+        name: caddy
+        state: reloaded
+      when: sites_new_route is changed and not ansible_check_mode
+  rescue:
+    - name: Put the old route of {{ sites_site.name }} back
+      ansible.builtin.copy:
+        src: "{{ sites_new_route.backup_file }}"
+        dest: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      when: sites_new_route.backup_file is defined
+
+    - name: Remove the route of {{ sites_site.name }}, which had none before
+      ansible.builtin.file:
+        path: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+        state: absent
+      when: sites_new_route.backup_file is not defined
+
+    - name: Stop, naming the step
+      ansible.builtin.fail:
+        msg: the proxy refused its route; the old one is back
+  always:
+    - name: Remove the backup the route left
+      ansible.builtin.file:
+        path: "{{ sites_new_route.backup_file }}"
+        state: absent
+      when: sites_new_route.backup_file is defined

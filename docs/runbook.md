@@ -896,3 +896,85 @@ new server for a missing `current` one, would fail.
    its clean-up must keep it (pons's `specs/006-release-pipeline/contracts/registry-cleanup.md`).
 3. A missing `current` image: fabrica rebuilds the same release and its bot bumps the digest; the running containers
    keep working meanwhile. A missing `previous` one: no rollback to it is possible until a new release replaces it.
+
+## site-add
+
+Put a website or API online from a public Docker image (spec 009). Static sites and sites from source are not offered yet.
+
+1. Actions, `site-prepare`, from `main`: a name, the address (`<name>.<one of our domains>`) and the image link. The port
+   comes from the image if it names one; memory is 256 MB unless you say otherwise. For software we did not write,
+   prefer another domain than `appliedintelligent.com`, which carries our sign-in and product addresses.
+2. Read the run's summary: what was pinned, and any warning. Open the pull request from its link.
+3. **Merging it deploys it**, with no further approval. The `sites` run says whether the address answers.
+4. If it was refused, see `site-refused`. If the new site did not start, see `site-unhealthy` step 4.
+
+A site gets no secret, no database and no disk: what it writes is in memory, inside its limit, and gone when it restarts.
+It reaches the internet, and nothing of ours. It is not backed up and has no outside monitor. A setting (`more`) is
+public. An image that writes to a folder of its own needs it in `writable`; volumes the image declares are added for you.
+
+## site-update
+
+Run `site-prepare` with the site's name and only what changes, then merge the pull request it links to. The new version
+starts beside the old one and takes over once it answers; if it never does, the old one keeps serving and the run fails.
+
+To go back: revert the pull request. To repeat a deploy: run `sites` by hand; it changes nothing when all is as the file
+says. A changed `slot` is refused: it stays for as long as the site exists.
+
+## site-remove
+
+Delete the site's lines from `environments/prod/sites.yml` in a pull request (`sites: {}` if it was the last) and merge
+it. Its route, container, network, image and files go; the address then shows the not-found page. Nothing is kept.
+
+## site-unhealthy
+
+`SiteUnhealthy`: a hosted site has not answered its `health` page for 5 minutes. Only that site is affected. Many hosted
+sites are not our software, so the usual cure is a restart or an older version.
+
+1. Open the `logs` dashboard for the project `site-<name>`.
+2. Restarting again and again (`ServiceRestarting`): it probably passes its memory limit. Raise `memory` (`site-update`).
+3. It ran before the last change: revert that pull request (`site-update`).
+4. A run that failed with `<path> answered nothing`: the `port` is wrong or it needs longer (`wait`, at most 300).
+   `Read-only file system` in its log: add that folder to `writable`. `Operation not permitted`: it needs a right hosted
+   sites do not get, and cannot run here.
+5. The path itself is wrong: a site that answers people but not its `health` page needs another `health`.
+6. `app` itself is down: every hosted site is too. See `server-not-reporting`.
+
+## site-refused
+
+`site-prepare` or `checks` refused an entry. The last line of the summary says why, and nothing was pushed.
+
+| Reason | Do |
+|---|---|
+| no build for our Arm server | Look for another tag or image that has one. It cannot be converted |
+| more than 1 GB | Look for a smaller variant (`-slim`, `-alpine`) |
+| critical vulnerability | Take a newer image. If there is none and the risk is small, accept it: `more: {accept: [{id: CVE-..., reason: ...}]}`. Both are public, and it counts for that exact image only |
+| may not be fetched without a login | The image is private or misspelt. Only public images can be hosted |
+| address already used, not on a domain, more than one level | Take another name. A new domain is terra's work |
+| looks like a secret | See `site-secret-pasted` |
+| the scan did not finish, the registry did not answer | Run it again later |
+
+## site-memory-full
+
+All hosted sites share 1024 MB of `app`'s 6 GB. The message says how much is left. Lower a site's `memory` (Grafana shows
+what it uses) or remove one.
+
+A deploy that fails with `MB of memory are available` started nothing: during an update the old and the new version run
+together, and `app` did not have room. See `memory-high`, then run `sites` again.
+
+## site-name-taken
+
+`drift` or `sites` reports an address that `answers ... from somewhere else`. The site itself may be fine.
+
+1. terra gave the name to something of its own: its records win over ours. Give the site another `host` (`site-update`),
+   and add the name to `reserved_hostnames` in `inventory/group_vars/all.yml`.
+2. Every site is reported: the tunnel or Caddy is down. See `site-not-answering`.
+3. `gives no answer`: Cloudflare or the domain itself. Compare with terra's `docs/pons/hosted-sites.md`.
+
+## site-secret-pasted
+
+A password or key was put into a site's `settings`. This repository is public, so once pushed it is known to others.
+
+1. **Replace it where it was issued, first.** Removing it from the file does not help: the history keeps it.
+2. Then remove the setting. Hosted sites cannot have secrets yet: a program that needs one is a product (`product-add`).
+3. If it is only a name that looks like one (`KEYBOARD`), choose another name if the program allows it; the check cannot be
+   switched off for one entry.

@@ -49,6 +49,18 @@ if ! python3 scripts/run_report.py "$work/cache.log"; then
   exit 1
 fi
 
+# Spec 009: two hosted sites from public images, twice; the second run may change nothing and restart nothing.
+step "The hosted sites"
+sites() { scripts/run-playbook.sh uat playbooks/sites.yml --extra-vars "sites_file=tests/data/$1.yml" "${@:2}"; }
+# Its preview first, on a server it has never seen, as the sites workflow runs it.
+sites sites-uat --check --diff
+sites sites-uat
+sites sites-uat | tee "$work/sites.log"
+if ! python3 scripts/run_report.py "$work/sites.log"; then
+  echo "::error::The second sites run changed something. The sites role is not idempotent."
+  exit 1
+fi
+
 # Spec 008: the dev setup, rehearsed here because the dev environment takes runs from main only (research.md R8).
 step "The dev setup"
 # Its preview first, on a server it has never seen, as the dev workflow runs it (run 52188162104 failed there).
@@ -78,6 +90,32 @@ if ! python3 scripts/run_report.py "$work/cache-reboot.log"; then
   echo "::error::The cache run after the reboot changed something."
   exit 1
 fi
+
+step "The hosted sites after the reboot"
+sites sites-uat | tee "$work/sites-reboot.log"
+if ! python3 scripts/run_report.py "$work/sites-reboot.log"; then
+  echo "::error::The sites run after the reboot changed something."
+  exit 1
+fi
+
+step "What a hosted site may do"
+scripts/run-playbook.sh uat playbooks/uat-sites.yml --extra-vars step=checks
+step "A good and a bad update of a hosted site, while both are asked all the time"
+scripts/run-playbook.sh uat playbooks/uat-sites.yml --extra-vars step=watch
+sites sites-uat-update
+if sites sites-uat-bad > "$work/sites-bad.log" 2>&1; then
+  echo "::error::An update that never answers was reported as a success."
+  exit 1
+fi
+cat "$work/sites-bad.log"
+if ! grep -q "uat-web: / answered nothing after 10 seconds" "$work/sites-bad.log"; then
+  echo "::error::The bad update failed for another reason than the site not answering."
+  exit 1
+fi
+scripts/run-playbook.sh uat playbooks/uat-sites.yml --extra-vars step=watched
+step "A hosted site removed"
+sites sites-uat-removed
+scripts/run-playbook.sh uat playbooks/uat-sites.yml --extra-vars step=removed
 
 # Both dev tools came back by themselves, and the memory limits hold.
 step "The dev setup after the reboot"

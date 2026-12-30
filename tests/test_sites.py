@@ -4,6 +4,7 @@ import contextlib
 import copy
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import typing
@@ -292,6 +293,45 @@ class Plan(unittest.TestCase):
         good.write("tests/data/other.yml", {"sites": {}})
         code, out, _ = run("--plan", "--file", "tests/data/other.yml", good.root)
         self.assertEqual((code, json.loads(out)["programs"]), (0, []))
+
+
+class Changed(unittest.TestCase):
+    """--changed: which images a pull request has to have checked (research.md R10)."""
+
+    def test_only_images_the_base_never_held(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        path = root / sites.SITES_FILE
+        path.parent.mkdir(parents=True)
+
+        def git(*arguments):
+            who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+            subprocess.run(["git", *who, *arguments], cwd=root, check=True, capture_output=True)
+
+        def write(**entries):
+            path.write_text(yaml.safe_dump({"sites": entries}), encoding="utf-8")
+
+        def commit(**entries):
+            write(**entries)
+            git("add", ".")
+            git("commit", "--quiet", "--message", "x")
+
+        blog, newer = entry(), entry(image=f"docker.io/someone/blog@{TWO}")
+        git("init", "--quiet")
+        commit(blog=blog)
+        commit(blog=newer)
+        for entries, expected in (
+            ({"blog": newer}, []),
+            # A rollback, and a change of something else.
+            ({"blog": blog}, []),
+            ({"blog": newer | {"memory": "64m"}}, []),
+            ({"blog": newer, "docs": blog}, ["docs"]),
+            ({"blog": entry(image=f"docker.io/other/blog@{ONE}")}, ["blog"]),
+        ):
+            with self.subTest(expected=expected):
+                write(**entries)
+                self.assertEqual(sites.changed(root, "HEAD"), expected)
 
 
 if __name__ == "__main__":

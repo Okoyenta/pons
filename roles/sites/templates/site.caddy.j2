@@ -1,0 +1,8 @@
+# Written by pons for the hosted site {{ sites_site.name }} (spec 009, contracts/server.md); imported by /etc/caddy/Caddyfile. The next
+# deploy rewrites it: change environments/prod/sites.yml instead. The port also tells the deploy which slot is live.
+http://{{ sites_site.host }} {
+	bind 127.0.0.1
+	# Shows that the answer is ours: scripts/site_answers.py looks for it through the public address.
+	header X-Pons-Site {{ sites_site.name }}
+	reverse_proxy 127.0.0.1:{{ sites_site.ports[sites_slot] }}
+}

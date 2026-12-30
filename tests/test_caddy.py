@@ -39,6 +39,16 @@ class Caddyfile(unittest.TestCase):
         self.assertIn("http://staging.appliedintelligent.com {", text)
         self.assertLess(text.index(IMPORT), text.index("http:// {"))
 
+    def test_an_unknown_name_gets_a_page_that_names_nobody(self):
+        # Spec 009, FR-026.
+        last = rendered().split("\nhttp:// {", 1)[1]
+        self.assertRegex(last, r"\n\t\tHTML 404\n\}\s*$")
+        self.assertIn("There is no website at this address.", last)
+        self.assertNotRegex(last.lower(), r"pons|applied|caddy|{{")
+        page = last.split("<<HTML\n", 1)[1].split("\t\tHTML 404", 1)[0]
+        # Caddy refuses a page whose lines are indented less than its end mark.
+        self.assertTrue(all(line.startswith("\t\t") for line in page.splitlines()))
+
 
 class Folder(unittest.TestCase):
     def test_the_folder_is_made_before_the_caddyfile_is_checked(self):

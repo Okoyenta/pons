@@ -51,6 +51,12 @@ if [[ "$mode" == checks ]]; then
   tar -xzf "$work/alertmanager.tar.gz" -C "$work" --strip-components 1 \
     alertmanager-0.35.1.linux-amd64/amtool alertmanager-0.35.1.linux-amd64/alertmanager
   install -m 755 "$work/amtool" "$work/alertmanager" "$bin/"
+
+  # Spec 009: known vulnerabilities of a hosted site's image (scripts/site_image.py).
+  fetch "$github/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz" \
+    c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 trivy.tar.gz
+  tar -xzf "$work/trivy.tar.gz" -C "$work" trivy
+  install -m 755 "$work/trivy" "$bin/trivy"
   requirements="requirements-dev.txt"
 else
   fetch "$github/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64" \

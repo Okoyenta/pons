@@ -1,0 +1,91 @@
+# Prepare a hosted site's entry (spec 009, contracts/workflows.md): pin the image, check it, and push a branch that changes
+# environments/prod/sites.yml. The owner opens the pull request from the link in the summary; merging it deploys.
+# Reaches no server and holds no credential of ours. Runbook: site-add, site-update, site-refused, site-memory-full.
+name: site-prepare
+run-name: site-prepare ${{ inputs.name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "The site's name: lower-case letters, digits and -. An existing name changes that site"
+        type: string
+        required: true
+      host:
+        description: "Its address, for example blog.appliedintelligent.com (new site: required)"
+        type: string
+      image:
+        description: "Link to a public Docker image, with a tag or digest (new site: required)"
+        type: string
+      port:
+        description: "The port the program listens on (empty: what the image declares)"
+        type: string
+      health:
+        description: "A page that answers while it is well (empty: /)"
+        type: string
+      memory:
+        description: "Its memory limit, 32m to 512m (empty: 256m)"
+        type: string
+      more:
+        description: "YAML: {settings: {TZ: Europe/Berlin}, writable: [/data], wait: 120, accept: [{id: CVE-..., reason: ...}]}"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-prepare
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: checks
+
+      # Inputs are environment variables, never part of the command.
+      - name: Pin and check the image, and write the entry
+        env:
+          SITE_NAME: ${{ inputs.name }}
+          SITE_HOST: ${{ inputs.host }}
+          SITE_IMAGE: ${{ inputs.image }}
+          SITE_PORT: ${{ inputs.port }}
+          SITE_HEALTH: ${{ inputs.health }}
+          SITE_MEMORY: ${{ inputs.memory }}
+          SITE_MORE: ${{ inputs.more }}
+        run: |
+          export SITE_MESSAGE="$RUNNER_TEMP/message"
+          python3 scripts/site_prepare.py
+
+      # The only step with a token. The name was checked above: letters, digits and - only.
+      - name: Push the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_NAME: ${{ inputs.name }}
+        run: |
+          branch="sites/${SITE_NAME// /}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet --create "$branch"
+          git add environments/prod/sites.yml
+          git commit --quiet --cleanup=verbatim --file "$RUNNER_TEMP/message"
+          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
+            push --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$branch"
+          {
+            echo "### Open the pull request"
+            echo
+            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+            echo
+            cat "$RUNNER_TEMP/message"
+          } >> "$GITHUB_STEP_SUMMARY"

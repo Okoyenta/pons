@@ -1,0 +1,95 @@
+# The new version in the free slot (sites_slot). Any failure here leaves the live one untouched.
+- name: Read the memory left on the server
+  ansible.builtin.slurp:
+    src: /proc/meminfo
+  register: sites_meminfo
+
+- name: Refuse {{ sites_site.name }} without the memory to run it
+  ansible.builtin.assert:
+    that: sites_available | int >= (sites_site.memory | regex_replace('m$', '') | int) + sites_spare_megabytes
+    fail_msg: >-
+      {{ sites_available }} MB of memory are available, less than its {{ sites_site.memory }} and
+      {{ sites_spare_megabytes }} MB to spare: nothing was started (runbook site-memory-full)
+    quiet: true
+  vars:
+    sites_available: >-
+      {{ (sites_meminfo.content | b64decode | regex_search('MemAvailable:\s+([0-9]+)', '\1') | first | int) // 1024 }}
+  when: not ansible_check_mode
+
+- name: Make the folder of {{ sites_site.name }}
+  ansible.builtin.file:
+    path: "{{ sites_folder }}/{{ sites_site.name }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Write the Compose file of {{ sites_site.name }}
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ sites_folder }}/{{ sites_site.name }}/{{ sites_slot }}.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: Start {{ sites_site.name }} and wait until it answers
+  when: not ansible_check_mode
+  block:
+    - name: Fetch the image of {{ sites_site.name }}
+      community.docker.docker_image_pull:
+        name: "{{ sites_site.image }}"
+        platform: linux/arm64
+
+    - name: Read the image of {{ sites_site.name }}
+      community.docker.docker_image_info:
+        name: "{{ sites_site.image }}"
+      register: sites_image
+
+    - name: Refuse an image {{ sites_site.name }} cannot run
+      ansible.builtin.assert:
+        that:
+          - sites_image.images | length == 1
+          - sites_image.images[0].Architecture == 'arm64'
+          # A declared volume would silently get one on the disk, with no limit (research.md R7).
+          - sites_volumes | difference(sites_site.writable + ['/tmp']) | length == 0
+        fail_msg: >-
+          its image is for {{ sites_image.images[0].Architecture | default('an unknown processor') }} (arm64 is needed) and
+          declares the volumes {{ sites_volumes | join(', ') or 'none' }}, which must be in writable; nothing was started
+        quiet: true
+      vars:
+        sites_volumes: "{{ (sites_image.images[0].Config.Volumes | default({}, true)).keys() | list }}"
+
+    - name: Clear what an interrupted run left in the slot
+      community.docker.docker_container:
+        name: "{{ sites_site.project }}-{{ sites_slot }}-1"
+        state: absent
+
+    # The live slot's container belongs to the same project but not to this file: Compose leaves it alone.
+    - name: Start the container of {{ sites_site.name }}
+      community.docker.docker_compose_v2:
+        project_src: "{{ sites_folder }}/{{ sites_site.name }}"
+        files: ["{{ sites_slot }}.yml"]
+        state: present
+        pull: never
+        remove_orphans: false
+
+    # Asked from the server: many images hold no tool to ask with (research.md R5).
+    - name: Wait until {{ sites_site.name }} answers
+      ansible.builtin.uri:
+        url: http://127.0.0.1:{{ sites_site.ports[sites_slot] }}{{ sites_site.health }}
+        headers:
+          Host: "{{ sites_site.host }}"
+        follow_redirects: none
+        timeout: 5
+      register: sites_answer
+      until: 200 <= sites_answer.status < 400
+      retries: "{{ [sites_site.wait // sites_health_delay, 1] | max }}"
+      delay: "{{ sites_health_delay }}"
+      failed_when: false
+
+    - name: Stop if {{ sites_site.name }} never answered
+      ansible.builtin.fail:
+        msg: >-
+          {{ sites_site.health }} answered {{ sites_answer.status if sites_answer.status > 0 else 'nothing' }} after
+          {{ sites_site.wait }} seconds, not a success; see its log in Grafana (project {{ sites_site.project }})
+      when: not 200 <= sites_answer.status < 400

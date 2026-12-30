@@ -1,0 +1,11 @@
+# sites-uat-update.yml without uat-web.
+sites:
+  uat-bin:
+    host: uat-bin.appliedintelligent.com
+    on: app
+    image: docker.io/mccutchen/go-httpbin@sha256:873b4fdb27fe7cc66fa12cb9362574e1b0bf31df7ca8a71b2502988327a0b8a4
+    slot: 1
+    port: 8080
+    health: /status/200
+    memory: 64m
+    settings: { MAX_BODY_SIZE: "300000000", NOTE: "costs $5 \"or\" more" }

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Written by pons (spec 009, research.md R5). Whether each hosted site answers its health page, for SiteUnhealthy: 1 when
+# it does not, 0 when it does. Asked from the server, because many images hold no tool to ask with.
+# Each file of the list folder is one site, named as its Compose project: port, host and path.
+set -eu
+list="${PONS_SITES_LIST:-/etc/pons/sites}"
+folder="${PONS_METRICS_FOLDER:-/var/lib/pons/metrics}"
+tmp="$(mktemp "$folder/.site-health.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+{
+  echo '# HELP pons_site_unhealthy 1 while a hosted site does not answer its health page.'
+  echo '# TYPE pons_site_unhealthy gauge'
+  for file in "$list"/*; do
+    [ -f "$file" ] || continue
+    read -r port host path < "$file" || continue
+    code="$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' --header "Host: $host" \
+      "http://127.0.0.1:$port$path" || true)"
+    case "$code" in 2?? | 3??) bad=0 ;; *) bad=1 ;; esac
+    # A site removed while it was asked is no longer watched.
+    [ -f "$file" ] || continue
+    printf 'pons_site_unhealthy{project="%s"} %d\n' "$(basename "$file")" "$bad"
+  done
+} > "$tmp"
+chmod 0644 "$tmp"
+mv "$tmp" "$folder/site-health.prom"
