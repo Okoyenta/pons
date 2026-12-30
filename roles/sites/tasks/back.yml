@@ -1,6 +1,6 @@
 # The new version failed. The old one never stopped: it keeps or gets back its route, exactly as it was. A site that is
 # new leaves nothing. Its health list and expected list were not changed yet (finish.yml does that).
-- name: Put the old route of {{ sites_site.name }} back
+- name: Put back the old route of {{ sites_site.name }}
   ansible.builtin.copy:
     content: "{{ sites_route.content | b64decode }}"
     dest: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
@@ -10,7 +10,7 @@
   register: sites_route_back
   when: sites_live != ''
 
-- name: Remove the route of {{ sites_site.name }}, which had none before
+- name: Remove the first route of {{ sites_site.name }}
   ansible.builtin.file:
     path: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
     state: absent
@@ -33,7 +33,7 @@
     path: "{{ sites_folder }}/{{ sites_site.name }}{{ '/' ~ sites_next ~ '.yml' if sites_live != '' else '' }}"
     state: absent
 
-- name: Remove the network of {{ sites_site.name }}, which never ran
+- name: Remove the unused network of {{ sites_site.name }}
   community.docker.docker_network:
     name: "{{ sites_site.project }}"
     state: absent

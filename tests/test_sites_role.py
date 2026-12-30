@@ -128,6 +128,7 @@ class Role(unittest.TestCase):
 
     def stand_ins(self):
         (self.folder / "docker.json").write_text('{"containers": {}, "images": [], "networks": []}', encoding="utf-8")
+        (self.folder / "ansible.cfg").write_text("[defaults]\n", encoding="utf-8")
         for name in ("bin", "caddy", "metrics", "units", "sbin"):
             (self.folder / name).mkdir()
         for name, text in (("systemctl", SYSTEMCTL), ("nft", NFT), ("caddy", CADDY)):
@@ -216,7 +217,7 @@ class Role(unittest.TestCase):
             "PATH": f"{self.folder / 'bin'}:{os.environ['PATH']}",
             "ANSIBLE_COLLECTIONS_PATH": str(self.folder / "collections"),
             "ANSIBLE_ROLES_PATH": str(self.folder / "roles"),
-            "ANSIBLE_CONFIG": "/dev/null",
+            "ANSIBLE_CONFIG": str(self.folder / "ansible.cfg"),
             "ANSIBLE_NOCOLOR": "1",
         }
         command = ["ansible-playbook", "--inventory", "localhost,", str(self.folder / "play.yml"), *options]

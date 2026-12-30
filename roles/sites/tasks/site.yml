@@ -18,7 +18,7 @@
       {{ (sites_route.content | default('') | b64decode
           | regex_search('reverse_proxy 127\.0\.0\.1:([0-9]+)', '\1') | default(['0'], true) | first) | int }}
 
-- name: Stop if the slot of {{ sites_site.name }} was changed
+- name: Stop on a changed slot for {{ sites_site.name }}
   ansible.builtin.assert:
     that: sites_live_port | int in [0, sites_site.ports.a, sites_site.ports.b]
     fail_msg: >-
@@ -31,7 +31,7 @@
     sites_live: >-
       {{ {sites_site.ports.a: 'a', sites_site.ports.b: 'b'}[sites_live_port | int] | default('') }}
 
-- name: Know whether {{ sites_site.name }} runs as the file says
+- name: Compare what runs with the file for {{ sites_site.name }}
   ansible.builtin.set_fact:
     sites_same: >-
       {{ sites_live != ''
@@ -45,9 +45,9 @@
   vars:
     sites_live_container: "{{ sites_containers.results[1 if sites_live == 'b' else 0] }}"
 
-- name: Bring {{ sites_site.name }} to what the file says
+- name: Apply the file to {{ sites_site.name }}
   block:
-    - name: Start the new version of {{ sites_site.name }} beside the old one
+    - name: Start beside the old version of {{ sites_site.name }}
       ansible.builtin.include_tasks: start.yml
       vars:
         sites_slot: "{{ sites_next }}"
@@ -59,15 +59,15 @@
       vars:
         sites_slot: "{{ sites_live if sites_same else sites_next }}"
 
-    - name: Ask {{ sites_site.name }} as a visitor
+    - name: Ask as a visitor for {{ sites_site.name }}
       ansible.builtin.include_tasks: smoke.yml
       when: not sites_same and not ansible_check_mode
 
-    - name: Know that {{ sites_site.name }} is well
+    - name: Note the success of {{ sites_site.name }}
       ansible.builtin.set_fact:
         sites_well: true
   rescue:
-    - name: Note why {{ sites_site.name }} failed
+    - name: Note the failure of {{ sites_site.name }}
       ansible.builtin.set_fact:
         sites_well: false
         sites_failed: >-

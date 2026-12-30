@@ -135,7 +135,8 @@
 
         - name: Know when every container started
           ansible.builtin.shell:
-            cmd: "docker ps --quiet | xargs docker inspect --format '{% raw %}{{.Name}} {{.State.StartedAt}}{% endraw %}' | sort"
+            cmd: "{% raw %}set -o pipefail; docker ps --quiet | xargs docker inspect --format '{{.Name}} {{.State.StartedAt}}' | sort{% endraw %}"
+            executable: /bin/bash
           register: uat_before
           changed_when: false
 
@@ -160,7 +161,8 @@
 
         - name: Read when every container started now
           ansible.builtin.shell:
-            cmd: "docker ps --quiet | xargs docker inspect --format '{% raw %}{{.Name}} {{.State.StartedAt}}{% endraw %}' | sort"
+            cmd: "{% raw %}set -o pipefail; docker ps --quiet | xargs docker inspect --format '{{.Name}} {{.State.StartedAt}}' | sort{% endraw %}"
+            executable: /bin/bash
           register: uat_later
           changed_when: false
 
@@ -222,7 +224,8 @@
 
         - name: Count the answers
           ansible.builtin.shell:
-            cmd: sort /run/pons-uat-answers | uniq --count; rm /run/pons-uat-answers
+            cmd: set -o pipefail; sort /run/pons-uat-answers | uniq --count; rm /run/pons-uat-answers
+            executable: /bin/bash
           register: uat_answers
           changed_when: true
 

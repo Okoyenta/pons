@@ -1,6 +1,6 @@
 # The route names sites_slot. Watch it, and stop what the other slot (sites_other) still runs.
 # For ServiceDown and SiteUnhealthy. After the switch, so that neither watches a container that is not live yet.
-- name: Expect {{ sites_site.name }} to run
+- name: Expect the container of {{ sites_site.name }}
   ansible.builtin.template:
     src: expected.prom.j2
     dest: "{{ sites_metrics_folder }}/{{ sites_site.project }}.prom"
@@ -16,7 +16,7 @@
     group: root
     mode: "0644"
 
-- name: Let the old version of {{ sites_site.name }} finish its answers
+- name: Let running answers finish for {{ sites_site.name }}
   ansible.builtin.wait_for:
     timeout: "{{ sites_drain }}"
   when: not sites_same and sites_live != '' and not ansible_check_mode

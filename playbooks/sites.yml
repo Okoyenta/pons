@@ -49,11 +49,21 @@
              | map('join', ' at ') | list or ['no hosted site'] }}
 
 - name: Run the hosted sites
-  hosts: "{{ 'role_uat' if target == 'uat' else 'role_app' }}"
+  hosts: "{{ 'role_uat' if target | default('') == 'uat' else 'role_app' }}"
   gather_facts: true
   become: true
   any_errors_fatal: true
   vars:
     sites_plan: "{{ hostvars['localhost'].sites_plan }}"
+  pre_tasks:
+    # In production the monitoring role makes it; uat has no monitoring.
+    - name: Make the metrics folder on uat
+      ansible.builtin.file:
+        path: /var/lib/pons/metrics
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when: target == 'uat'
   roles:
     - sites

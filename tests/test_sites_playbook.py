@@ -119,14 +119,14 @@ class Order(unittest.TestCase):
         self.assertEqual(steps[-1]["when"], "sites_well")
 
     def test_memory_is_checked_before_anything_starts(self):
-        self.assertEqual(names("start.yml")[1], "Refuse {{ sites_site.name }} without the memory to run it")
+        self.assertEqual(names("start.yml")[1], "Refuse without enough free memory for {{ sites_site.name }}")
 
     def test_a_route_is_checked_before_the_proxy_reads_it(self):
         block = tasks("route.yml")[0]
         done = [task["name"] for task in block["block"]]
         self.assertLess(done.index("Check the proxy's whole configuration"), len(done) - 1)
         self.assertIn("Reload the proxy", done[-1])
-        self.assertIn("Put the old route", block["rescue"][0]["name"])
+        self.assertIn("Put back the old route", block["rescue"][0]["name"])
 
     def test_removal_ends_the_watch_then_the_route_then_the_container(self):
         steps = names("remove.yml")
@@ -170,7 +170,7 @@ class Playbook(unittest.TestCase):
         self.assertEqual(self.plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
         for play in self.plays[1:]:
             self.assertIs(play["any_errors_fatal"], True)
-        self.assertEqual(self.plays[-1]["hosts"], "{{ 'role_uat' if target == 'uat' else 'role_app' }}")
+        self.assertEqual(self.plays[-1]["hosts"], "{{ 'role_uat' if target | default('') == 'uat' else 'role_app' }}")
 
     def test_only_uat_reads_another_file(self):
         rules = self.plays[1]["tasks"][0]["ansible.builtin.assert"]["that"]

@@ -1,13 +1,12 @@
 # Every minute, whether each site answers, for SiteUnhealthy (research.md R5). With no site, nothing of it runs.
-# The metrics folder is the monitoring role's; uat has no monitoring.
-- name: Make the folders of the sites, the health list and the metrics
+- name: Make the folders of the sites and of the health list
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
-  loop: ["{{ sites_folder }}", "{{ sites_health_folder }}", "{{ sites_metrics_folder }}"]
+  loop: ["{{ sites_folder }}", "{{ sites_health_folder }}"]
 
 - name: Write the health script
   ansible.builtin.copy:

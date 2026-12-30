@@ -80,6 +80,7 @@ jobs:
           git switch --quiet --create "$branch"
           git add environments/prod/sites.yml
           git commit --quiet --cleanup=verbatim --file "$RUNNER_TEMP/message"
+          # shellcheck disable=SC2016 # Git's own shell fills in the token, so that it is in no command line.
           git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
             push --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$branch"
           {
