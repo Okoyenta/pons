@@ -17,6 +17,7 @@ import sites
 
 ROLE = ROOT / "roles/sites"
 PLAYBOOK = ROOT / "playbooks/sites.yml"
+DRILLS = ROOT / "playbooks/sites-drill.yml"
 WORKFLOW = ROOT / ".github/workflows/sites.yml"
 PREPARE = ROOT / ".github/workflows/site-prepare.yml"
 REHEARSALS = sorted((ROOT / "tests/data").glob("sites-uat*.yml"))
@@ -183,6 +184,39 @@ class Playbook(unittest.TestCase):
             self.assertNotRegex(other, pattern)
 
 
+class Drills(unittest.TestCase):
+    def setUp(self):
+        self.plays = yaml.safe_load(DRILLS.read_text(encoding="utf-8"))
+        self.tasks = self.plays[1]["tasks"]
+
+    def test_the_server_list_first_and_every_failure_stops(self):
+        self.assertEqual(self.plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
+        self.assertIs(self.plays[1]["any_errors_fatal"], True)
+
+    def test_the_workflow_offers_the_playbook_s_drills(self):
+        workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+        offered = workflow[True]["workflow_dispatch"]["inputs"]["drill"]["options"]
+        rules = self.tasks[0]["ansible.builtin.assert"]["that"]
+        self.assertEqual(rules[0], "target == 'staging'")
+        self.assertEqual(rules[1], f"drill in {offered[1:]}")
+        self.assertEqual(offered[0], "none")
+
+    def test_only_the_stand_in_is_broken(self):
+        self.assertEqual(self.plays[1]["vars"]["drill_site"], "stand-in")
+        self.assertIn("drill_site in drill_sites", self.tasks[3]["ansible.builtin.assert"]["that"])
+        text = DRILLS.read_text(encoding="utf-8")
+        for command in re.findall(r"docker (?:pause|unpause) (.*?)(?: &&|\n)", text):
+            self.assertEqual(command, "{{ drill_sites[drill_site] }}")
+        self.assertNotRegex(text, r"docker (rm|stop|kill|restart|exec)")
+
+    def test_a_paused_site_answers_again_whatever_happens(self):
+        block = next(task for task in self.tasks if task["name"] == "Make the stand-in unhealthy")
+        # The server's own reminder is set before the pause, and the run lets it answer after a failure too.
+        self.assertIn("--on-active=20min", block["block"][0]["ansible.builtin.command"]["argv"])
+        self.assertIn("docker pause", block["block"][1]["ansible.builtin.shell"]["cmd"])
+        self.assertIn("docker unpause", block["always"][0]["ansible.builtin.shell"]["cmd"])
+
+
 class Workflows(unittest.TestCase):
     def test_a_merge_of_the_sites_file_deploys_main(self):
         workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
@@ -193,8 +227,16 @@ class Workflows(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", job["if"])
         self.assertEqual(job["steps"][0]["with"]["ref"], "main")
 
+    def test_a_drill_never_deploys_and_a_deploy_never_drills(self):
+        jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        self.assertEqual(set(jobs), {"sites", "drill"})
+        self.assertTrue(jobs["sites"]["if"].endswith("(inputs.drill || 'none') == 'none'"))
+        self.assertTrue(jobs["drill"]["if"].endswith("(inputs.drill || 'none') != 'none'"))
+        self.assertNotIn("playbooks/sites.yml", str(jobs["drill"]))
+        self.assertNotIn("${{", jobs["drill"]["steps"][-1]["run"])
+
     def test_it_opens_no_app_secret(self):
-        for path in (WORKFLOW, PLAYBOOK):
+        for path in (WORKFLOW, PLAYBOOK, DRILLS):
             self.assertNotIn("SOPS_AGE_KEY", path.read_text(encoding="utf-8"))
         self.assertNotIn("sops", PLAYBOOK.read_text(encoding="utf-8"))
 

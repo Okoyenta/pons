@@ -1,0 +1,317 @@
+# Drills for hosted sites in production (spec 009, quickstart.md step 2.7 and 2.8), started by hand from the sites
+# workflow. They break or watch one site only, the stand-in, which exists for nothing else; a drill is refused while it is
+# not online. Runbook: site-drill. Every refusal has a control that must work.
+#
+# memory:      send the stand-in more than its memory holds; only it is restarted, and it answers within a minute
+# connections: what the stand-in reaches (the internet) and does not (anything of ours)
+# pause:       keep the stand-in from answering until SiteUnhealthy fires, then let it answer until the alert clears
+# watch:       ask every site steadily from now on, at most an hour, while deploys change or remove the stand-in
+# watched:     stop asking and count the answers
+- name: Check the server list
+  ansible.builtin.import_playbook: expected-servers.yml
+
+- name: Drill the stand-in site
+  hosts: role_app
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  vars:
+    drill_site: stand-in
+    drill_host: stand-in.appliedintelligent.com
+    drill_workers: "{{ groups['role_workers'] | first }}"
+    drill_alert: ALERTS{alertname="SiteUnhealthy",project="site-stand-in",alertstate="firing"}
+    drill_started: >-
+      set -o pipefail; docker ps --quiet
+      | xargs docker inspect --format '{% raw %}{{.Name}} {{.State.StartedAt}}{% endraw %}' | sort
+  tasks:
+    - name: Refuse any other target or drill
+      ansible.builtin.assert:
+        that:
+          - target == 'staging'
+          - drill in ['memory', 'connections', 'pause', 'watch', 'watched']
+        fail_msg: "target staging only, and one of the drills at the top of playbooks/sites-drill.yml"
+        quiet: true
+
+    - name: Find the running sites
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail; docker ps --filter label=pons.site
+          --format '{% raw %}{{.Label "pons.site"}} {{.Names}}{% endraw %}' | sort
+        executable: /bin/bash
+      register: drill_running
+      changed_when: false
+
+    - name: Know them by name
+      ansible.builtin.set_fact:
+        drill_sites: "{{ dict(drill_running.stdout_lines | map('split', ' ')) }}"
+
+    - name: Refuse to go on without the stand-in and a second site
+      ansible.builtin.assert:
+        that:
+          - drill_site in drill_sites
+          - drill_sites | length > 1
+        fail_msg: The site stand-in is not online, or it is the only one. See the runbook entry site-drill
+        quiet: true
+      # After its removal, the watch is still to be counted.
+      when: drill != 'watched'
+
+    - name: Pass the memory limit
+      when: drill == 'memory'
+      block:
+        - name: Know when every container started
+          ansible.builtin.shell:
+            cmd: "{{ drill_started }}"
+            executable: /bin/bash
+          register: drill_before
+          changed_when: false
+
+        - name: Send the stand-in more than its memory holds, and time its return
+          ansible.builtin.shell:
+            cmd: |
+              set -uo pipefail
+              ask() { curl --silent --output /dev/null --write-out '%{http_code}' --header 'Host: {{ drill_host }}' "$@"; }
+              head --bytes 300000000 /dev/zero | ask --max-time 60 --upload-file - http://127.0.0.1/put > /dev/null
+              broken="$(date +%s)"
+              while [ "$(ask --max-time 2 http://127.0.0.1/status/200)" != 200 ]; do
+                [ $(($(date +%s) - broken)) -lt 120 ] || break
+                sleep 0.5
+              done
+              echo $(($(date +%s) - broken))
+            executable: /bin/bash
+          register: drill_back
+          changed_when: true
+
+        - name: Read when every container started now
+          ansible.builtin.shell:
+            cmd: "{{ drill_started }}"
+            executable: /bin/bash
+          register: drill_after
+          changed_when: false
+
+        - name: Only the stand-in was restarted, and it was back within a minute
+          ansible.builtin.assert:
+            that:
+              - >-
+                drill_after.stdout_lines | difference(drill_before.stdout_lines) | map('split', ' ') | map('first') | list
+                == ['/' ~ drill_sites[drill_site]]
+              - drill_after.stdout_lines | length == drill_before.stdout_lines | length
+              - drill_back.stdout | int <= 60
+            success_msg: "Back after {{ drill_back.stdout }} seconds; {{ drill_after.stdout_lines | length - 1 }} others untouched"
+            fail_msg: "{{ drill_back.stdout }} seconds. Before:\n{{ drill_before.stdout }}\nAfter:\n{{ drill_after.stdout }}"
+
+    - name: Try connections from inside
+      when: drill == 'connections'
+      block:
+        - name: Read the stand-in and another site
+          community.docker.docker_container_info:
+            name: "{{ item }}"
+          loop:
+            - "{{ drill_sites[drill_site] }}"
+            - "{{ (drill_sites | dict2items | rejectattr('key', 'equalto', drill_site) | first).value }}"
+          loop_control:
+            label: "{{ item }}"
+          register: drill_containers
+
+        - name: Know what a site must not reach
+          ansible.builtin.set_fact:
+            drill_pid: "{{ drill_containers.results[0].container.State.Pid }}"
+            drill_ours:
+              - { what: this server's login, host: "{{ server_private_ips.app }}", port: 22 }
+              - { what: the other server's login, host: "{{ server_private_ips.workers }}", port: 22 }
+              - { what: the AI database, host: "{{ server_private_ips.workers }}", port: 5432 }
+              - { what: prod's cache, host: "{{ server_private_ips.workers }}", port: "{{ cache_stores.prod.port }}" }
+              - { what: staging's cache, host: "{{ server_private_ips.workers }}", port: "{{ cache_stores.staging.port }}" }
+              - { what: the metrics receiver, host: "{{ server_private_ips.workers }}", port: "{{ monitoring_receiver_ports.metrics }}" }
+              - { what: the MySQL database, host: "{{ mysql_address }}", port: "{{ mysql_port }}" }
+              - what: another site's container
+                host: "{{ (drill_containers.results[1].container.NetworkSettings.Networks | dict2items | first).value.IPAddress }}"
+                port: "{{ (drill_containers.results[1].container.NetworkSettings.Ports | dict2items | first).key | split('/') | first }}"
+              - { what: the cloud identity, host: 169.254.169.254, port: 80 }
+
+        - name: "Control: the server itself reaches each of them"
+          ansible.builtin.wait_for:
+            host: "{{ item.host }}"
+            port: "{{ item.port | int }}"
+            timeout: 10
+          loop: "{{ drill_ours }}"
+          loop_control:
+            label: "{{ item.what }}"
+
+        # The image holds no tool to connect with, so the server's own run inside the stand-in's network.
+        - name: "Control: the stand-in reaches the internet"
+          ansible.builtin.command:
+            argv:
+              [timeout, "10", nsenter, --net, --target, "{{ drill_pid }}", /bin/bash, -c, ": < /dev/tcp/1.1.1.1/443"]
+          register: drill_internet
+          until: drill_internet.rc == 0
+          retries: 3
+          delay: 5
+          changed_when: false
+
+        - name: The stand-in reaches none of them
+          ansible.builtin.command:
+            argv:
+              - timeout
+              - "5"
+              - nsenter
+              - --net
+              - --target
+              - "{{ drill_pid }}"
+              - /bin/bash
+              - -c
+              - ": < /dev/tcp/{{ item.host }}/{{ item.port }}"
+          register: drill_refused
+          changed_when: false
+          failed_when: drill_refused.rc == 0
+          loop: "{{ drill_ours }}"
+          loop_control:
+            label: "{{ item.what }}"
+
+    - name: Make the stand-in unhealthy
+      when: drill == 'pause'
+      block:
+        # First, so that the server ends the drill itself if this run dies.
+        - name: Have the server let it answer again in 20 minutes, whatever happens here
+          ansible.builtin.command:
+            argv:
+              - systemd-run
+              - --collect
+              - --unit=pons-site-drill
+              - --on-active=20min
+              - docker
+              - unpause
+              - "{{ drill_sites[drill_site] }}"
+          changed_when: true
+
+        - name: Keep it from answering
+          ansible.builtin.shell:
+            cmd: docker pause {{ drill_sites[drill_site] }} && date --utc +%T
+          register: drill_paused
+          changed_when: true
+
+        - name: SiteUnhealthy fires within 10 minutes
+          ansible.builtin.uri:
+            url: http://127.0.0.1:9090/api/v1/query?query={{ drill_alert | urlencode }}
+          register: drill_firing
+          until: drill_firing.json.data.result | default([]) | length == 1
+          retries: 40
+          delay: 15
+          delegate_to: "{{ drill_workers }}"
+
+        - name: Note when
+          ansible.builtin.command: date --utc +%T
+          register: drill_fired
+          changed_when: false
+      always:
+        - name: Let it answer again, and forget the server's own reminder
+          ansible.builtin.shell:
+            cmd: |
+              docker unpause {{ drill_sites[drill_site] }}
+              systemctl stop pons-site-drill.timer
+              date --utc +%T
+          register: drill_resumed
+          changed_when: true
+
+    - name: See the alert clear
+      when: drill == 'pause'
+      block:
+        - name: SiteUnhealthy ends within 5 minutes
+          ansible.builtin.uri:
+            url: http://127.0.0.1:9090/api/v1/query?query={{ drill_alert | urlencode }}
+          register: drill_clear
+          until: drill_clear.json.data.result | default(['unknown']) | length == 0
+          retries: 20
+          delay: 15
+          delegate_to: "{{ drill_workers }}"
+
+        - name: Note when
+          ansible.builtin.command: date --utc +%T
+          register: drill_cleared
+          changed_when: false
+
+        - name: Show the times to compare with the mails
+          ansible.builtin.debug:
+            msg: >-
+              Paused {{ drill_paused.stdout }}, firing by {{ drill_fired.stdout }}, answering again
+              {{ drill_resumed.stdout_lines | last }}, cleared by {{ drill_cleared.stdout }} (UTC)
+
+    - name: Start asking every site
+      when: drill == 'watch'
+      block:
+        # A file, because systemd-run would fill in the $ of a command itself. One line per site: name and address.
+        - name: Write what asks
+          ansible.builtin.copy:
+            content: |
+              #!/bin/bash
+              while :; do
+                while read -r port host path && read -r site; do
+                  code="$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' \
+                    --header "Host: $host" "http://127.0.0.1$path")"
+                  echo "$site $code"
+                done < /run/pons-site-watch.sites
+                sleep 0.2
+              done > /run/pons-site-answers
+            dest: /run/pons-site-watch
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: List the sites as they are now
+          ansible.builtin.shell:
+            cmd: |
+              set -eu
+              for file in /etc/pons/sites/site-*; do
+                cat "$file"; echo "${file#/etc/pons/sites/site-}"
+              done > /run/pons-site-watch.sites
+          changed_when: true
+
+        - name: Start it
+          ansible.builtin.command:
+            argv:
+              - systemd-run
+              - --collect
+              - --unit=pons-site-watch
+              - --property=RuntimeMaxSec=3600
+              - /bin/bash
+              - /run/pons-site-watch
+          changed_when: true
+
+    - name: Stop asking, and count the answers
+      when: drill == 'watched'
+      block:
+        - name: Still asking
+          ansible.builtin.command:
+            argv: [systemctl, is-active, pons-site-watch]
+          changed_when: false
+
+        - name: Stop asking
+          ansible.builtin.command:
+            argv: [systemctl, stop, pons-site-watch]
+          changed_when: true
+
+        # Runs of the same answer, in order: a removed stand-in shows 200 and then 404, and nothing between or after.
+        - name: Count the answers
+          ansible.builtin.shell:
+            cmd: |
+              set -o pipefail
+              sort --stable --key=1,1 /run/pons-site-answers | uniq --count | sed 's/^ *//'
+              rm /run/pons-site-answers /run/pons-site-watch /run/pons-site-watch.sites
+            executable: /bin/bash
+          register: drill_answers
+          changed_when: true
+
+        - name: Show them
+          ansible.builtin.debug:
+            msg: "{{ drill_answers.stdout_lines }}"
+
+        - name: Every answer was a success, until the stand-in was removed
+          ansible.builtin.assert:
+            that:
+              - drill_answers.stdout_lines | reject('search', ' ' ~ drill_site ~ ' ') | reject('search', ' 200$') | list == []
+              - drill_answers.stdout_lines | reject('search', ' ' ~ drill_site ~ ' ') | list | length > 0
+              - >-
+                drill_answers.stdout_lines | select('search', ' ' ~ drill_site ~ ' ') | map('split', ' ') | map('last') | list
+                == (['200'] if drill_site in drill_sites else ['200', '404'])
+              - drill_answers.stdout_lines | map('split', ' ') | map('first') | map('int') | min > 50
+            fail_msg: "{{ drill_answers.stdout }}"
+            quiet: true

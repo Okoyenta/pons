@@ -925,6 +925,22 @@ says. A changed `slot` is refused: it stays for as long as the site exists.
 Delete the site's lines from `environments/prod/sites.yml` in a pull request (`sites: {}` if it was the last) and merge
 it. Its route, container, network, image and files go; the address then shows the not-found page. Nothing is kept.
 
+## site-drill
+
+The drills of `playbooks/sites-drill.yml`, to prove again that one hosted site cannot harm the rest and that you are told
+when it breaks. They need a site named `stand-in`, which exists for nothing else, beside at least one real site.
+
+1. `site-prepare`: name `stand-in`, host `stand-in.appliedintelligent.com`, image `mccutchen/go-httpbin` with a version
+   tag, health `/status/200`, memory `64m`, more `{settings: {MAX_BODY_SIZE: "400000000"}}`. Merge its pull request.
+2. The `sites` workflow by hand with `drill`, one at a time:
+   - `memory`: it passes its memory limit; only it restarts, within a minute.
+   - `connections`: from inside it, the internet answers and nothing of ours does.
+   - `pause`: it stops answering until `SiteUnhealthy` fires, about 7 minutes; two mails, the second when it is over. The
+     server lets it answer again after 20 minutes if the run dies.
+   - `watch`, then a change of the sites file, then `watched`: no request failed meanwhile. It stops by itself after an
+     hour.
+3. `site-remove` for `stand-in`.
+
 ## site-unhealthy
 
 `SiteUnhealthy`: a hosted site has not answered its `health` page for 5 minutes. Only that site is affected. Many hosted

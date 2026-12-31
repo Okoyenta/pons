@@ -25,8 +25,8 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 
 ## Phase 1: Setup
 
-- [ ] T001 Commit `specs/009-hosted-sites/` on branch `009-hosted-sites`, update `brainstorm/09-brainstorm-hosted-sites.md` with the owner's answers of 2026-12-30, and open PR 0 "Plan hosted sites (no server changes)"; merge after review **(owner)**
-- [ ] T002 Open PR 1 "Let a merge of the sites file deploy hosted sites (constitution 1.3.0, no server changes)": amendments 1 and 3 of plan.md in `.specify/memory/constitution.md`, with their reason; merge **(owner)**
+- [X] T001 Commit `specs/009-hosted-sites/` on branch `009-hosted-sites`, update `brainstorm/09-brainstorm-hosted-sites.md` with the owner's answers of 2026-12-30, and open PR 0 "Plan hosted sites (no server changes)"; merge after review **(owner)**
+- [X] T002 Open PR 1 "Let a merge of the sites file deploy hosted sites (constitution 1.3.0, no server changes)": amendments 1 and 3 of plan.md in `.specify/memory/constitution.md`, with their reason; merge **(owner)**
 - [X] T003 [P] Choose the test images and note their arm64 digests in `specs/009-hosted-sites/research.md`: a common web server that starts as root (V4, V5), and a stand-in whose main process itself grows when asked over HTTP, configured by plain settings only (V2, V6; first candidate `mccutchen/go-httpbin`)
 - [X] T004 [P] Try `docker buildx imagetools inspect` on public images without a login, and record in `specs/009-hosted-sites/research.md` how it gives digest, platforms and layer sizes (V11)
 
@@ -135,11 +135,11 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 - [X] T044 [P] Update the memory budget in `pons Infrastructure Repository Build Guide.md`: hosted sites 1 GB on `app`, 85% planned, 93% during an update
 - [X] T045 Add `playbooks/sites.yml` and `scripts/site_answers.py` to `scripts/compare.sh`, so that `drift` reports a difference and a name terra has taken (FR-029); tests in `tests/test_compare.py`
 - [X] T046 Run `scripts/checks.sh`; mark PR 2 ready, with its rollback in the description (`docs/runbook.md`)
-- [ ] T047 Create uat in terra, run `server` for `uat` from the branch, and record V1 to V6 in `docs/proofs/0009-hosted-sites.md`; destroy uat **(owner)**
-- [ ] T048 Save the baseline of every existing address with terra's `scripts/address-baseline.sh`; merge PR 2; run `server` and then `monitoring` for `prod`; compare the baseline and ask 10 unused names; record in `docs/proofs/0009-hosted-sites.md` (SC-005, SC-011) **(owner)**
-- [ ] T049 Put the first site online with `site-prepare`, timed; run `sites` again: 0 changes; record in `docs/proofs/0009-hosted-sites.md` (SC-002, SC-009) **(owner)**
-- [ ] T050 Run each refusal of quickstart step 2.6 and record its reason in `docs/proofs/0009-hosted-sites.md` (SC-004)
-- [ ] T051 Add a stand-in site and `playbooks/sites-drill.yml`, started by an input of `.github/workflows/sites.yml` that accepts only the stand-in's name: memory, connections, pause (quickstart step 2.7)
+- [X] T047 Create uat in terra, run `server` for `uat` from the branch, and record V1 to V6 in `docs/proofs/0009-hosted-sites.md`; destroy uat **(owner)**
+- [X] T048 Save the baseline of every existing address with terra's `scripts/address-baseline.sh`; merge PR 2; run `server` and then `monitoring` for `prod`; compare the baseline and ask 10 unused names; record in `docs/proofs/0009-hosted-sites.md` (SC-005, SC-011) **(owner)**
+- [X] T049 Put the first site online with `site-prepare`, timed; run `sites` again: 0 changes; record in `docs/proofs/0009-hosted-sites.md` (SC-002, SC-009) **(owner)**
+- [X] T050 Run each refusal of quickstart step 2.6 and record its reason in `docs/proofs/0009-hosted-sites.md` (SC-004)
+- [X] T051 Add a stand-in site and `playbooks/sites-drill.yml`, started by an input of `.github/workflows/sites.yml` that accepts only the stand-in's name: memory, connections, pause (quickstart step 2.7)
 - [ ] T052 Run the drills and the good and bad update; record times, mails and lost requests in `docs/proofs/0009-hosted-sites.md` (SC-006, SC-007, SC-010, SC-013, V7) **(owner)**
 - [ ] T053 Remove the stand-in by pull request while asking the first site steadily; record in `docs/proofs/0009-hosted-sites.md`; `drift` finds no difference (SC-008) **(owner)**
 - [ ] T054 Update `README.md` and `CLAUDE.md` ("Current state", "Commands") for step 2 and open its proof pull request **(owner)**

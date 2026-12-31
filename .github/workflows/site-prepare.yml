@@ -52,7 +52,7 @@ jobs:
 
       - uses: ./.github/actions/setup
         with:
-          for: checks
+          for: site
 
       # Inputs are environment variables, never part of the command.
       - name: Pin and check the image, and write the entry
