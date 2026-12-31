@@ -72,6 +72,10 @@ Changing the servers:
   or login restarts the store, empty ([runbook](docs/runbook.md#cache-product-add)). `proof` proves a store with two
   temporary logins; `drill` (`fill`, `down`) rehearses a full and a stopped staging store; target `dev` with `proof`
   checks that dev cannot connect ([runbook](docs/runbook.md#cache-proof-and-drills)).
+- **`site-prepare`** writes the entry of a hosted site, any public image at a subdomain of ours, and pushes a branch for a
+  pull request; it refuses what cannot run here, with the reason ([runbook](docs/runbook.md#site-add)). Merging a change to
+  `environments/prod/sites.yml` starts **`sites`**, which deploys it to `app` with no further approval; removing an entry
+  removes the site. `drill` breaks or watches a site named `stand-in` only ([runbook](docs/runbook.md#site-drill)).
 - **`dev`** sets up the dev server from `playbooks/dev.yml`, by hand from `main` (`check: setup`): code-server and
   T3 Code for the owner, listening on `127.0.0.1` only behind Cloudflare Access, the tools and editor extensions in
   `inventory/group_vars/role_dev.yml`, and memory limits for agent work. It shows a preview first. `check: reach`

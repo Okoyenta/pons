@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current state
 
-Briefs 1 to 5, 7 and 8 are built. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
+Briefs 1 to 5, 7 and 8 are built, and brief 9 for programs from an image. Since 2026-12-19 `app` and `workers` run the server base from `playbooks/server.yml`:
 key-only logins, the `pons-firewall` service, daily security updates with reboots at 04:00 and 04:30 UTC, Docker,
 and Caddy with a holding page on `app` (`docs/proofs/0002-server-base.md`). Since 2026-12-21 the
 `monitoring` workflow runs a collector on both servers and Prometheus, Alertmanager, Loki and Grafana on `workers`,
@@ -24,7 +24,10 @@ its cache in `config.yml` (`docs/proofs/0007-cache.md`). No product has a cache 
 with the repository daily. Since 2026-12-28 the `dev` workflow sets up the dev server (role `dev`): code-server and
 T3 Code on `127.0.0.1` behind Access, the tools and extensions in `inventory/group_vars/role_dev.yml`, and memory
 limits so agent work cannot freeze the editor (`docs/proofs/0008-dev-server.md`). dev runs non-stop (terra #117) and
-reboots at 03:00 UTC on a day an update needs it. No
+reboots at 03:00 UTC on a day an update needs it. Since
+2026-12-31 a merge to `environments/prod/sites.yml` deploys hosted sites (role `sites`, Compose projects `site-<name>` on
+`app`): software that is not a fabrica product, from a public image, kept away from everything of ours; CyberChef is the
+first (`docs/proofs/0009-hosted-sites.md`). Static sites and sites from source are not built. No fabrica
 application runs yet. Other paths, playbooks and workflows named
 below are the planned design; check that one exists before relying on it. Update this section as build steps land.
 
@@ -101,6 +104,8 @@ credentials stay in the OCI Vault.
 - uat has no registry login, so app deploys cannot be tested there.
 - `uat-required.yml` follows `checks` through `workflow_run`: GitHub blocks `pull_request_target` in public
   repositories. A new uat needs a minute after terra is done; `playbooks/uat-before.yml` waits for it.
+- `prod_private_addresses.workers` is stale since terra replaced `workers` (2026-12-11): read addresses from facts, and give
+  every "cannot reach" check a control that can (proof 0009).
 - A key or setting added on a server by hand is removed by the next `server` run, and `drift` reports it first.
 
 ## Commands
@@ -113,6 +118,7 @@ credentials stay in the OCI Vault.
 - Server setup: the `server` workflow. `uat` from a branch (create uat with terra's `uat` workflow first),
   `prod` from `main` with the owner's approval after the preview. Daily comparison: `drift`.
 - Caches: the `cache` workflow per environment (`proof` and the staging drills: runbook `cache-proof-and-drills`).
+- Hosted sites: `site-prepare` writes the entry, merging it deploys (`sites`; runbook `site-*`, drills `site-drill`).
 
 Every playbook that reaches a server imports `playbooks/expected-servers.yml` first, and every workflow runs it
 through `scripts/run-playbook.sh` in the server's queue (`tests/test_workflow_queues.py` enforces the queue).
