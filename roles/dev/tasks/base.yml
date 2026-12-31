@@ -11,6 +11,8 @@
     update_cache: true
     cache_valid_time: 3600
     lock_timeout: 900
+  environment:
+    NEEDRESTART_SUSPEND: "1"
 
 - name: Install security updates every day
   ansible.builtin.copy:

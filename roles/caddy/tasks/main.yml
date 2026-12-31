@@ -102,6 +102,8 @@
         cache_valid_time: "{{ 0 if caddy_source is changed else 3600 }}"
         allow_downgrade: true
         lock_timeout: 900
+      environment:
+        NEEDRESTART_SUSPEND: "1"
 
     - name: Keep Caddy running
       ansible.builtin.systemd_service:

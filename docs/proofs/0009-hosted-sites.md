@@ -71,8 +71,10 @@ covers it), and a branch as `ref`, which belongs to sites from source (step 4).
 - dev [run 52962577388](https://github.com/Okoyenta/pons/actions/runs/52962577388): after a control, dev reaches neither `app` nor `workers` over SSH, nor the
   MySQL, the AI database or the caches.
 - `ssh-ci.appliedintelligent.com` is reserved, and `server`'s preview, so `drift`, shows a copied address that is stale.
-- Not explained: the uat run before it ([52925690479](https://github.com/Okoyenta/pons/actions/runs/52925690479)) lost SSH to uat while dev's packages installed. It did
-  not come back in the second run.
+- **Lost connections to uat, explained.** Runs [52925690479](https://github.com/Okoyenta/pons/actions/runs/52925690479) and [52988127775](https://github.com/Okoyenta/pons/actions/runs/52988127775) lost
+  SSH while dev's packages were installed. uat's journal ([run 53003987804](https://github.com/Okoyenta/pons/actions/runs/53003987804)): the step upgraded
+  `libc6`, and Ubuntu's `needrestart` then restarted the network, name lookups, SSH and containerd within two seconds.
+  Two other runs that day survived the same step. Every step that installs packages now sets `NEEDRESTART_SUSPEND`.
 
 ## Open
 

@@ -4,6 +4,8 @@
     name: [python3-pymysql, python3-psycopg2]
     state: present
     cache_valid_time: 3600
+  environment:
+    NEEDRESTART_SUSPEND: "1"
 
 - name: See whether they are there (a preview cannot install them)
   ansible.builtin.command:

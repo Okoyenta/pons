@@ -4,6 +4,8 @@
   ansible.builtin.apt:
     name: "{{ dev_tools.packages }}"
     lock_timeout: 900
+  environment:
+    NEEDRESTART_SUSPEND: "1"
 
 - name: See which agents are installed
   ansible.builtin.command:
