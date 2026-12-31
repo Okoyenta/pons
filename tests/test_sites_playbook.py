@@ -289,9 +289,15 @@ class Workflows(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", job["if"])
         self.assertEqual(job["steps"][0]["with"]["ref"], "main")
 
+    def test_uploads_are_deleted_only_after_a_merge_was_deployed(self):
+        job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["delete-uploads"]
+        self.assertEqual((job["needs"], job["environment"]), ("sites", "sites"))
+        self.assertIn("github.event_name == 'push'", job["if"])
+        self.assertNotIn("${{", job["steps"][-1]["run"])
+
     def test_a_drill_never_deploys_and_a_deploy_never_drills(self):
         jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-        self.assertEqual(set(jobs), {"sites", "drill"})
+        self.assertEqual(set(jobs), {"sites", "delete-uploads", "drill"})
         self.assertTrue(jobs["sites"]["if"].endswith("(inputs.drill || 'none') == 'none'"))
         self.assertTrue(jobs["drill"]["if"].endswith("(inputs.drill || 'none') != 'none'"))
         self.assertNotIn("playbooks/sites.yml", str(jobs["drill"]))
@@ -303,12 +309,14 @@ class Workflows(unittest.TestCase):
         self.assertNotIn("sops", PLAYBOOK.read_text(encoding="utf-8"))
 
     def test_preparing_holds_no_credential_and_inputs_are_never_code(self):
-        text = PREPARE.read_text(encoding="utf-8")
-        self.assertNotIn("${{ secrets.", text)
-        steps = yaml.safe_load(text)["jobs"]["prepare"]["steps"]
-        self.assertIs(steps[0]["with"]["persist-credentials"], False)
-        for step in steps:
-            self.assertNotIn("${{", step.get("run", ""))
+        jobs = yaml.safe_load(PREPARE.read_text(encoding="utf-8"))["jobs"]
+        for name, job in jobs.items():
+            self.assertIs(job["steps"][0]["with"]["persist-credentials"], False)
+            for step in job["steps"]:
+                self.assertNotIn("${{", step.get("run", ""))
+            # Only the job that may write nothing holds the one credential, and reads nothing foreign with it.
+            self.assertEqual("${{ secrets." in str(job), name == "ask-fabrica")
+        steps = jobs["prepare"]["steps"]
         # The token is in the step that pushes, not in the one that reads what others wrote.
         self.assertEqual(["GH_TOKEN" in (step.get("env") or {}) for step in steps[2:]], [False, True])
 

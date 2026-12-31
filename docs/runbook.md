@@ -902,7 +902,8 @@ new server for a missing `current` one, would fail.
 
 ## site-add
 
-Put a website or API online from a public Docker image (spec 009). Static sites and sites from source are not offered yet.
+Put a program (a website or API that runs) online from a public Docker image (spec 009). For a website that is only files,
+use `site-static`: it costs no memory. Programs from source are not offered yet.
 
 1. Actions, `site-prepare`, from `main`: a name, the address (`<name>.<one of our domains>`) and the image link. The port
    comes from the image if it names one; memory is 256 MB unless you say otherwise. For software we did not write,
@@ -914,6 +915,41 @@ Put a website or API online from a public Docker image (spec 009). Static sites 
 A site gets no secret, no database and no disk: what it writes is in memory, inside its limit, and gone when it restarts.
 It reaches the internet, and nothing of ours. It is not backed up and has no outside monitor. A setting (`more`) is
 public. An image that writes to a folder of its own needs it in `writable`; volumes the image declares are added for you.
+
+## site-static
+
+Put a website that is only files online. Cloudflare Pages keeps the files; our servers only send visitors there.
+
+1. Actions, `site-prepare`, from `main`: a name, the address, `files`, and one of:
+   - `image`: a public Docker image that holds the website. `files` is its folder, usually `/usr/share/nginx/html`. The
+     image is never run, and any processor will do.
+   - `source`: a public repository and a tag, `https://github.com/someone/docs@v1.2`; a branch is refused. `files` is
+     the folder with the finished website, such as `dist`, or `.`. `build` is the command that makes it, if any.
+2. fabrica's workflow `hosted-sites` takes or builds the files and uploads them. The summary links the upload: look at it.
+   **It is public from then on**, at an address nobody is told, also if you never merge.
+3. Open the pull request from the summary, and merge it: that deploys it.
+
+A new version is the same with a new image or tag. Reverting the pull request brings the old upload back at once.
+
+**From program to static and back**: run `site-prepare` for the same name with `files` and an image or source, or with an
+image and a port. The old kind serves until the new one answers. Going from static to program deletes the uploads after
+the merge, so going back needs `site-prepare` again, not a revert.
+
+Refusals: "no index.html" means that `files` is the wrong folder. Pages takes at most 20,000 files of 25 MiB each. A
+failed build shows its log in the linked fabrica run.
+
+## fabrica-token-renew
+
+`site-prepare` says that the token has expired or lost its right, or a year is almost over. The token `FABRICA_TOKEN` in
+the GitHub environment `sites` lets pons start fabrica's workflows, and nothing else.
+
+1. GitHub, Settings, Developer settings, Fine-grained tokens, Generate new token. Resource owner `Okoyenta`; expiry one
+   year; **only** the repository `fabrica`; repository permissions: **Actions: read and write**, nothing else (Metadata:
+   read comes by itself).
+2. pons, Settings, Environments, `sites`: replace the secret `FABRICA_TOKEN`.
+3. Prove it: `site-prepare` for a static site with a new version. Then delete the old token.
+
+Running sites do not need it. If it leaked, delete it at once: with it someone could start fabrica's workflows.
 
 ## site-update
 
@@ -928,6 +964,10 @@ says. A changed `slot` is refused: it stays for as long as the site exists.
 
 Delete the site's lines from `environments/prod/sites.yml` in a pull request (`sites: {}` if it was the last) and merge
 it. Its route, container, network, image and files go; the address then shows the not-found page. Nothing is kept.
+
+A static site's uploads are deleted by the same run's last job, `delete-uploads`. If that failed or was skipped, start
+fabrica's workflow `hosted-sites` by hand with the action `delete` and the site's name; repeating it does no harm. A static site
+that was removed is prepared again (`site-static`): a revert alone finds no files, and the deploy says so.
 
 ## site-drill
 

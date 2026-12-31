@@ -10,6 +10,7 @@ import tempfile
 import typing
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -424,6 +425,15 @@ class Static(unittest.TestCase):
             ],
         )
         self.assertEqual(plan["memory_left"], 1024 - 256)
+
+    def test_removed_static_sites(self):
+        now = Repository({"docs": self.IMAGE, "news": entry(host="news.mybrand.com")}).root
+        before = {"docs": self.IMAGE, "news": self.IMAGE, "gone": self.SOURCE, "x; id": self.IMAGE, "app": entry()}
+        with mock.patch.object(sites.versions, "git", return_value=yaml.safe_dump({"sites": before})):
+            # news is a program now; app was never static.
+            self.assertEqual(sites.removed_static(now, "abc"), ["gone", "news"])
+        with mock.patch.object(sites.versions, "git", return_value="sites: ["):
+            self.assertEqual(sites.removed_static(now, "abc"), [])
 
 
 if __name__ == "__main__":

@@ -2,9 +2,10 @@
 
 ## pons `site-prepare` (by hand, from `main`)
 
-Inputs: `name`, `host`, `kind` (`program` or `static`), `image`, `source`, `ref`, `port`, `health`, `memory`, `files`,
-`build`, `output`, and `more` (YAML for `settings`, `writable`, `wait` and `accept`). If the name exists, only the inputs
-given change.
+Inputs: `name`, `host`, `image`, `source` (address and tag in one, `https://...@v1.2`), `files` (the folder inside the
+image or the repository), `build`, `port`, `health`, `memory`, and `more` (YAML for `settings`, `writable`, `wait` and
+`accept`). Ten, the most GitHub long allowed. `files`, `source` or `build` make it a static site. If the name exists, only
+the inputs given change.
 
 1. Refuse bad input before asking anyone else: name, host, memory left (it says how much), a moving branch.
 2. Pin: the image's digest, or the tag's commit.
@@ -15,8 +16,8 @@ given change.
    the pull request shows it.
 
 A refusal pushes nothing, and its reason is the last line of the summary. Inputs reach scripts as environment
-variables, never as shell text. Jobs: `prepare` (no credential, `contents: write`); from step 3, `ask-fabrica` in the
-environment `sites` (the token, no write right on pons).
+variables, never as shell text. Jobs: `prepare` (no credential, `contents: write`); for a static site also `ask-fabrica`
+in the environment `sites` (the token, no write right on pons), then `static`, which checks its answer and pushes.
 
 Warnings: runs as root; looks static; the site is on `appliedintelligent.com`, which carries our sign-in and product
 addresses.
@@ -34,7 +35,9 @@ Starts on a push to `main` that changes `environments/prod/sites.yml`, or by han
 `playbooks/sites.yml` accepts the targets `staging` (production's servers, as `drift` uses) and `uat`, which reads
 `tests/data/sites-uat.yml` instead of the real file.
 
-## fabrica `sites` (steps 3 and 4; a linked pull request there)
+## fabrica `hosted-sites` (steps 3 and 4; a linked pull request there)
+
+Not `sites`: fabrica's guide keeps that name for our own company sites.
 
 `workflow_dispatch`, `run-name` contains `request`. Inputs: `request`, `action`, `site`, `image`, `source`, `commit`,
 `files`, `build`, `output`.

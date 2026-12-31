@@ -247,7 +247,7 @@ def warnings(facts):
     if facts["user"].split(":")[0] in ("", "0", "root"):
         said.append("The program runs as the administrator user inside its container.")
     if facts["static"]:
-        said.append("The image looks like static files only, which will cost no memory once static sites are offered.")
+        said.append("The image looks like static files only: give `files` too, and it runs nothing on our servers (runbook site-static).")
     return said
 
 

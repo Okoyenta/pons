@@ -1,7 +1,9 @@
 """scripts/site_prepare.py: the entry a run writes, and what it refuses (spec 009, contracts/workflows.md)."""
 
+import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -196,6 +198,108 @@ class Prepare(unittest.TestCase):
                     self.assertRaises((site_prepare.Refused, site_prepare.site_image.Refused)),
                 ):
                     site_prepare.prepare(self.root, environment, site_prepare.site_image.parse, None)
+
+    COMMIT = "c" * 40
+    ANSWER = "0a1b2c3d.site-shop.pages.dev"
+
+    def static(self, **inputs):
+        environment = {f"SITE_{key.upper()}": value for key, value in inputs.items()}
+        said = site_prepare.prepare(self.root, environment, look(platforms=["linux/amd64"]), self.fail, self.pin)
+        return said if said[0] else {key: json.loads(value) for key, value in said[1].items()}
+
+    def pin(self, address, ref):
+        self.assertEqual((address, ref), ("https://github.com/a/shop", "v2"))
+        return self.COMMIT
+
+    def test_a_static_site_from_an_image(self):
+        new = {"name": "shop", "host": "shop.mybrand.com", "image": "ghcr.io/a/shop:2", "files": "/html/"}
+        asked = self.static(**new)
+        image = f"ghcr.io/a/shop@{NEW}"
+        self.assertEqual(asked["request"], {"action": "publish", "site": "shop", "image": image, "files": "/html"})
+        text, said = self.static(name="shop", entry=json.dumps(asked["entry"]), published=self.ANSWER)
+        entry = {"host": "shop.mybrand.com", "on": "pages", "image": image, "tag": "2", "files": "/html"}
+        self.assertEqual(sites.read_sites(text)["shop"], entry | {"published": self.ANSWER})
+        self.assertTrue(text.startswith(FILE.rstrip("\n")))
+        self.assertIn(f"See it before merging: https://{self.ANSWER}/", said)
+        # A new address alone needs no new upload.
+        self.write(sites.SITES_FILE, text)
+        text, _ = self.static(name="shop", host="mybrand.com")
+        self.assertEqual(sites.read_sites(text)["shop"]["published"], self.ANSWER)
+
+    def test_a_static_site_from_source(self):
+        source = "https://github.com/a/shop"
+        new = {"name": "shop", "host": "shop.mybrand.com", "source": f"{source}.git@v2", "files": "dist"}
+        asked = self.static(**new, build="npm ci && npm run build")
+        self.assertEqual(
+            asked["request"],
+            {
+                "action": "publish",
+                "site": "shop",
+                "source": source,
+                "commit": self.COMMIT,
+                "build": "npm ci && npm run build",
+                "output": "dist",
+            },
+        )
+        self.assertEqual((asked["entry"]["ref"], "image" in asked["entry"]), ("v2", False))
+
+    def test_a_site_changes_its_kind(self):
+        asked = self.static(name="blog", image="docker.io/someone/blog:1.5", files="/html")
+        self.assertEqual(asked["entry"]["host"], "blog.appliedintelligent.com")
+        self.assertNotIn("port", asked["entry"])
+        published = "0a1b2c3d.site-blog.pages.dev"
+        text, _ = self.static(name="blog", entry=json.dumps(asked["entry"]), published=published)
+        self.write(sites.SITES_FILE, text)
+        text, _ = self.prepare(name="blog", image="docker.io/someone/blog:1.5", port="80")
+        entry = sites.read_sites(text)["blog"]
+        self.assertEqual((entry["on"], entry["host"], entry["port"]), ("app", "blog.appliedintelligent.com", 80))
+        self.assertNotIn("published", entry)
+
+    def test_static_refusals(self):
+        new = {"name": "shop", "host": "shop.mybrand.com", "source": "https://github.com/a/shop@v2"}
+        for reason, changes in (
+            ("^files: say which folder.*dist", {}),
+            ("^source: name a tag", {"source": "https://github.com/a/shop", "files": "dist"}),
+            ("^source: must be the https", {"source": "git@github.com:a/shop@v2", "files": "dist"}),
+            ("^source: must be the https", {"source": "https://u:p@github.com/a/shop@v2", "files": "dist"}),
+            ("^image and source", {"image": "ghcr.io/a/shop:2", "files": "dist"}),
+            ("^port: only for a program", {"files": "dist", "port": "80"}),
+            ("output: must be a folder", {"files": "../x"}),
+            ("^host: required", {"files": "dist", "host": ""}),
+            ("^build: only with a source", {"source": "", "image": "ghcr.io/a/shop:2", "files": "/x", "build": "make"}),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(site_prepare.Refused, reason):
+                self.static(**(new | changes))
+
+    def test_what_comes_back_is_checked_again(self):
+        entry = {"host": "shop.mybrand.com", "on": "pages", "image": f"ghcr.io/a/shop@{NEW}", "files": "/html"}
+        entry["published"] = "00000000.site-shop.pages.dev"
+        for reason, entry_text, published in (
+            ("fabrica gave no address", json.dumps(entry), ""),
+            ("published: must be", json.dumps(entry), "evil.example.org"),
+            ("already used by terra", json.dumps(entry | {"host": "grafana.appliedintelligent.com"}), self.ANSWER),
+            ("not one this script pinned", "{", self.ANSWER),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(site_prepare.Refused, reason):
+                self.static(name="shop", entry=entry_text, published=published)
+
+    def test_a_tag_is_pinned_and_a_branch_refused(self):
+        def git(lines, code=0):
+            return lambda *_a, **_k: subprocess.CompletedProcess([], code, "\n".join(lines), "")
+
+        tag, commit = "1" * 40, "2" * 40
+        address = "https://github.com/a/shop"
+        plain, whole = f"{tag}\trefs/tags/v2", f"{commit}\trefs/tags/v2^{{}}"
+        self.assertEqual(site_prepare.commit_of(address, "v2", git([plain])), tag)
+        self.assertEqual(site_prepare.commit_of(address, "v2", git([plain, whole])), commit)
+        self.assertEqual(site_prepare.commit_of(address, commit, self.fail), commit)
+        for reason, answer in (
+            ("is a branch", git([f"{tag}\trefs/heads/v2"])),
+            ("has no tag", git([])),
+            ("does not exist", git([], 128)),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(site_prepare.Refused, reason):
+                site_prepare.commit_of(address, "v2", answer)
 
     def test_a_refusal_ends_the_summary_with_its_reason(self):
         summary = self.root / "summary"

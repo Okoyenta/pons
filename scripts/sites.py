@@ -4,12 +4,14 @@
 usage: scripts/sites.py [--file <path>] [folder]
        scripts/sites.py --plan [--file <path>] [folder]
        scripts/sites.py --changed <base> [folder]
+       scripts/sites.py --removed-static <base> [folder]
 
 With no mode: the schema of environments/prod/sites.yml, addresses that are ours and free, slots, memory of all sites
 together, nothing that looks like a secret.
 --plan: prints the deploy's plan as JSON: each program's project, ports, limits, configuration label and route, and each
 static site's route.
 --changed: prints the names of entries whose image the base commit's history never held, for scripts/site_image.py.
+--removed-static: prints the names of static sites the base commit had and the file no longer has, whose uploads go.
 --file: another file in place of environments/prod/sites.yml, for the rehearsal on uat.
 
 Prints one line per fault: file, key, reason. Never a setting's value: this repository and its logs are public.
@@ -402,10 +404,25 @@ def changed(root, base):
     return sorted(site for site, fields in programs.items() if (site, fields["image"]) not in held)
 
 
+def removed_static(root, base):
+    """The static sites of the base commit that are none any more (research.md R15)."""
+    try:
+        before = read_sites(versions.git(root, "show", f"{base}:{SITES_FILE}"))
+    except ValueError:
+        return []  # Not valid then, so never deployed.
+
+    def static(entries):
+        return {site for site, fields in entries.items() if isinstance(fields, dict) and fields.get("on") == "pages"}
+
+    # Read from another commit, and used as an input of a workflow: only a name is a name.
+    return sorted(site for site in static(before) - static(load(root)) if NAME.fullmatch(site))
+
+
 def main(arguments):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--changed", metavar="base")
+    parser.add_argument("--removed-static", metavar="base")
     parser.add_argument("--file", default=SITES_FILE)
     parser.add_argument("folder", nargs="?", default=str(Path(__file__).resolve().parent.parent))
     try:
@@ -418,9 +435,12 @@ def main(arguments):
     except ValueError as error:
         print(error, file=sys.stderr)
         return 1
-    if options.changed:
+    if options.changed or options.removed_static:
         try:
-            print("\n".join(changed(options.folder, options.changed)))
+            if options.changed:
+                print("\n".join(changed(options.folder, options.changed)))
+            else:
+                print("\n".join(removed_static(options.folder, options.removed_static)))
         except RuntimeError as error:
             print(error, file=sys.stderr)
             return 1
