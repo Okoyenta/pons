@@ -15,8 +15,8 @@ sites:
   stand-in:
     host: stand-in.appliedintelligent.com
     on: app
-    image: docker.io/mccutchen/go-httpbin@sha256:873b4fdb27fe7cc66fa12cb9362574e1b0bf31df7ca8a71b2502988327a0b8a4
-    tag: 2.26.0
+    image: docker.io/mccutchen/go-httpbin@sha256:4b8ca2826fdf3423aafe479d5cdf3bbf6122c47ee590734c01e3df8f9fadde0e
+    tag: 2.27.0
     slot: 1
     port: 8080
     health: /status/200
