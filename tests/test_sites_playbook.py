@@ -187,11 +187,18 @@ class Playbook(unittest.TestCase):
 class Drills(unittest.TestCase):
     def setUp(self):
         self.plays = yaml.safe_load(DRILLS.read_text(encoding="utf-8"))
-        self.tasks = self.plays[1]["tasks"]
+        self.tasks = self.plays[2]["tasks"]
 
     def test_the_server_list_first_and_every_failure_stops(self):
         self.assertEqual(self.plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
-        self.assertIs(self.plays[1]["any_errors_fatal"], True)
+        for play in self.plays[1:]:
+            self.assertIs(play["any_errors_fatal"], True)
+
+    def test_the_servers_are_asked_for_their_addresses(self):
+        # The copied ones were stale: every "cannot reach" would have passed, had there been no control.
+        self.assertEqual(self.plays[1]["hosts"], "role_workers")
+        self.assertIs(self.plays[1]["gather_facts"], True)
+        self.assertNotIn("{{ prod_private_addresses", DRILLS.read_text(encoding="utf-8"))
 
     def test_the_workflow_offers_the_playbook_s_drills(self):
         workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
@@ -202,7 +209,7 @@ class Drills(unittest.TestCase):
         self.assertEqual(offered[0], "none")
 
     def test_only_the_stand_in_is_broken(self):
-        self.assertEqual(self.plays[1]["vars"]["drill_site"], "stand-in")
+        self.assertEqual(self.plays[2]["vars"]["drill_site"], "stand-in")
         self.assertIn("drill_site in drill_sites", self.tasks[3]["ansible.builtin.assert"]["that"])
         text = DRILLS.read_text(encoding="utf-8")
         for command in re.findall(r"docker (?:pause|unpause) (.*?)(?: &&|\n)", text):
@@ -211,7 +218,7 @@ class Drills(unittest.TestCase):
 
     def test_every_name_it_reads_exists(self):
         # A syntax check does not see an unknown name; the first connections drill stopped on one.
-        known = set(self.plays[1]["vars"]) | {"groups", "target", "drill", "item"}
+        known = set(self.plays[2]["vars"]) | {"groups", "target", "drill", "item"}
         known |= set(yaml.safe_load((ROOT / "inventory/group_vars/all.yml").read_text(encoding="utf-8")))
 
         def walk(task):

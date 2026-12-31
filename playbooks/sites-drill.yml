@@ -10,6 +10,12 @@
 - name: Check the server list
   ansible.builtin.import_playbook: expected-servers.yml
 
+# Its present address, for the connections drill. The copy in prod_private_addresses went stale when terra replaced workers.
+- name: Ask workers for its address
+  hosts: role_workers
+  gather_facts: true
+  any_errors_fatal: true
+
 - name: Drill the stand-in site
   hosts: role_app
   gather_facts: true
@@ -19,6 +25,8 @@
     drill_site: stand-in
     drill_host: stand-in.appliedintelligent.com
     drill_workers: "{{ groups['role_workers'] | first }}"
+    drill_app_address: "{{ ansible_facts.default_ipv4.address }}"
+    drill_workers_address: "{{ hostvars[drill_workers].ansible_facts.default_ipv4.address }}"
     drill_alert: ALERTS{alertname="SiteUnhealthy",project="site-stand-in",alertstate="firing"}
     drill_started: >-
       set -o pipefail; docker ps --quiet
@@ -116,13 +124,13 @@
           ansible.builtin.set_fact:
             drill_pid: "{{ drill_containers.results[0].container.State.Pid }}"
             drill_ours:
-              - { what: this server's login, host: "{{ prod_private_addresses.app }}", port: 22 }
-              - { what: the other server's login, host: "{{ prod_private_addresses.workers }}", port: 22 }
-              - { what: the AI database, host: "{{ prod_private_addresses.workers }}", port: 5432 }
-              - { what: prod's cache, host: "{{ prod_private_addresses.workers }}", port: "{{ cache_stores.prod.port }}" }
-              - { what: staging's cache, host: "{{ prod_private_addresses.workers }}", port: "{{ cache_stores.staging.port }}" }
+              - { what: this server's login, host: "{{ drill_app_address }}", port: 22 }
+              - { what: the other server's login, host: "{{ drill_workers_address }}", port: 22 }
+              - { what: the AI database, host: "{{ drill_workers_address }}", port: 5432 }
+              - { what: prod's cache, host: "{{ drill_workers_address }}", port: "{{ cache_stores.prod.port }}" }
+              - { what: staging's cache, host: "{{ drill_workers_address }}", port: "{{ cache_stores.staging.port }}" }
               - what: the metrics receiver
-                host: "{{ prod_private_addresses.workers }}"
+                host: "{{ drill_workers_address }}"
                 port: "{{ monitoring_receiver_ports.metrics }}"
               - { what: the MySQL database, host: "{{ mysql_address }}", port: "{{ mysql_port }}" }
               - what: another site's container
