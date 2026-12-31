@@ -57,7 +57,7 @@
       no_log: true
       when: sites_ours
 
-    - name: Refuse our image of {{ sites_site.name }} if it is missing or too large
+    - name: Refuse a missing or too large image of ours for {{ sites_site.name }}
       ansible.builtin.assert:
         that: sites_manifest.rc == 0 and sites_bytes | int <= 1000000000
         fail_msg: >-
