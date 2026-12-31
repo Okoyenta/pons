@@ -141,8 +141,8 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 - [X] T050 Run each refusal of quickstart step 2.6 and record its reason in `docs/proofs/0009-hosted-sites.md` (SC-004)
 - [X] T051 Add a stand-in site and `playbooks/sites-drill.yml`, started by an input of `.github/workflows/sites.yml` that accepts only the stand-in's name: memory, connections, pause (quickstart step 2.7)
 - [ ] T052 Run the drills and the good and bad update; record times, mails and lost requests in `docs/proofs/0009-hosted-sites.md` (SC-006, SC-007, SC-010, SC-013, V7) **(owner)**
-- [ ] T053 Remove the stand-in by pull request while asking the first site steadily; record in `docs/proofs/0009-hosted-sites.md`; `drift` finds no difference (SC-008) **(owner)**
-- [ ] T054 Update `README.md` and `CLAUDE.md` ("Current state", "Commands") for step 2 and open its proof pull request **(owner)**
+- [X] T053 Remove the stand-in by pull request while asking the first site steadily; record in `docs/proofs/0009-hosted-sites.md`; `drift` finds no difference (SC-008) **(owner)**
+- [X] T054 Update `README.md` and `CLAUDE.md` ("Current state", "Commands") for step 2 and open its proof pull request **(owner)**
 
 **Checkpoint**: programs from an image are in use. Everything below can wait.
 
