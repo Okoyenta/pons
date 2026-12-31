@@ -2,4 +2,13 @@
 # (spec 009, contracts/sites-file.md). Add or change one with the site-prepare workflow (runbook site-add); removing an
 # entry removes the site. Merging a change to this file deploys it, with no further approval (constitution III).
 # Everything here is public, settings included: never a password, token or key. Checked by scripts/sites.py.
-sites: {}
+sites:
+  cyberchef:
+    host: cyberchef.appliedintelligent.com
+    on: app
+    image: ghcr.io/gchq/cyberchef@sha256:a9a35401a497fa2319d920e06b9e9bfeecb19b99fc9331ce21a5eefc61256c87
+    tag: 11.7.0
+    slot: 0
+    port: 8080
+    health: /
+    memory: 64m
