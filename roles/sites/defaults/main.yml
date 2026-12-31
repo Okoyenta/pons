@@ -2,6 +2,8 @@
 # container's limits and rights are in templates/compose.yml.j2: the plan's label covers that file, so a change to them
 # replaces every container.
 sites_folder: /srv/pons/sites
+# Our own registry's host and path, for images fabrica built; read by playbooks/sites.yml only when a site needs it.
+sites_registry: "{{ hostvars['localhost'].sites_registry | default('') }}"
 sites_routes_folder: /etc/caddy/sites
 sites_caddyfile: /etc/caddy/Caddyfile
 sites_metrics_folder: /var/lib/pons/metrics

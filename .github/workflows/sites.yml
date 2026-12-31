@@ -89,6 +89,32 @@ jobs:
           printf '### Public addresses\n\n%s\n' "$answers" >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
 
+  # The uploads of static sites that this merge removed go last, once no visitor is sent there (research.md R15). Only from
+  # the merge itself: a run by hand does not know what was removed (runbook site-remove).
+  delete-uploads:
+    needs: sites
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: sites
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Delete the uploads of removed static sites
+        env:
+          BEFORE: ${{ github.event.before }}
+          FABRICA_TOKEN: ${{ secrets.FABRICA_TOKEN }}
+        run: |
+          names="$(python3 scripts/sites.py --removed-static "$BEFORE")"
+          for name in $names; do
+            echo "$name"
+            FABRICA_REQUEST="{\"action\": \"delete\", \"site\": \"$name\"}" python3 scripts/fabrica_run.py
+          done
+
   # Deploys nothing. The playbook refuses every site but the stand-in, by a name that is not an input.
   drill:
     if: github.ref == 'refs/heads/main' && (inputs.drill || 'none') != 'none'

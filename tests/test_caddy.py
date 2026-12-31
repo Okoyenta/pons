@@ -51,6 +51,13 @@ class Caddyfile(unittest.TestCase):
 
 
 class Folder(unittest.TestCase):
+    def test_waiting_visitors_move_to_the_new_port_when_it_reloads(self):
+        tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text(encoding="utf-8"))
+        written = next(task for task in tasks if task.get("register") == "caddy_sysctl")["ansible.builtin.copy"]
+        self.assertIn("net.ipv4.tcp_migrate_req = 1\n", written["content"])
+        used = next(task for task in tasks if "caddy_sysctl" in str(task.get("when")))
+        self.assertEqual(used["ansible.builtin.command"]["argv"], ["sysctl", "--load", written["dest"]])
+
     def test_the_folder_is_made_before_the_caddyfile_is_checked(self):
         names = [task["name"] for task in tasks()]
         folder = names.index("Make the folder for each environment's routes")

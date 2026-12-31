@@ -36,6 +36,23 @@ images() { # base commit
   python3 scripts/site_image.py "${entries[@]}"
 }
 
+# Every file of tests/, in two groups at once: test_sites_role.py plays a whole role many times and takes as long as all
+# the others together. Only it opens fixed ports.
+script_tests() {
+  local slow=test_sites_role file others=() output code=0
+  for file in tests/test_*.py; do
+    file="$(basename "$file" .py)"
+    [[ "$file" == "$slow" ]] || others+=("$file")
+  done
+  output="$(mktemp)"
+  PYTHONPATH=tests python3 -m unittest "$slow" > "$output" 2>&1 &
+  PYTHONPATH=tests python3 -m unittest "${others[@]}" || code=1
+  wait $! || code=1
+  cat "$output"
+  rm -f "$output"
+  return "$code"
+}
+
 check "files and formatting" pre-commit run --all-files --show-diff-on-failure
 check "ansible-lint" ansible-lint
 check "playbook syntax" syntax
@@ -48,7 +65,7 @@ check "version files" python3 scripts/versions.py
 check "promotion" python3 scripts/versions.py --promotion
 # Spec 009: the hosted sites file.
 check "hosted sites file" python3 scripts/sites.py
-check "script tests" python3 -m unittest discover --start-directory tests
+check "script tests" script_tests
 
 # Spec 004, SC-008: on a pull request, say which databases and logins it adds. Information, never a failure.
 # Spec 005, data-model.md "Replacement number.Checks": a replacement number may only grow, and a line never goes.

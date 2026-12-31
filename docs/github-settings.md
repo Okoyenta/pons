@@ -33,6 +33,7 @@ too: never print a secret, and treat `--check --diff` output as published.
 | `shared` | `main` | owner | prod servers |
 | `uat` | any | none | uat and dev |
 | `dev` | `main` | none | uat and dev |
+| `sites` | `main` | none | `FABRICA_TOKEN` only: starts fabrica's workflows, reaches no server |
 
 `staging`, `prod`, `shared` and `dev` each also hold `SOPS_AGE_KEY`, the private half of their own
 encryption key (`docs/runbook.md`, `encryption-key-lost-or-exposed`). `uat` has none.
@@ -42,6 +43,9 @@ Runs on the same servers wait in one queue, set in each workflow: `servers-prod`
 no queue, because a waiting job holds its place and would hold up everything behind it. Every run, queued or not, takes
 the servers' run lock in `scripts/run-playbook.sh` before it changes anything, so no two overlap (spec 006,
 research.md R1; `docs/runbook.md`, `run-lock-held`).
+
+`FABRICA_TOKEN` is a fine-grained token of the owner for the repository `fabrica` alone, with Actions read and write and no
+right to its contents, for at most a year (spec 009, research.md R14; `docs/runbook.md`, `fabrica-token-renew`).
 
 ## The release bot and `release-merge`
 

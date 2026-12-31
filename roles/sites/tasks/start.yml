@@ -32,17 +32,53 @@
     group: root
     mode: "0640"
 
+# Compose reads this folder's .env for ${SITES_REGISTRY}: the registry's path stays out of the repository and every log.
+- name: The registry's path for Compose, for {{ sites_site.name }}
+  ansible.builtin.copy:
+    content: "SITES_REGISTRY={{ sites_registry }}\n"
+    dest: "{{ sites_folder }}/{{ sites_site.name }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  diff: false
+  no_log: true
+  when: sites_ours and not ansible_check_mode
+
 - name: Start and wait for {{ sites_site.name }}
   when: not ansible_check_mode
   block:
+    # As downloaded, before it is (research.md R10). A public image was measured by scripts/site_image.py.
+    - name: Read the size of our image of {{ sites_site.name }}
+      ansible.builtin.command:
+        argv: [docker, manifest, inspect, "{{ sites_image_name }}"]
+      register: sites_manifest
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when: sites_ours
+
+    - name: Refuse a missing or too large image of ours for {{ sites_site.name }}
+      ansible.builtin.assert:
+        that: sites_manifest.rc == 0 and sites_bytes | int <= 1000000000
+        fail_msg: >-
+          {{ 'its image could not be read from our registry (runbook registry-login, site-build-failed)' if sites_manifest.rc != 0
+             else 'its image is ' ~ (sites_bytes | int // 1000000) ~ ' MB as downloaded; at most 1000' }}; nothing was started
+        quiet: true
+      vars:
+        sites_bytes: >-
+          {{ (sites_manifest.stdout | from_json).layers | map(attribute='size') | sum if sites_manifest.rc == 0 else 0 }}
+      when: sites_ours
+
+    # Docker names the image in its errors: hidden for ours, whose name holds the registry's path.
     - name: Fetch the image of {{ sites_site.name }}
       community.docker.docker_image_pull:
-        name: "{{ sites_site.image }}"
+        name: "{{ sites_image_name }}"
         platform: linux/arm64
+      no_log: "{{ sites_ours }}"
 
     - name: Read the image of {{ sites_site.name }}
       community.docker.docker_image_info:
-        name: "{{ sites_site.image }}"
+        name: "{{ sites_image_name }}"
       register: sites_image
 
     - name: Refuse an unusable image of {{ sites_site.name }}
@@ -72,6 +108,7 @@
         state: present
         pull: never
         remove_orphans: false
+      no_log: "{{ sites_ours }}"
 
     - name: Ask the new version of {{ sites_site.name }}
       ansible.builtin.include_tasks: page.yml

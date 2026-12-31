@@ -63,9 +63,19 @@ covers it), and a branch as `ref`, which belongs to sites from source (step 4).
   after 5 minutes. The drill was repeated with a wrong port (row 14).
 - The connections drill first read a name that does not exist ([run 52877298705](https://github.com/Okoyenta/pons/actions/runs/52877298705)); a test now looks for such names.
 
+## Fixed since (pull request 116, merged 2026-12-31)
+
+- uat [run 52941511121](https://github.com/Okoyenta/pons/actions/runs/52941511121), 112 minutes, on the exact commit: after a control, uat reaches neither
+  `app`, `workers`, the AI database nor the two caches, with the right address of `workers`. A changed `health` page
+  that answers 500 is refused by name and the old one stays watched; no request to either site was lost.
+- dev [run 52962577388](https://github.com/Okoyenta/pons/actions/runs/52962577388): after a control, dev reaches neither `app` nor `workers` over SSH, nor the
+  MySQL, the AI database or the caches.
+- `ssh-ci.appliedintelligent.com` is reserved, and `server`'s preview, so `drift`, shows a copied address that is stale.
+- **Lost connections to uat, explained.** Runs [52925690479](https://github.com/Okoyenta/pons/actions/runs/52925690479) and [52988127775](https://github.com/Okoyenta/pons/actions/runs/52988127775) lost
+  SSH while dev's packages were installed. uat's journal ([run 53003987804](https://github.com/Okoyenta/pons/actions/runs/53003987804)): the step upgraded
+  `libc6`, and Ubuntu's `needrestart` then restarted the network, name lookups, SSH and containerd within two seconds.
+  Two other runs that day survived the same step. Every step that installs packages now sets `NEEDRESTART_SUSPEND`.
+
 ## Open
 
 - The mail times of row 13.
-- With a uat run, because they change server-level paths: the right address of `workers`, a control for the three checks
-  that use it and those checks again; asking a changed `health` page before it is accepted; and
-  `ssh-ci.appliedintelligent.com` in `reserved_hostnames`.

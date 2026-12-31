@@ -165,6 +165,8 @@ later.
 - pons MUST NOT create or change cloud resources (servers, networks, DNS, tunnels, Access apps,
   buckets, registry repositories, alarms); a need for one is a linked terra change.
 - pons MUST NOT hold application code or build images; that is fabrica.
+- For hosted sites only, the Cloudflare Pages projects named `site-*` are made and deleted by fabrica's workflow
+  `hosted-sites`, started by pons. pons holds no Pages credential, only one that starts fabrica's workflows.
 - pons reads terra only through tags, outputs and `pons-*` vault secrets. It MUST NOT read terra's
   state. Outputs are copied into `inventory/group_vars/` by PR.
 - A change to a contract with terra (hostnames, ports, outputs, secret names) or with fabrica (the
@@ -294,4 +296,4 @@ The three earlier ones ended on 2026-12-16. Two ended when the repository became
 the required reviewer on `prod` and `shared`, and `main` is protected. The third ended when `checks` became a
 required status check on `main` (`docs/github-settings.md`).
 
-**Version**: 1.3.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-30
+**Version**: 1.4.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-31

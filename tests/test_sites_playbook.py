@@ -70,6 +70,18 @@ class Files(unittest.TestCase):
         self.assertEqual((network["name"], network["enable_ipv6"]), ("site-uat-web", False))
         self.assertEqual(network["driver_opts"], {"com.docker.network.bridge.name": "site-0"})
 
+    def test_the_route_of_a_static_site(self):
+        site = {"name": "docs", "host": "docs.mybrand.com", "published": "0a1b2c3d.site-docs.pages.dev"}
+        text = render("site.caddy.j2", site)
+        self.assertIn("http://docs.mybrand.com {\n\tbind 127.0.0.1\n", text)
+        self.assertIn("\theader X-Pons-Site docs\n", text)
+        self.assertIn("\treverse_proxy https://0a1b2c3d.site-docs.pages.dev {\n", text)
+        self.assertIn("header_up Host 0a1b2c3d.site-docs.pages.dev\n", text)
+        for gone in ("up -Cf-*", "up -X-Forwarded-*", "up -Cookie", "down -X-Robots-Tag", "down -Set-Cookie"):
+            self.assertIn(f"\t\theader_{gone}\n", text)
+        self.assertIn(r"^https://0a1b2c3d\.site-docs\.pages\.dev(.*)$ https://docs.mybrand.com$1", text)
+        self.assertNotIn("127.0.0.1:", text)
+
     def test_limits_and_rights(self):
         _, service = self.service(self.web)
         self.assertEqual((service["mem_limit"], service["memswap_limit"]), ("64m", "64m"))
@@ -124,6 +136,20 @@ class Order(unittest.TestCase):
         block = next(task for task in tasks("site.yml") if "block" in task)["block"]
         self.assertEqual(block[0]["ansible.builtin.include_tasks"], "page.yml")
         self.assertEqual(tasks("start.yml")[-1]["block"][-1]["ansible.builtin.include_tasks"], "page.yml")
+
+    def test_a_static_site_is_asked_before_its_route_changes(self):
+        block = next(task for task in tasks("pages.yml") if "block" in task)
+        self.assertIn("ansible.builtin.uri", block["block"][0])
+        self.assertEqual(
+            [task.get("ansible.builtin.include_tasks") for task in block["block"][2:]], ["route.yml", "smoke.yml"]
+        )
+        self.assertEqual(block["rescue"][-1]["ansible.builtin.include_tasks"], "route-back.yml")
+
+    def test_what_a_program_left_goes_after_the_static_route_is_there(self):
+        order = names("main.yml")
+        self.assertLess(
+            order.index("Set up each static site"), order.index("Remove what static sites left behind as programs")
+        )
 
     def test_memory_is_checked_before_anything_starts(self):
         self.assertEqual(names("start.yml")[1], "Refuse without enough free memory for {{ sites_site.name }}")
@@ -263,9 +289,15 @@ class Workflows(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", job["if"])
         self.assertEqual(job["steps"][0]["with"]["ref"], "main")
 
+    def test_uploads_are_deleted_only_after_a_merge_was_deployed(self):
+        job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["delete-uploads"]
+        self.assertEqual((job["needs"], job["environment"]), ("sites", "sites"))
+        self.assertIn("github.event_name == 'push'", job["if"])
+        self.assertNotIn("${{", job["steps"][-1]["run"])
+
     def test_a_drill_never_deploys_and_a_deploy_never_drills(self):
         jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-        self.assertEqual(set(jobs), {"sites", "drill"})
+        self.assertEqual(set(jobs), {"sites", "delete-uploads", "drill"})
         self.assertTrue(jobs["sites"]["if"].endswith("(inputs.drill || 'none') == 'none'"))
         self.assertTrue(jobs["drill"]["if"].endswith("(inputs.drill || 'none') != 'none'"))
         self.assertNotIn("playbooks/sites.yml", str(jobs["drill"]))
@@ -277,14 +309,52 @@ class Workflows(unittest.TestCase):
         self.assertNotIn("sops", PLAYBOOK.read_text(encoding="utf-8"))
 
     def test_preparing_holds_no_credential_and_inputs_are_never_code(self):
-        text = PREPARE.read_text(encoding="utf-8")
-        self.assertNotIn("${{ secrets.", text)
-        steps = yaml.safe_load(text)["jobs"]["prepare"]["steps"]
-        self.assertIs(steps[0]["with"]["persist-credentials"], False)
-        for step in steps:
-            self.assertNotIn("${{", step.get("run", ""))
+        jobs = yaml.safe_load(PREPARE.read_text(encoding="utf-8"))["jobs"]
+        for name, job in jobs.items():
+            self.assertIs(job["steps"][0]["with"]["persist-credentials"], False)
+            for step in job["steps"]:
+                self.assertNotIn("${{", step.get("run", ""))
+            # Only the job that may write nothing holds the one credential, and reads nothing foreign with it.
+            self.assertEqual("${{ secrets." in str(job), name == "ask-fabrica")
+        steps = jobs["prepare"]["steps"]
         # The token is in the step that pushes, not in the one that reads what others wrote.
         self.assertEqual(["GH_TOKEN" in (step.get("env") or {}) for step in steps[2:]], [False, True])
+
+
+class LostRequests(unittest.TestCase):
+    """playbooks/uat-sites.yml: what SC-013 allows while a route changes, and nothing more."""
+
+    def test_only_one_unanswered_request(self):
+        play = yaml.safe_load((ROOT / "playbooks/uat-sites.yml").read_text(encoding="utf-8"))[-1]
+        block = next(task for task in play["tasks"] if task.get("when") == "step == 'watched'")["block"]
+        check = next(task for task in block if "ansible.builtin.assert" in task)
+        environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+        environment.tests["search"] = lambda text, form: bool(re.search(form, text))
+        environment.tests["match"] = lambda text, form: bool(re.match(form, text))
+        environment.filters["split"] = lambda text, mark: text.split(mark)
+
+        def passes(*lines):
+            known = {"uat_answers": {"stdout_lines": list(lines)}}
+            for name, value in check["vars"].items():
+                known[name] = environment.compile_expression(value.strip("{} "))(**known)
+            conditions = check["ansible.builtin.assert"]["that"]
+            return all(environment.compile_expression(condition)(**known) for condition in conditions)
+
+        good = ("   3873 bin 200", "   3874 web 200")
+        self.assertTrue(passes(*good))
+        for lost, allowed in (
+            (["      1 bin 000-52"], True),
+            (["      1 web 000-56"], True),
+            (["      2 bin 000-52"], False),
+            (["      1 bin 000-52", "      1 web 000-56"], False),
+            (["      1 bin 502"], False),
+            (["      1 bin 000-28"], False),
+            (["      1 bin 000-7"], False),
+        ):
+            with self.subTest(lost=lost):
+                self.assertEqual(passes(*lost, *good), allowed)
+        self.assertFalse(passes(good[0]))
+        self.assertFalse(passes(good[0], "     12 web 200"))
 
 
 if __name__ == "__main__":

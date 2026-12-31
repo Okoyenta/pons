@@ -158,13 +158,13 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 - [ ] T056 [US6] Amendment 2 of plan.md in `.specify/memory/constitution.md`, linked with terra's and fabrica's pull requests, and terra's `docs/pons/hosted-sites.md` P6 and `docs/fabrica/hosted-sites.md` F5 **(owner)**
 - [ ] T057 [US6] fabrica: `.github/workflows/sites.yml` there with `publish` and `delete` as contracts/workflows.md says, foreign code in a job with no secret (FR-012, FR-019, FR-021); linked pull request **(owner)**
 - [ ] T058 [US6] Make the GitHub environment `sites` and its token, and record both in `docs/github-settings.md`; prove that it starts the workflow and that a push with it is refused (V10) **(owner)**
-- [ ] T059 [US6] Write `scripts/fabrica_run.py`: start with a random `request`, find the run, wait, read `result.json`, pass on `error` in plain words; the token only from the environment and never printed; tests in `tests/test_fabrica_run.py`
-- [ ] T060 [P] [US6] Tests in `tests/test_sites.py` and `tests/test_sites_playbook.py` for static entries: each rule; a rendered route that removes `Cf-*`, `X-Forwarded-*`, cookies and `X-Robots-Tag`; no container in the plan
-- [ ] T061 [US6] Extend `scripts/sites.py` with data-model.md Site entry.files, Site entry.build, Site entry.output, Site entry.published, Site entry.source, Site entry.commit, Site entry.ref, and `pages` for Site entry.on
-- [ ] T062 [US6] Add the static form to `roles/sites/templates/site.caddy.j2` (R13, FR-018, FR-020)
-- [ ] T063 [US6] Add static sites to `scripts/site_prepare.py` and the job `ask-fabrica` to `.github/workflows/site-prepare.yml`; suggest the usual folders when none is given
-- [ ] T064 [US6] Add the job that deletes removed static sites' projects to `.github/workflows/sites.yml` (R15)
-- [ ] T065 [P] [US6] Runbook entries `site-static` and `fabrica-token-renew` in `docs/runbook.md`, including moving a site between static and program
+- [X] T059 [US6] Write `scripts/fabrica_run.py`: start with a random `request`, find the run, wait, read `result.json`, pass on `error` in plain words; the token only from the environment and never printed; tests in `tests/test_fabrica_run.py`
+- [X] T060 [P] [US6] Tests in `tests/test_sites.py` and `tests/test_sites_playbook.py` for static entries: each rule; a rendered route that removes `Cf-*`, `X-Forwarded-*`, cookies and `X-Robots-Tag`; no container in the plan
+- [X] T061 [US6] Extend `scripts/sites.py` with data-model.md Site entry.files, Site entry.build, Site entry.output, Site entry.published, Site entry.source, Site entry.commit, Site entry.ref, and `pages` for Site entry.on
+- [X] T062 [US6] Add the static form to `roles/sites/templates/site.caddy.j2` (R13, FR-018, FR-020)
+- [X] T063 [US6] Add static sites to `scripts/site_prepare.py` and the job `ask-fabrica` to `.github/workflows/site-prepare.yml`; suggest the usual folders when none is given
+- [X] T064 [US6] Add the job that deletes removed static sites' projects to `.github/workflows/sites.yml` (R15)
+- [X] T065 [P] [US6] Runbook entries `site-static` and `fabrica-token-renew` in `docs/runbook.md`, including moving a site between static and program
 - [ ] T066 [US6] Run `scripts/checks.sh`, open and merge PR 3 "Serve static sites from Cloudflare Pages"; run `server` on uat if a server-level path changed **(owner)**
 - [ ] T067 [US6] Put one site of each static kind online, try a folder without `index.html`, remove one; record with both servers' container lists and V9 in `docs/proofs/0009-hosted-sites.md` (SC-003) **(owner)**
 
@@ -177,12 +177,12 @@ Tasks marked **(owner)** need the owner: a merge, an approval or a setting.
 **Independent Test**: quickstart step 4.1 and 4.2.
 
 - [ ] T068 [US7] Confirm terra's proof that `app` can fetch from `fabrica/sites` (its spec 017 T042), and note it in `specs/009-hosted-sites/research.md` **(owner)**
-- [ ] T069 [US7] fabrica: add `build` to its `.github/workflows/sites.yml`: arm64, scan, push, digest; the Dockerfile runs in a job with no secret (FR-011, FR-012); linked pull request **(owner)**
-- [ ] T070 [US7] Accept `fabrica/sites@sha256:...` with Site entry.source, Site entry.commit and Site entry.ref (data-model.md) for programs in `scripts/sites.py`, and add `--protected`; tests in `tests/test_sites.py`, removed entries included (FR-027, contracts/sites-file.md)
-- [ ] T071 [US7] Log in and complete the registry's path in `playbooks/sites.yml` as `playbooks/deploy.yml` does (`no_log`, only when an entry needs it); refuse over 1 GB in `roles/sites/tasks/site.yml` (R10, R16)
-- [ ] T072 [US7] Add building to `scripts/site_prepare.py`: from `source`, or from an image with no Arm build plus its source, saying that the image was not used; a moving branch refused
+- [ ] T069 [US7] fabrica: add `build` to its `.github/workflows/hosted-sites.yml`: arm64, scan, push, digest; the Dockerfile runs in a job with no secret (FR-011, FR-012); linked pull request **(owner)**
+- [X] T070 [US7] Accept `fabrica/sites@sha256:...` with Site entry.source, Site entry.commit and Site entry.ref (data-model.md) for programs in `scripts/sites.py`, and add `--protected`; tests in `tests/test_sites.py`, removed entries included (FR-027, contracts/sites-file.md)
+- [X] T071 [US7] Log in and complete the registry's path in `playbooks/sites.yml` as `playbooks/deploy.yml` does (`no_log`, only when an entry needs it); refuse over 1 GB in `roles/sites/tasks/start.yml` (R10, R16)
+- [X] T072 [US7] Add building to `scripts/site_prepare.py`: from `source`, or from an image with no Arm build plus its source, saying that the image was not used; a moving branch refused
 - [ ] T073 [US7] terra: the clean-up keeps what `scripts/sites.py --protected` prints (P5); linked pull request; add these images to `playbooks/protected-images.yml` here **(owner)**
-- [ ] T074 [P] [US7] Runbook entries `site-build-failed` and `site-no-arm-build` in `docs/runbook.md`
+- [X] T074 [P] [US7] Runbook entries `site-build-failed` and `site-no-arm-build` in `docs/runbook.md`
 - [ ] T075 [US7] Run `scripts/checks.sh`, open and merge PR 4 "Run hosted programs that fabrica built"; put one online from source and one from an Arm-less image with its source; try a failing build; record in `docs/proofs/0009-hosted-sites.md` (SC-001) **(owner)**
 
 ---

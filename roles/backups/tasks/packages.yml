@@ -3,6 +3,8 @@
   ansible.builtin.apt:
     name: zstd
     state: present
+  environment:
+    NEEDRESTART_SUSPEND: "1"
 
 - name: The script
   ansible.builtin.copy:

@@ -28,6 +28,8 @@
   ansible.builtin.apt:
     name: nftables
     lock_timeout: 900
+  environment:
+    NEEDRESTART_SUSPEND: "1"
 
 - name: Make the folder for the rules
   ansible.builtin.file:

@@ -38,6 +38,8 @@
          and sites_live_container.exists
          and sites_live_container.container.State.Running
          and sites_live_container.container.Config.Labels['pons.config'] | default('') == sites_site.config }}
+    sites_image_name: "{{ sites_site.image | replace('${SITES_REGISTRY}', sites_registry) }}"
+    sites_ours: "{{ sites_site.image.startswith('${') }}"
     sites_next: "{{ 'b' if sites_live == 'a' else 'a' }}"
     sites_old_image: >-
       {{ sites_live_container.container.Config.Image
@@ -88,7 +90,9 @@
         sites_well: false
         sites_failed: >-
           {{ sites_failed
-             + [sites_site.name ~ ': ' ~ (ansible_failed_result.msg | default('failed at: ' ~ ansible_failed_task.name))] }}
+             + [sites_site.name ~ ': ' ~ ('failed at: ' ~ ansible_failed_task.name
+                if ansible_failed_result.msg is not defined or (sites_ours and sites_registry in ansible_failed_result.msg)
+                else ansible_failed_result.msg)] }}
 
     - name: Go back to the old version of {{ sites_site.name }}
       ansible.builtin.include_tasks: back.yml

@@ -1,6 +1,7 @@
 # Prepare a hosted site's entry (spec 009, contracts/workflows.md): pin the image, check it, and push a branch that changes
 # environments/prod/sites.yml. The owner opens the pull request from the link in the summary; merging it deploys.
-# Reaches no server and holds no credential of ours. Runbook: site-add, site-update, site-refused, site-memory-full.
+# Reaches no server. Only the job that asks fabrica to upload a static site's files holds a credential, which can start
+# fabrica's workflows and nothing else. Runbook: site-add, site-static, site-update, site-refused, site-memory-full.
 name: site-prepare
 run-name: site-prepare ${{ inputs.name }}
 
@@ -15,7 +16,16 @@ on:
         description: "Its address, for example blog.appliedintelligent.com (new site: required)"
         type: string
       image:
-        description: "Link to a public Docker image, with a tag or digest (new site: required)"
+        description: "Link to a public Docker image, with a tag or digest (new site: this or source)"
+        type: string
+      source:
+        description: "Public repository and tag, https://github.com/someone/docs@v1.2: built by us, static or program"
+        type: string
+      files:
+        description: "Static site: the folder with the website, /usr/share/nginx/html in an image or dist in a repository"
+        type: string
+      build:
+        description: "Static site from a repository: the command that builds it (empty: nothing to build)"
         type: string
       port:
         description: "The port the program listens on (empty: what the image declares)"
@@ -44,6 +54,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+    outputs:
+      entry: ${{ steps.entry.outputs.entry }}
+      request: ${{ steps.entry.outputs.request }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,11 +68,15 @@ jobs:
           for: site
 
       # Inputs are environment variables, never part of the command.
-      - name: Pin and check the image, and write the entry
+      - name: Pin and check it, and write the entry
+        id: entry
         env:
           SITE_NAME: ${{ inputs.name }}
           SITE_HOST: ${{ inputs.host }}
           SITE_IMAGE: ${{ inputs.image }}
+          SITE_SOURCE: ${{ inputs.source }}
+          SITE_FILES: ${{ inputs.files }}
+          SITE_BUILD: ${{ inputs.build }}
           SITE_PORT: ${{ inputs.port }}
           SITE_HEALTH: ${{ inputs.health }}
           SITE_MEMORY: ${{ inputs.memory }}
@@ -68,25 +85,67 @@ jobs:
           export SITE_MESSAGE="$RUNNER_TEMP/message"
           python3 scripts/site_prepare.py
 
-      # The only step with a token. The name was checked above: letters, digits and - only.
+      # The only step with a token. What fabrica has to upload or build first is pushed by the last job.
+      - name: Push the branch
+        if: steps.entry.outputs.request == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_NAME: ${{ inputs.name }}
+        run: scripts/push_site_branch.sh
+
+  # fabrica takes a static site's files out of the image, or builds them, and uploads them; or builds a program for Arm
+  # (research.md R13, R14 and R16).
+  ask-fabrica:
+    needs: prepare
+    if: needs.prepare.outputs.request != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    environment: sites
+    outputs:
+      published: ${{ steps.ask.outputs.published }}
+      facts: ${{ steps.ask.outputs.facts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Have it uploaded or built
+        id: ask
+        env:
+          FABRICA_TOKEN: ${{ secrets.FABRICA_TOKEN }}
+          FABRICA_REQUEST: ${{ needs.prepare.outputs.request }}
+        run: python3 scripts/fabrica_run.py
+
+  write:
+    needs: [prepare, ask-fabrica]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          for: site
+
+      - name: Write the entry with fabrica's answer
+        env:
+          SITE_NAME: ${{ inputs.name }}
+          SITE_ENTRY: ${{ needs.prepare.outputs.entry }}
+          SITE_PUBLISHED: ${{ needs.ask-fabrica.outputs.published }}
+          SITE_FACTS: ${{ needs.ask-fabrica.outputs.facts }}
+          SITE_IMAGE: ${{ inputs.image }}
+        run: |
+          export SITE_MESSAGE="$RUNNER_TEMP/message"
+          python3 scripts/site_prepare.py
+
       - name: Push the branch
         env:
           GH_TOKEN: ${{ github.token }}
           SITE_NAME: ${{ inputs.name }}
-        run: |
-          branch="sites/${SITE_NAME// /}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --quiet --create "$branch"
-          git add environments/prod/sites.yml
-          git commit --quiet --cleanup=verbatim --file "$RUNNER_TEMP/message"
-          # shellcheck disable=SC2016 # Git's own shell fills in the token, so that it is in no command line.
-          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' \
-            push --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$branch"
-          {
-            echo "### Open the pull request"
-            echo
-            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
-            echo
-            cat "$RUNNER_TEMP/message"
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: scripts/push_site_branch.sh

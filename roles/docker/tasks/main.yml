@@ -72,6 +72,8 @@
         allow_downgrade: true
         install_recommends: false
         lock_timeout: 900
+      environment:
+        NEEDRESTART_SUSPEND: "1"
 
     - name: Keep Docker running
       ansible.builtin.systemd_service:

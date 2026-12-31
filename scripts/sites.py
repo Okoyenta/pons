@@ -4,11 +4,16 @@
 usage: scripts/sites.py [--file <path>] [folder]
        scripts/sites.py --plan [--file <path>] [folder]
        scripts/sites.py --changed <base> [folder]
+       scripts/sites.py --removed-static <base> [folder]
+       scripts/sites.py --protected [folder]
 
 With no mode: the schema of environments/prod/sites.yml, addresses that are ours and free, slots, memory of all sites
 together, nothing that looks like a secret.
---plan: prints the deploy's plan as JSON: each program's project, ports, limits, configuration label and route.
+--plan: prints the deploy's plan as JSON: each program's project, ports, limits, configuration label and route, and each
+static site's route.
 --changed: prints the names of entries whose image the base commit's history never held, for scripts/site_image.py.
+--removed-static: prints the names of static sites the base commit had and the file no longer has, whose uploads go.
+--protected: the images of ours the registry's clean-up must keep, `sites <name> current|previous <digest>`, from main.
 --file: another file in place of environments/prod/sites.yml, for the rehearsal on uat.
 
 Prints one line per fault: file, key, reason. Never a setting's value: this repository and its logs are public.
@@ -34,6 +39,8 @@ NAME = re.compile(r"[a-z][a-z0-9-]{1,30}")
 LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 # <registry>/<path>@sha256:<64 hex>. The registry is always written: docker.io too.
 IMAGE = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+@sha256:[0-9a-f]{64}")
+# Built from source by fabrica, in our own registry, whose path is not in this repository (US7).
+BUILT = re.compile(r"fabrica/sites@sha256:[0-9a-f]{64}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 HEALTH = re.compile(r"/[A-Za-z0-9._~/?=&%-]*")
 FOLDER = re.compile(r"(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+")
@@ -42,6 +49,7 @@ SETTING = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 FINDING = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}|GHSA(-[0-9a-z]{4}){3}")
 
 MEMORY_LEAST, MEMORY_MOST, MEMORY_TOGETHER = 32, 512, 1024
+REGISTRY_VARIABLE = "${SITES_REGISTRY}"
 SLOTS = 50
 FIRST_PORT = 21000
 DEFAULT_WAIT, LONGEST_WAIT = 60, 300
@@ -50,7 +58,17 @@ MOST_FOLDERS = 8
 KEPT_FOLDERS = ("/proc", "/sys", "/dev", "/tmp")  # noqa: S108
 
 REQUIRED = {"host", "on", "image", "slot", "port", "health", "memory"}
-OPTIONAL = {"tag", "wait", "settings", "writable", "accept"}
+OPTIONAL = {"tag", "wait", "settings", "writable", "accept", "source", "ref", "commit"}
+# A static site: its files are at Cloudflare Pages, taken from an image or built from a repository (US6).
+STATIC_REQUIRED = {"host", "on", "published"}
+FROM_IMAGE, FROM_SOURCE = {"image", "files"}, {"source", "commit", "output"}
+STATIC_OPTIONAL = {"image": {"tag"}, "source": {"ref", "build"}}
+STATIC_FIELDS = FROM_IMAGE | FROM_SOURCE | {"tag", "ref", "build", "published"}
+SOURCE = re.compile(r"https://[a-z0-9-]+(\.[a-z0-9-]+)+(/[A-Za-z0-9_][A-Za-z0-9._-]*){2,6}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+REF = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/+-]{0,99}")
+OUTPUT = re.compile(r"\.|[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*")
+LONGEST_BUILD = 300
 NOT_OFFERED = {"secrets", "database", "volumes"}
 
 # FR-034: a name containing one of these, or a word of versions.SECRET_WORDS.
@@ -202,14 +220,102 @@ def megabytes(memory):
     return int(match.group(1)) if match else None
 
 
+def built(image):
+    """Whether fabrica built this image from source."""
+    return isinstance(image, str) and bool(BUILT.fullmatch(image))
+
+
+def full_name(image):
+    return image.replace("fabrica/", REGISTRY_VARIABLE) if built(image) else image
+
+
+def source_faults(where, fields):
+    """Which source an image was built from: always known for one of ours, and only for those."""
+    if not built(fields.get("image")):
+        given = [field for field in ("commit", "ref", "source") if field in fields]
+        return [f"{where}.{field}: only with an image fabrica built" for field in given]
+    missing = [field for field in ("commit", "source") if field not in fields]
+    faults = [f"{where}.{field}: required with an image fabrica built" for field in missing]
+    if "tag" in fields:
+        faults.append(f"{where}.tag: an image fabrica built has none; use ref")
+    return faults + form_faults(where, fields, ORIGIN_FORMS)
+
+
+def form_faults(where, fields, forms):
+    return [
+        f"{where}.{field}: {reason}"
+        for field, form, reason in forms
+        if field in fields and not (isinstance(fields[field], str) and form.fullmatch(fields[field]))
+    ]
+
+
+ORIGIN_FORMS = (
+    ("source", SOURCE, "must be the https address of a public repository, without a login"),
+    ("commit", COMMIT, "must be the full commit, 40 hex digits"),
+    ("ref", REF, "must be the name of a tag"),
+)
+
+
+def project(name):
+    """The Compose project of a program, and the Pages project of a static site."""
+    return f"site-{name}"
+
+
+def static_faults(where, name, fields):
+    """The rules of an entry with `on: pages`, but for its host."""
+    faults = []
+    origins = [origin for origin in ("image", "source") if origin in fields]
+    if len(origins) != 1:
+        faults.append(f"{where}: a static site needs image and files, or source, commit and output")
+        allowed, required = STATIC_REQUIRED | STATIC_FIELDS, STATIC_REQUIRED
+    else:
+        required = STATIC_REQUIRED | (FROM_IMAGE if origins == ["image"] else FROM_SOURCE)
+        allowed = required | STATIC_OPTIONAL[origins[0]]
+    for field in sorted(set(fields) - allowed):
+        if field in NOT_OFFERED:
+            faults.append(f"{where}.{field}: not offered yet")
+        elif field in REQUIRED | OPTIONAL | STATIC_FIELDS:
+            faults.append(f"{where}.{field}: does not belong to this kind of site")
+        else:
+            faults.append(f"{where}.{field}: unknown field")
+    faults += [f"{where}.{field}: required" for field in sorted(required - set(fields))]
+    # Pages may add a few characters to a project name that is taken anywhere in the world.
+    published = rf"[0-9a-f]{{8}}\.{re.escape(project(name))}(-[a-z0-9]{{3}})?\.pages\.dev"
+    forms = (
+        ("image", IMAGE, "must be <registry>/<path>@sha256:<64 hex digits>; a tag alone is not enough"),
+        ("files", FOLDER, "must be a full path of plain names inside the image, such as /usr/share/nginx/html"),
+        *ORIGIN_FORMS,
+        ("output", OUTPUT, "must be a folder inside the repository, such as dist, or ."),
+        ("published", re.compile(published), f"must be <8 hex digits>.{project(name)}.pages.dev"),
+    )
+    faults += form_faults(where, fields, forms)
+    if "tag" in fields and not isinstance(fields["tag"], str):
+        faults.append(f"{where}.tag: must be text; quote it")
+    if "build" in fields:
+        build = fields["build"]
+        if not isinstance(build, str) or not build.strip() or not build.isprintable() or len(build) > LONGEST_BUILD:
+            faults.append(f"{where}.build: must be one line of at most {LONGEST_BUILD} characters")
+        elif SECRET_VALUE.search(build):
+            faults.append(f"{where}.build: looks like it holds a secret, and this file is public")
+    return faults
+
+
 def entry_faults(where, name, fields, domains, taken):
     faults = []
     if not NAME.fullmatch(name):
         faults.append(f"{where}: name must be lower-case letters, digits and -, 2 to 31, starting with a letter")
     if not isinstance(fields, dict):
         return [*faults, f"{where}: must be a mapping"]
+    if fields.get("on") == "pages":
+        if "host" in fields and (fault := host_fault(fields["host"], domains, taken)):
+            faults.append(f"{where}.host: {fault}")
+        return faults + static_faults(where, name, fields)
     for field in sorted(set(fields) - REQUIRED - OPTIONAL):
-        reason = "not offered yet" if field in NOT_OFFERED else "unknown field"
+        reason = "unknown field"
+        if field in NOT_OFFERED:
+            reason = "not offered yet"
+        elif field in STATIC_FIELDS:
+            reason = "only for a static site (on: pages)"
         faults.append(f"{where}.{field}: {reason}")
     faults += [f"{where}.{field}: required" for field in sorted(REQUIRED - set(fields))]
 
@@ -220,8 +326,11 @@ def entry_faults(where, name, fields, domains, taken):
     if "host" in fields and (fault := host_fault(fields["host"], domains, taken)):
         faults.append(f"{where}.host: {fault}")
     if "on" in fields and fields["on"] != "app":
-        faults.append(f"{where}.on: must be app")
-    if "image" in fields and not (isinstance(fields["image"], str) and IMAGE.fullmatch(fields["image"])):
+        faults.append(f"{where}.on: must be app or pages")
+    faults += source_faults(where, fields)
+    if "image" in fields and not (
+        built(fields["image"]) or (isinstance(fields["image"], str) and IMAGE.fullmatch(fields["image"]))
+    ):
         faults.append(f"{where}.image: must be <registry>/<path>@sha256:<64 hex digits>; a tag alone is not enough")
     if "tag" in fields and not isinstance(fields["tag"], str):
         faults.append(f"{where}.tag: must be text; quote it")
@@ -292,18 +401,24 @@ def plan(root, name=SITES_FILE):
         raise ValueError("\n".join(faults))
     template = Path(root) / COMPOSE_TEMPLATE
     text = template.read_text(encoding="utf-8") if template.is_file() else ""
-    programs = []
+    programs, pages = [], []
     for site, fields in sorted(sites.items()):
+        if fields["on"] == "pages":
+            # `health` is the page the deploy asks for: a static site always has a front page.
+            pages.append({"name": site, "project": project(site), "host": fields["host"], "health": "/"})
+            pages[-1]["published"] = fields["published"]
+            continue
         first = FIRST_PORT + 2 * fields["slot"]
         programs.append(
             {
                 "name": site,
-                "project": f"site-{site}",
+                "project": project(site),
                 "folder": f"{SITES_FOLDER}/{site}",
                 "bridge": f"site-{fields['slot']}",
                 "ports": {"a": first, "b": first + 1},
                 "host": fields["host"],
-                "image": fields["image"],
+                # Compose fills in our registry's path, which stays out of every log (roles/sites/tasks/start.yml).
+                "image": full_name(fields["image"]),
                 "tag": fields.get("tag"),
                 "port": fields["port"],
                 "health": fields["health"],
@@ -314,11 +429,11 @@ def plan(root, name=SITES_FILE):
                 "config": label(fields, text),
             }
         )
-    return {"programs": programs, "memory_left": memory_left(sites)}
+    return {"programs": programs, "pages": pages, "memory_left": memory_left(sites)}
 
 
 def changed(root, base):
-    """The entries whose image the base branch never held under that name: only those are looked at again, so a finding
+    """The programs whose image the base branch never held under that name: only those are looked at again, so a finding
     published later never blocks a rollback, and an ordinary pull request asks no registry (research.md R10)."""
     held = set()
     for commit in versions.git(root, "log", "--first-parent", "--format=%H", base, "--", SITES_FILE).split():
@@ -327,13 +442,57 @@ def changed(root, base):
         except (RuntimeError, ValueError):
             continue  # Not there yet, or not valid then.
         held |= {(site, fields.get("image")) for site, fields in entries.items() if isinstance(fields, dict)}
-    return sorted(site for site, fields in load(root).items() if (site, fields["image"]) not in held)
+    # An image of ours was scanned where it was built, and cannot be fetched without a login.
+    programs = {s: fields for s, fields in load(root).items() if fields["on"] == "app" and not built(fields["image"])}
+    return sorted(site for site, fields in programs.items() if (site, fields["image"]) not in held)
+
+
+def removed_static(root, base):
+    """The static sites of the base commit that are none any more (research.md R15)."""
+    try:
+        before = read_sites(versions.git(root, "show", f"{base}:{SITES_FILE}"))
+    except ValueError:
+        return []  # Not valid then, so never deployed.
+
+    def static(entries):
+        return {site for site, fields in entries.items() if isinstance(fields, dict) and fields.get("on") == "pages"}
+
+    # Read from another commit, and used as an input of a workflow: only a name is a name.
+    return sorted(site for site in static(before) - static(load(root)) if NAME.fullmatch(site))
+
+
+def protected(root, ref=None):
+    """[(name, 'current' | 'previous', digest)] of the images of ours (contracts/sites-file.md): what each entry names on
+    main, and what it held before its last change; for a removed entry what it held last, so that a revert still works."""
+    ref = ref or versions.main_ref(root)
+    commits = versions.git(root, "rev-list", "--first-parent", ref, "--", SITES_FILE).split()
+    history = []
+    for commit in commits:
+        try:
+            entries = read_sites(versions.git(root, "show", f"{commit}:{SITES_FILE}"))
+        except (RuntimeError, ValueError):
+            if commit == commits[0]:
+                raise ValueError(f"{SITES_FILE}: cannot be read on main") from None
+            entries = {}  # Not there yet, or not valid then.
+        history.append({s: f["image"] for s, f in entries.items() if isinstance(f, dict) and built(f.get("image"))})
+    found = []
+    for site in sorted({site for images in history for site in images}):
+        now = history[0].get(site)
+        if now:
+            found.append((site, "current", now.partition("@")[2]))
+        # Newest first: the first other image is the one before the last change.
+        before = next((images[site] for images in history if images.get(site) not in (None, now)), None)
+        if before:
+            found.append((site, "previous", before.partition("@")[2]))
+    return found
 
 
 def main(arguments):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--changed", metavar="base")
+    parser.add_argument("--protected", action="store_true")
+    parser.add_argument("--removed-static", metavar="base")
     parser.add_argument("--file", default=SITES_FILE)
     parser.add_argument("folder", nargs="?", default=str(Path(__file__).resolve().parent.parent))
     try:
@@ -346,9 +505,19 @@ def main(arguments):
     except ValueError as error:
         print(error, file=sys.stderr)
         return 1
-    if options.changed:
+    if options.protected:
         try:
-            print("\n".join(changed(options.folder, options.changed)))
+            for site, kind, digest in protected(options.folder):
+                print("sites", site, kind, digest)
+        except (RuntimeError, ValueError) as error:
+            print(error, file=sys.stderr)
+            return 1
+    elif options.changed or options.removed_static:
+        try:
+            if options.changed:
+                print("\n".join(changed(options.folder, options.changed)))
+            else:
+                print("\n".join(removed_static(options.folder, options.removed_static)))
         except RuntimeError as error:
             print(error, file=sys.stderr)
             return 1

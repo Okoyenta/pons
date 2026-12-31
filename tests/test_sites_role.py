@@ -22,6 +22,7 @@ import run_report
 import sites
 
 PROXY = 18080
+PAGES = 21090
 GOOD, BAD = (f"docker.io/a/b@sha256:{digit * 64}" for digit in "12")
 # Each stand-in module reads and writes $STAND_IN/docker.json: containers by name, and the images and networks there are.
 MODULE = """
@@ -59,7 +60,11 @@ def main():
         answer = {"images": [{"Architecture": "arm64", "Config": {"Volumes": None}}] if name in held["images"] else []}
     elif KIND == "docker_compose_v2":
         with open(os.path.join(asked["project_src"], asked["files"][0])) as file:
-            compose = yaml.safe_load(file)
+            text = file.read()
+        settings = os.path.join(asked["project_src"], ".env")
+        for line in open(settings).read().splitlines() if os.path.exists(settings) else []:
+            text = text.replace("${%s}" % line.partition("=")[0], line.partition("=")[2])
+        compose = yaml.safe_load(text)
         for service, wanted in compose["services"].items():
             if wanted["image"] not in held["images"]:
                 module.fail_json(msg="no such image")
@@ -77,10 +82,11 @@ def main():
 
 main()
 """
-# Answers what systemd_service asks; the state of the one timer is a file.
+# Answers what systemd_service asks; the state of the one timer is a file. Caddy always runs.
 SYSTEMCTL = """#!/bin/sh
 on="$STAND_IN/timer"
 case "$*" in
+  *show*caddy*) echo ActiveState=active; echo LoadState=loaded ;;
   *show*) if [ -e "$on" ]; then echo ActiveState=active; else echo ActiveState=inactive; fi; echo LoadState=loaded ;;
   *is-enabled*) if [ -e "$on" ]; then echo enabled; else echo disabled; exit 1; fi ;;
   *reload\\ caddy*) echo reload >> "$STAND_IN/reloads" ;;
@@ -88,11 +94,16 @@ case "$*" in
   *disable*|*stop*) rm -f "$on" ;;
 esac
 """
-# `docker image rm <image>`, as Docker answers it.
+# `docker image rm <image>` and `docker manifest inspect <image>`, as Docker answers it.
 DOCKER = """#!/usr/bin/env python3
 import json, os, sys
 path = os.path.join(os.environ["STAND_IN"], "docker.json")
 held = json.load(open(path))
+if sys.argv[1:3] == ["manifest", "inspect"]:
+    if "2222" in sys.argv[3]:
+        sys.exit("no such manifest: " + sys.argv[3])
+    print(json.dumps({"layers": [{"size": 2 * 10**9 if "3333" in sys.argv[3] else 5}, {"size": 7}]}))
+    sys.exit()
 assert sys.argv[1:3] == ["image", "rm"], sys.argv
 name = sys.argv[3]
 if name not in held["images"]:
@@ -124,6 +135,16 @@ def entry(host, image=GOOD, slot=0, **fields):
     } | fields
 
 
+def static(host, upload):
+    return {
+        "host": f"{host}.appliedintelligent.com",
+        "on": "pages",
+        "image": GOOD,
+        "files": "/html",
+        "published": f"{upload}.site-{host}.pages.dev",
+    }
+
+
 @unittest.skipIf(sys.platform == "win32", "Ansible does not run on Windows")
 class Role(unittest.TestCase):
     def setUp(self):
@@ -132,6 +153,7 @@ class Role(unittest.TestCase):
         self.folder = Path(folder.name)
         self.stand_ins()
         self.role()
+        self.serve(PAGES, self.upload)
         for port, handler in ((PROXY, self.proxy), (21000, self.program), (21001, self.program), (21002, self.program)):
             self.serve(port, handler)
 
@@ -159,6 +181,7 @@ class Role(unittest.TestCase):
                 ("/usr/local/sbin", self.folder / "sbin"),
                 ("/etc/systemd/system", self.folder / "units"),
                 ("http://127.0.0.1{{", f"http://127.0.0.1:{PROXY}{{{{"),
+                ("https://{{ sites_site.published }}", f"http://127.0.0.1:{PAGES}/{{{{ sites_site.published }}}}"),
             ):
                 text = text.replace(real, str(here))
             path.write_text(text, encoding="utf-8")
@@ -186,14 +209,20 @@ class Role(unittest.TestCase):
     def program(self, port, _host, path):
         """What the container with this port answers: BAD never gets healthy, and the page /down never answers well."""
         found = [c for c in self.docker()["containers"].values() if c["Port"] == port]
-        return (200 if found and found[0]["Config"]["Image"] == GOOD and path != "/down" else 503), {}
+        return (200 if found and found[0]["Config"]["Image"] != BAD and path != "/down" else 503), {}
+
+    def upload(self, _port, _host, path):
+        """Cloudflare Pages: every upload answers but those starting with 0000."""
+        return (404 if path.startswith("/0000") else 200), {}
 
     def proxy(self, _port, host, path):
         for route in (self.folder / "caddy").glob("site-*.caddy"):
             text = route.read_text(encoding="utf-8")
             if f"http://{host} {{" in text:
-                port = int(re.search(r"reverse_proxy 127\.0\.0\.1:(\d+)", text).group(1))
                 mark = re.search(r"X-Pons-Site (\S+)", text).group(1)
+                if at := re.search(r"reverse_proxy https://(\S+)", text):
+                    return self.upload(PAGES, None, f"/{at.group(1)}/")[0], {"X-Pons-Site": mark}
+                port = int(re.search(r"reverse_proxy 127\.0\.0\.1:(\d+)", text).group(1))
                 return self.program(port, host, path)[0], {"X-Pons-Site": mark}
         return 404, {}
 
@@ -217,6 +246,7 @@ class Role(unittest.TestCase):
                 "sites_spare_megabytes": 1,
                 "sites_health_delay": 1,
                 "sites_drain": 0,
+                "sites_registry": "registry.example/space/fabrica/",
             },
             "roles": ["sites"],
         }
@@ -321,6 +351,70 @@ class Role(unittest.TestCase):
             self.assertEqual(self.docker(), {"containers": {}, "images": [], "networks": []})
             self.assertEqual(self.files(), [])
             self.assertEqual(self.changes(self.deployed({})), 0)
+
+    def test_a_static_site(self):
+        good, other, gone = (static("blog", first) for first in ("1a1b2c3d", "2a1b2c3d", "0000ffff"))
+        nothing = {"containers": {}, "images": [], "networks": []}
+
+        with self.subTest("a preview changes nothing"):
+            self.assertGreater(self.changes(self.deployed({"blog": good}, "--check", "--diff")), 0)
+            self.assertEqual(self.files(), [])
+
+        with self.subTest("an upload that does not answer is refused and leaves nothing"):
+            code, output = self.deploy({"blog": gone})
+            self.assertNotEqual(code, 0)
+            self.assertIn("blog: its files at Cloudflare Pages answered 404", output)
+            self.assertEqual(self.files(), [])
+
+        with self.subTest("online with nothing running, and a second run changes nothing"):
+            self.deployed({"blog": good})
+            self.assertEqual((self.docker(), self.files()), (nothing, ["caddy/site-blog.caddy"]))
+            self.assertEqual(self.ask("blog"), (200, {"X-Pons-Site": "blog"}))
+            again = self.deployed({"blog": good}, "--diff")
+            self.assertEqual(self.changes(again), 0, again)
+
+        with self.subTest("a bad update keeps the old upload, a good one takes over"):
+            self.assertNotEqual(self.deploy({"blog": gone})[0], 0)
+            self.assertIn("1a1b2c3d", (self.folder / "caddy/site-blog.caddy").read_text(encoding="utf-8"))
+            self.deployed({"blog": other})
+            self.assertIn("2a1b2c3d", (self.folder / "caddy/site-blog.caddy").read_text(encoding="utf-8"))
+
+        with self.subTest("it may become a program; one that fails keeps the static site"):
+            self.assertNotEqual(self.deploy({"blog": entry("blog", BAD)})[0], 0)
+            self.assertEqual((self.ask("blog")[0], self.docker()), (200, nothing))
+            self.deployed({"blog": entry("blog")})
+            self.assertEqual(list(self.docker()["containers"]), ["site-blog-a-1"])
+            self.assertEqual(self.ask("blog")[0], 200)
+
+        with self.subTest("and a program a static site; the program stays when that fails"):
+            self.assertNotEqual(self.deploy({"blog": gone})[0], 0)
+            self.assertEqual((list(self.docker()["containers"]), self.ask("blog")[0]), (["site-blog-a-1"], 200))
+            self.deployed({"blog": good})
+            self.assertEqual((self.docker(), self.files()), (nothing, ["caddy/site-blog.caddy"]))
+            self.assertEqual(self.ask("blog")[0], 200)
+
+        with self.subTest("removed"):
+            self.deployed({})
+            self.assertEqual(self.files(), [])
+
+    def test_an_image_of_ours(self):
+        ours, digest = {"source": "https://github.com/a/blog", "commit": "c" * 40}, "@sha256:" + "1" * 64
+        self.deployed({"blog": entry("blog", f"fabrica/sites{digest}", **ours)}, "--check", "--diff")
+        output = self.deployed({"blog": entry("blog", f"fabrica/sites{digest}", **ours)}, "--diff")
+        # The whole name only on the server: the registry's path is in no log and no file but .env.
+        self.assertNotIn("space/fabrica", output)
+        self.assertEqual(self.docker()["images"], [f"registry.example/space/fabrica/sites{digest}"])
+        self.assertIn("${SITES_REGISTRY}sites", (self.folder / "srv/blog/a.yml").read_text(encoding="utf-8"))
+        for bad, reason in (("2", "could not be read from our registry"), ("3", "2000 MB as downloaded")):
+            with self.subTest(reason=reason):
+                code, output = self.deploy({"blog": entry("blog", "fabrica/sites@sha256:" + bad * 64, **ours)})
+                self.assertNotEqual(code, 0)
+                self.assertIn(reason, output)
+                self.assertNotIn("space/fabrica", output)
+                self.assertEqual(self.docker()["images"], [f"registry.example/space/fabrica/sites{digest}"])
+        output = self.deployed({}, "--diff")
+        self.assertNotIn("space/fabrica", output)
+        self.assertEqual((self.docker()["images"], self.files()), ([], []))
 
     def test_a_new_site_that_fails_leaves_nothing(self):
         code, output = self.deploy({"blog": entry("blog", BAD)})

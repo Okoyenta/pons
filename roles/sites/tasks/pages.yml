@@ -1,0 +1,50 @@
+# One static site (sites_site): only a route to one fixed upload at Cloudflare Pages (research.md R13). Nothing runs here.
+- name: Read the route of {{ sites_site.name }}
+  ansible.builtin.slurp:
+    src: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+  register: sites_route
+  failed_when: false
+
+- name: Compare the route with the file for {{ sites_site.name }}
+  ansible.builtin.set_fact:
+    sites_same: >-
+      {{ sites_route.content | default('') | b64decode | trim == lookup('ansible.builtin.template', 'site.caddy.j2') | trim }}
+
+- name: Apply the file to {{ sites_site.name }}
+  block:
+    # Before anyone is sent there. Its own name, so that only the upload itself can answer.
+    - name: Ask the upload of {{ sites_site.name }}
+      ansible.builtin.uri:
+        url: https://{{ sites_site.published }}/
+        follow_redirects: none
+        timeout: 10
+      register: sites_upload
+      until: 200 <= sites_upload.status < 400
+      retries: 5
+      delay: "{{ sites_health_delay }}"
+      failed_when: false
+      when: not sites_same and not ansible_check_mode
+
+    - name: Stop without the upload of {{ sites_site.name }}
+      ansible.builtin.fail:
+        msg: >-
+          its files at Cloudflare Pages answered {{ sites_upload.status if sites_upload.status > 0 else 'nothing' }}, not a
+          success; prepare the site again (runbook site-static)
+      when: not sites_same and not ansible_check_mode and not 200 <= sites_upload.status < 400
+
+    - name: Send visitors to {{ sites_site.name }}
+      ansible.builtin.include_tasks: route.yml
+
+    - name: Ask as a visitor for {{ sites_site.name }}
+      ansible.builtin.include_tasks: smoke.yml
+      when: not sites_same and not ansible_check_mode
+  rescue:
+    - name: Note the failure of {{ sites_site.name }}
+      ansible.builtin.set_fact:
+        sites_failed: >-
+          {{ sites_failed
+             + [sites_site.name ~ ': ' ~ (ansible_failed_result.msg | default('failed at: ' ~ ansible_failed_task.name))] }}
+        sites_pages_failed: "{{ sites_pages_failed + [sites_site.name] }}"
+
+    - name: Go back to the old route of {{ sites_site.name }}
+      ansible.builtin.include_tasks: route-back.yml

@@ -225,7 +225,14 @@ def platform_refusals(facts):
     if PLATFORM not in facts["platforms"]:
         has = ", ".join(facts["platforms"]) or "none we know"
         reason = f"image: has no build for our Arm server ({PLATFORM}), only {has}. A program built for another "
-        return [reason + "processor cannot be converted; it needs its source, which is not offered yet"]
+        reason += (
+            "processor cannot be converted; give its source too, and it is built for ours (runbook site-no-arm-build)"
+        )
+        return [reason]
+    return size_refusals(facts)
+
+
+def size_refusals(facts):
     if facts["size"] > MOST_BYTES:
         return [f"image: {facts['size'] / 1e9:.1f} GB as downloaded; at most 1 GB"]
     return []
@@ -247,7 +254,10 @@ def warnings(facts):
     if facts["user"].split(":")[0] in ("", "0", "root"):
         said.append("The program runs as the administrator user inside its container.")
     if facts["static"]:
-        said.append("The image looks like static files only, which will cost no memory once static sites are offered.")
+        said.append(
+            "The image looks like static files only: give `files` too, and it runs nothing on our servers "
+            "(runbook site-static)."
+        )
     return said
 
 

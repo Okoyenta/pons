@@ -440,14 +440,18 @@ class ProtectedImages(unittest.TestCase):
         self.assertEqual(plays[0]["ansible.builtin.import_playbook"], "expected-servers.yml")
         self.assertEqual(plays[2]["hosts"], "role_app")
         commands = [task for play in plays[1:] for task in play["tasks"] if "ansible.builtin.command" in task]
-        self.assertEqual(len(commands), 3)
+        self.assertEqual(len(commands), 4)
+        # The products' images, then the hosted sites' (spec 009).
+        lists = [task["ansible.builtin.command"]["argv"][1:] for task in commands[:2]]
+        self.assertEqual([Path(script).name for script, _ in lists], ["versions.py", "sites.py"])
+        self.assertEqual({option for _, option in lists}, {"--protected"})
         for task in commands:
             self.assertEqual((task["changed_when"], task["check_mode"]), (False, False))
         # The registry's path is read from the vault and never shown.
-        vault = commands[1]
+        vault = commands[2]
         self.assertEqual(vault["ansible.builtin.command"]["argv"][-1], "pons-registry-fetch")
         self.assertIs(vault["no_log"], True)
-        argv = commands[2]["ansible.builtin.command"]["argv"]
+        argv = commands[3]["ansible.builtin.command"]["argv"]
         self.assertEqual(argv[:3], ["docker", "manifest", "inspect"])
         missing = next(task for task in plays[2]["tasks"] if task.get("changed_when") is True)
         self.assertIn("ansible.builtin.debug", missing)

@@ -19,15 +19,17 @@
   ansible.builtin.assert:
     that:
       - sites_routes.stat.isdir | default(false)
-      - sites_firewall.stdout is search('iifname "site-\*" ip daddr \{[^}]*10\.0\.0\.0/8[^}]*\} drop')
+      - sites_plan.programs | length == 0 or sites_firewall.stdout is search('iifname "site-\*" ip daddr \{[^}]*10\.0\.0\.0/8[^}]*\} drop')
     fail_msg: >-
       base: {{ sites_routes_folder }} or the firewall's rules for hosted sites are missing here. Run the server workflow
       first; nothing was changed
     quiet: true
-  when: sites_plan.programs | length > 0
+  when: (sites_plan.programs + sites_plan.pages) | length > 0
 
 - name: Remove the sites the file no longer names
   ansible.builtin.import_tasks: remove.yml
+  vars:
+    sites_stay: "{{ (sites_plan.programs + sites_plan.pages) | map(attribute='name') | list }}"
 
 - name: Watch the sites' health
   ansible.builtin.import_tasks: health.yml
@@ -35,6 +37,7 @@
 - name: Start with no failed site
   ansible.builtin.set_fact:
     sites_failed: []
+    sites_pages_failed: []
 
 # One at a time, so that at most one site runs twice (FR-035).
 - name: Set up each site
@@ -43,6 +46,20 @@
   loop_control:
     loop_var: sites_site
     label: "{{ sites_site.name }}"
+
+- name: Set up each static site
+  ansible.builtin.include_tasks: pages.yml
+  loop: "{{ sites_plan.pages }}"
+  loop_control:
+    loop_var: sites_site
+    label: "{{ sites_site.name }}"
+
+# Only now that visitors are sent to the files: a site that was a program served until here, and still does if that failed.
+- name: Remove what static sites left behind as programs
+  ansible.builtin.import_tasks: remove.yml
+  vars:
+    sites_stay: "{{ sites_plan.programs | map(attribute='name') | list + sites_pages_failed }}"
+  when: sites_plan.pages | length > 0
 
 - name: Stop, naming each site that failed
   ansible.builtin.fail:

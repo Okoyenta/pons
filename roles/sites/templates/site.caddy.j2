@@ -4,5 +4,20 @@ http://{{ sites_site.host }} {
 	bind 127.0.0.1
 	# Shows that the answer is ours: scripts/site_answers.py looks for it through the public address.
 	header X-Pons-Site {{ sites_site.name }}
+{% if sites_site.published is defined %}
+	# One fixed upload at Cloudflare Pages (research.md R13). Pages takes the request for its own name, gets nothing
+	# about the visitor, and its preview marks and own address are taken out of the answer.
+	reverse_proxy https://{{ sites_site.published }} {
+		header_up Host {{ sites_site.published }}
+		header_up -Cf-*
+		header_up -X-Forwarded-*
+		header_up -Cookie
+		header_up -Authorization
+		header_down -X-Robots-Tag
+		header_down -Set-Cookie
+		header_down Location ^https://{{ sites_site.published | replace('.', '\\.') }}(.*)$ https://{{ sites_site.host }}$1
+	}
+{% else %}
 	reverse_proxy 127.0.0.1:{{ sites_site.ports[sites_slot] }}
+{% endif %}
 }

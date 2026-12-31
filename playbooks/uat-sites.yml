@@ -203,7 +203,7 @@
               while :; do
                 for site in web bin; do
                   code="$(curl --silent --output /dev/null --max-time 5 --write-out '%{http_code}' \
-                    --header "Host: uat-$site.appliedintelligent.com" http://127.0.0.1/)"
+                    --header "Host: uat-$site.appliedintelligent.com" http://127.0.0.1/)" || code="$code-$?"
                   echo "$site $code"
                 done
                 sleep 0.1
@@ -233,13 +233,23 @@
           register: uat_answers
           changed_when: true
 
+        # One route changed meanwhile. Caddy may then close one connection it had just taken, without an answer (curl's 52
+        # and 56): one request is allowed for it, an error page or a second one is not (research.md V6, SC-013).
         - name: Every one was a success, for both sites
           ansible.builtin.assert:
             that:
-              - uat_answers.stdout_lines | length == 2
-              - uat_answers.stdout_lines | reject('search', ' 200$') | list | length == 0
-              - uat_answers.stdout_lines | map('trim') | map('split', ' ') | map('first') | map('int') | min > 50
+              - uat_good | length == 2
+              - uat_good | map('trim') | map('split', ' ') | map('first') | map('int') | min > 50
+              - uat_lost | length <= 1
+              - uat_lost | reject('match', '^ *1 (web|bin) 000-(52|56)$') | list | length == 0
             fail_msg: "{{ uat_answers.stdout }}"
+          vars:
+            uat_good: "{{ uat_answers.stdout_lines | select('search', ' 200$') | list }}"
+            uat_lost: "{{ uat_answers.stdout_lines | reject('search', ' 200$') | list }}"
+
+        - name: Show them
+          ansible.builtin.debug:
+            msg: "{{ uat_answers.stdout_lines }}"
 
     - name: Nothing of a removed site is left
       when: step == 'removed'

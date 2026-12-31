@@ -902,7 +902,8 @@ new server for a missing `current` one, would fail.
 
 ## site-add
 
-Put a website or API online from a public Docker image (spec 009). Static sites and sites from source are not offered yet.
+Put a program (a website or API that runs) online from a public Docker image (spec 009). For a website that is only files,
+use `site-static`: it costs no memory. From source, or when the image has no Arm build: `site-no-arm-build`.
 
 1. Actions, `site-prepare`, from `main`: a name, the address (`<name>.<one of our domains>`) and the image link. The port
    comes from the image if it names one; memory is 256 MB unless you say otherwise. For software we did not write,
@@ -914,6 +915,70 @@ Put a website or API online from a public Docker image (spec 009). Static sites 
 A site gets no secret, no database and no disk: what it writes is in memory, inside its limit, and gone when it restarts.
 It reaches the internet, and nothing of ours. It is not backed up and has no outside monitor. A setting (`more`) is
 public. An image that writes to a folder of its own needs it in `writable`; volumes the image declares are added for you.
+
+## site-no-arm-build
+
+Our servers have Arm processors. A program built for another kind cannot be converted, but it can be built again from its
+source, if the repository has a `Dockerfile` in its first folder.
+
+1. First look for another tag or image with `linux/arm64`: it costs nothing to run and is updated by its makers.
+2. `site-prepare` as in `site-add`, with `source` in place of the image: `https://github.com/someone/shop@v2.1`, a tag or a
+   full commit; a branch is refused. With the image given too, the summary says that the image was not used.
+3. fabrica's workflow `hosted-sites` builds that commit on an Arm machine without any credential, scans the result and
+   stores it in our registry. This takes minutes, at most an hour. Then merge the pull request as usual.
+
+A new version is the same with a new tag. Changing only a setting builds nothing again.
+
+## site-build-failed
+
+fabrica could not build a program or a static site. The last line of `site-prepare`'s summary has the reason, the run it
+links has the build's own output. Nothing was changed and nothing of the build is kept.
+
+| Reason | Do |
+|---|---|
+| no Dockerfile in its first folder | It cannot be built here. Look for an image, or another repository |
+| the Dockerfile failed | Read the output. `no match for platform` or `exec format error`: a part of it has no Arm build, so neither has the program. Otherwise try another tag |
+| at most 1 GB | Too large to host |
+| critical vulnerability | As in `site-refused`. Building again gives another image, so accept it in the same `site-prepare` run |
+| the registry refused the login | The secrets `REGISTRY*` of fabrica's environment `hosted-sites`: terra's runbook, `registry-token-rotate` |
+
+A deploy that says "could not be read from our registry": the servers' login is refused (`registry-login`), or the image is
+gone, because the pull request waited more than 30 days. Then run `site-prepare` again.
+
+## site-static
+
+Put a website that is only files online. Cloudflare Pages keeps the files; our servers only send visitors there.
+
+1. Actions, `site-prepare`, from `main`: a name, the address, `files`, and one of:
+   - `image`: a public Docker image that holds the website. `files` is its folder, usually `/usr/share/nginx/html`. The
+     image is never run, and any processor will do.
+   - `source`: a public repository and a tag, `https://github.com/someone/docs@v1.2`; a branch is refused. `files` is
+     the folder with the finished website, such as `dist`, or `.`. `build` is the command that makes it, if any.
+2. fabrica's workflow `hosted-sites` takes or builds the files and uploads them. The summary links the upload: look at it.
+   **It is public from then on**, at an address nobody is told, also if you never merge.
+3. Open the pull request from the summary, and merge it: that deploys it.
+
+A new version is the same with a new image or tag. Reverting the pull request brings the old upload back at once.
+
+**From program to static and back**: run `site-prepare` for the same name with `files` and an image or source, or with an
+image and a port. The old kind serves until the new one answers. Going from static to program deletes the uploads after
+the merge, so going back needs `site-prepare` again, not a revert.
+
+Refusals: "no index.html" means that `files` is the wrong folder. Pages takes at most 20,000 files of 25 MiB each. A
+failed build shows its log in the linked fabrica run.
+
+## fabrica-token-renew
+
+`site-prepare` says that the token has expired or lost its right, or a year is almost over. The token `FABRICA_TOKEN` in
+the GitHub environment `sites` lets pons start fabrica's workflows, and nothing else.
+
+1. GitHub, Settings, Developer settings, Fine-grained tokens, Generate new token. Resource owner `Okoyenta`; expiry one
+   year; **only** the repository `fabrica`; repository permissions: **Actions: read and write**, nothing else (Metadata:
+   read comes by itself).
+2. pons, Settings, Environments, `sites`: replace the secret `FABRICA_TOKEN`.
+3. Prove it: `site-prepare` for a static site with a new version. Then delete the old token.
+
+Running sites do not need it. If it leaked, delete it at once: with it someone could start fabrica's workflows.
 
 ## site-update
 
@@ -929,6 +994,10 @@ says. A changed `slot` is refused: it stays for as long as the site exists.
 Delete the site's lines from `environments/prod/sites.yml` in a pull request (`sites: {}` if it was the last) and merge
 it. Its route, container, network, image and files go; the address then shows the not-found page. Nothing is kept.
 
+A static site's uploads are deleted by the same run's last job, `delete-uploads`. If that failed or was skipped, start
+fabrica's workflow `hosted-sites` by hand with the action `delete` and the site's name; repeating it does no harm. A static site
+that was removed is prepared again (`site-static`): a revert alone finds no files, and the deploy says so.
+
 ## site-drill
 
 The drills of `playbooks/sites-drill.yml`, to prove again that one hosted site cannot harm the rest and that you are told
@@ -942,7 +1011,7 @@ when it breaks. They need a site named `stand-in`, which exists for nothing else
    - `pause`: it stops answering until `SiteUnhealthy` fires, about 7 minutes; two mails, the second when it is over. The
      server lets it answer again after 20 minutes if the run dies.
    - `watch`, then a change of the sites file, then `watched`: no request failed meanwhile. It stops by itself after an
-     hour.
+     hour. A single `000` at the change is the proxy taking the new route, which is accepted (spec 009, SC-013).
 3. `site-remove` for `stand-in`.
 
 ## site-unhealthy
@@ -965,7 +1034,7 @@ sites are not our software, so the usual cure is a restart or an older version.
 
 | Reason | Do |
 |---|---|
-| no build for our Arm server | Look for another tag or image that has one. It cannot be converted |
+| no build for our Arm server | See `site-no-arm-build` |
 | more than 1 GB | Look for a smaller variant (`-slim`, `-alpine`) |
 | critical vulnerability | Take a newer image. If there is none and the risk is small, accept it: `more: {accept: [{id: CVE-..., reason: ...}]}`. Both are public, and it counts for that exact image only |
 | may not be fetched without a login | The image is private or misspelt. Only public images can be hosted |

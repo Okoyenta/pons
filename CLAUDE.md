@@ -106,6 +106,8 @@ credentials stay in the OCI Vault.
   repositories. A new uat needs a minute after terra is done; `playbooks/uat-before.yml` waits for it.
 - `prod_private_addresses` is a copy that goes stale when terra replaces a server (`drift` reports it): read addresses from
   facts, and give every "cannot reach" check a control that can (proof 0009).
+- A step that installs packages sets `NEEDRESTART_SUSPEND: "1"`: otherwise Ubuntu restarts the network and SSH under the run
+  (`tests/test_packages.py`, proof 0009).
 - A key or setting added on a server by hand is removed by the next `server` run, and `drift` reports it first.
 
 ## Commands
