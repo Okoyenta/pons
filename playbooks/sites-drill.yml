@@ -116,12 +116,12 @@
           ansible.builtin.set_fact:
             drill_pid: "{{ drill_containers.results[0].container.State.Pid }}"
             drill_ours:
-              - { what: this server's login, host: "{{ server_private_ips.app }}", port: 22 }
-              - { what: the other server's login, host: "{{ server_private_ips.workers }}", port: 22 }
-              - { what: the AI database, host: "{{ server_private_ips.workers }}", port: 5432 }
-              - { what: prod's cache, host: "{{ server_private_ips.workers }}", port: "{{ cache_stores.prod.port }}" }
-              - { what: staging's cache, host: "{{ server_private_ips.workers }}", port: "{{ cache_stores.staging.port }}" }
-              - { what: the metrics receiver, host: "{{ server_private_ips.workers }}", port: "{{ monitoring_receiver_ports.metrics }}" }
+              - { what: this server's login, host: "{{ prod_private_addresses.app }}", port: 22 }
+              - { what: the other server's login, host: "{{ prod_private_addresses.workers }}", port: 22 }
+              - { what: the AI database, host: "{{ prod_private_addresses.workers }}", port: 5432 }
+              - { what: prod's cache, host: "{{ prod_private_addresses.workers }}", port: "{{ cache_stores.prod.port }}" }
+              - { what: staging's cache, host: "{{ prod_private_addresses.workers }}", port: "{{ cache_stores.staging.port }}" }
+              - { what: the metrics receiver, host: "{{ prod_private_addresses.workers }}", port: "{{ monitoring_receiver_ports.metrics }}" }
               - { what: the MySQL database, host: "{{ mysql_address }}", port: "{{ mysql_port }}" }
               - what: another site's container
                 host: "{{ (drill_containers.results[1].container.NetworkSettings.Networks | dict2items | first).value.IPAddress }}"

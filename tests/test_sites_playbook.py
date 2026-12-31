@@ -209,6 +209,29 @@ class Drills(unittest.TestCase):
             self.assertEqual(command, "{{ drill_sites[drill_site] }}")
         self.assertNotRegex(text, r"docker (rm|stop|kill|restart|exec)")
 
+    def test_every_name_it_reads_exists(self):
+        # A syntax check does not see an unknown name; the first connections drill stopped on one.
+        known = set(self.plays[1]["vars"]) | {"groups", "target", "drill", "item"}
+        known |= set(yaml.safe_load((ROOT / "inventory/group_vars/all.yml").read_text(encoding="utf-8")))
+
+        def walk(task):
+            known.update(name for name in [task.get("register")] if name)
+            known.update(task.get("ansible.builtin.set_fact", {}))
+            for inner in task.get("block", []) + task.get("always", []):
+                walk(inner)
+
+        for task in self.tasks:
+            walk(task)
+        environment = jinja2.Environment()
+        text = re.sub(r"{% raw %}.*?{% endraw %}", "", DRILLS.read_text(encoding="utf-8"))
+        for expression in re.findall(r"{{(.*?)}}", text, re.DOTALL):
+            names = set(re.findall(r"(?<![.\w'\"])[a-z]\w*(?=[.\[ )]|$)", re.sub(r"'[^']*'", "", expression)))
+            ours = ("drill_", "prod_", "server_", "cache_", "monitoring_", "mysql_")
+            named = {name for name in names if name.startswith(ours)}
+            with self.subTest(expression=expression.strip()):
+                environment.parse("{{" + expression + "}}")
+                self.assertLessEqual(named, known)
+
     def test_a_paused_site_answers_again_whatever_happens(self):
         block = next(task for task in self.tasks if task["name"] == "Make the stand-in unhealthy")
         # The server's own reminder is set before the pause, and the run lets it answer after a failure too.
