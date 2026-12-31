@@ -1,0 +1,21 @@
+# Whether the container in sites_slot answers its health page, within the entry's `wait`.
+# Asked from the server: many images hold no tool to ask with (research.md R5).
+- name: Wait for an answer from {{ sites_site.name }}
+  ansible.builtin.uri:
+    url: http://127.0.0.1:{{ sites_site.ports[sites_slot] }}{{ sites_site.health }}
+    headers:
+      Host: "{{ sites_site.host }}"
+    follow_redirects: none
+    timeout: 5
+  register: sites_answer
+  until: 200 <= sites_answer.status < 400
+  retries: "{{ [sites_site.wait // sites_health_delay, 1] | max }}"
+  delay: "{{ sites_health_delay }}"
+  failed_when: false
+
+- name: Stop without an answer from {{ sites_site.name }}
+  ansible.builtin.fail:
+    msg: >-
+      {{ sites_site.health }} answered {{ sites_answer.status if sites_answer.status > 0 else 'nothing' }} after
+      {{ sites_site.wait }} seconds, not a success; see its log in Grafana (project {{ sites_site.project }})
+  when: not 200 <= sites_answer.status < 400

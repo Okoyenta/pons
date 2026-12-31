@@ -69,8 +69,13 @@ class ServerPlaybook(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             copy = Path(folder) / "play.yml"
             copy.write_text(json.dumps(plays))
-            self.assertEqual(self.run_play(copy, "staging", "--check")[0], 0)
-            self.assertNotEqual(self.run_play(copy, "staging")[0], 0)
+            addresses = json.dumps({"prod_private_addresses": {"app": "192.0.2.1", "workers": "192.0.2.2"}})
+            code, output = self.run_play(copy, "staging", "--check", "-e", addresses)
+            self.assertEqual(code, 0, output)
+            # A stale copy is a difference in the preview, so drift reports it; it stops nothing.
+            for server, address in (("prod-app", "192.0.2.1"), ("prod-workers", "192.0.2.2")):
+                self.assertRegex(output, rf"changed: \[{server}\] => .{{0,200}}says {address}")
+            self.assertNotEqual(self.run_play(copy, "staging", "-e", addresses)[0], 0)
 
     def test_a_broken_app_leaves_workers_alone(self):
         play = set_up_play()

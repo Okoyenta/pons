@@ -21,6 +21,12 @@
         fail_msg: "target: {{ target }} is not allowed. This check runs on dev only"
         quiet: true
 
+    # Or every connection below would fail for the wrong reason.
+    - name: "Control: this way of connecting works"
+      ansible.builtin.command:
+        cmd: timeout 5 bash -c '</dev/tcp/127.0.0.1/22'
+      changed_when: false
+
     - name: A connection to each fails
       ansible.builtin.command:
         cmd: timeout 5 bash -c '</dev/tcp/{{ item.host }}/{{ item.port }}'

@@ -183,10 +183,10 @@ class Role(unittest.TestCase):
     def docker(self):
         return json.loads((self.folder / "docker.json").read_text(encoding="utf-8"))
 
-    def program(self, port, _host, _path):
-        """What the container with this port answers: BAD never gets healthy."""
+    def program(self, port, _host, path):
+        """What the container with this port answers: BAD never gets healthy, and the page /down never answers well."""
         found = [c for c in self.docker()["containers"].values() if c["Port"] == port]
-        return (200 if found and found[0]["Config"]["Image"] == GOOD else 503), {}
+        return (200 if found and found[0]["Config"]["Image"] == GOOD and path != "/down" else 503), {}
 
     def proxy(self, _port, host, path):
         for route in (self.folder / "caddy").glob("site-*.caddy"):
@@ -285,6 +285,20 @@ class Role(unittest.TestCase):
             health = (self.folder / "health/site-blog").read_text(encoding="utf-8")
             self.assertEqual(health, "21001 blog.appliedintelligent.com /up\n")
             self.assertIn('service="b"', (self.folder / "metrics/site-blog.prom").read_text(encoding="utf-8"))
+
+        with self.subTest("a health page that does not answer is refused, and the old one stays watched"):
+            unwell = {"blog": entry("blog", memory="33m", health="/down"), "docs": moved}
+            code, output = self.deploy(unwell)
+            self.assertNotEqual(code, 0)
+            self.assertIn("blog: /down answered 503 after 2 seconds", output)
+            self.assertEqual(sorted(self.docker()["containers"]), ["site-blog-b-1", "site-docs-a-1"])
+            self.assertEqual((self.folder / "health/site-blog").read_text(encoding="utf-8"), health)
+
+        with self.subTest("one that answers is watched from then on, in the same container"):
+            self.deployed({"blog": entry("blog", memory="33m", health="/other"), "docs": moved})
+            self.assertEqual(sorted(self.docker()["containers"]), ["site-blog-b-1", "site-docs-a-1"])
+            self.assertIn(" /other\n", (self.folder / "health/site-blog").read_text(encoding="utf-8"))
+            self.deployed({"blog": entry("blog", memory="33m"), "docs": moved})
 
         with self.subTest("a route the proxy refuses is taken back"):
             code, output = self.deploy({"blog": entry("refused", memory="34m"), "docs": moved})

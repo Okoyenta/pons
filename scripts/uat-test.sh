@@ -106,6 +106,16 @@ if ! grep -q "uat-web: / answered nothing after 10 seconds" "$work/sites-bad.log
   echo "::error::The bad update failed for another reason than the site not answering."
   exit 1
 fi
+# Only the health page changes: no new container, and still it is asked first.
+if sites sites-uat-health > "$work/sites-health.log" 2>&1; then
+  echo "::error::A health page that always answers 500 was reported as a success."
+  exit 1
+fi
+cat "$work/sites-health.log"
+if ! grep -q "uat-bin: /status/500 answered 500 after 10 seconds" "$work/sites-health.log"; then
+  echo "::error::The bad health page failed for another reason than its answer."
+  exit 1
+fi
 scripts/run-playbook.sh uat playbooks/uat-sites.yml --extra-vars step=watched
 step "A hosted site removed"
 sites sites-uat-removed
