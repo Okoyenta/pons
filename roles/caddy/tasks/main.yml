@@ -61,6 +61,25 @@
     group: root
     mode: "0755"
 
+# Caddy opens its port anew at every reload. Without this, the system refuses visitors who had reached the old one and
+# were not picked up yet; with it, they move to the new one (spec 009, research.md V6).
+- name: Hand waiting visitors over when Caddy reloads
+  ansible.builtin.copy:
+    content: |
+      # Written by pons (roles/caddy).
+      net.ipv4.tcp_migrate_req = 1
+    dest: /etc/sysctl.d/60-pons-caddy.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: caddy_sysctl
+
+- name: Use that setting now
+  ansible.builtin.command:
+    argv: [sysctl, --load, /etc/sysctl.d/60-pons-caddy.conf]
+  changed_when: true
+  when: caddy_sysctl is changed and not ansible_check_mode
+
 # Before the package: installing it starts Caddy at once, and its own settings listen on every address.
 - name: Set which names Caddy answers
   ansible.builtin.template:

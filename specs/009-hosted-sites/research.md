@@ -171,6 +171,19 @@ previous digest per site for terra's clean-up (P5), in the form `scripts/version
 | V10 | The token can start fabrica's workflow and read its result, and a push with it is refused | step 3 |
 | V11 | A registry gives the digest, platforms, layer sizes, user, volumes and command without a login. **Yes** (2026-12-30, Docker Hub, plain HTTPS requests), so `buildx` is not needed | done |
 
+**V6, found 2026-12-31**: uat run 52968126456 lost 1 request of 7,748, with no answer at all, while one route changed.
+Caddy opens its port anew at every reload. Tried on a GitHub runner with Caddy 2.11.9, four visitors asking without a
+pause, each request on a new connection (runs 52984064607 and 52984536839, on a branch since removed):
+
+| Way | Reloads | Requests | No answer |
+|---|---|---|---|
+| as it was | 440 | about 81,700 | 131 |
+| `net.ipv4.tcp_migrate_req = 1` | 440 | about 83,300 | 27 |
+| one port kept open across reloads (`bind fd/3`) | 400 | about 67,200 | 27 |
+
+The setting ends the refused connections; what is left is a visitor Caddy had just accepted when it stopped its old
+half, and keeping the port does not help there. `roles/caddy` makes the setting. It also applies to our products' deploys.
+
 ## Test images (T003, looked up 2026-12-30)
 
 | Use | Image | Why |
