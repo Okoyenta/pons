@@ -121,7 +121,9 @@
               - { what: the AI database, host: "{{ prod_private_addresses.workers }}", port: 5432 }
               - { what: prod's cache, host: "{{ prod_private_addresses.workers }}", port: "{{ cache_stores.prod.port }}" }
               - { what: staging's cache, host: "{{ prod_private_addresses.workers }}", port: "{{ cache_stores.staging.port }}" }
-              - { what: the metrics receiver, host: "{{ prod_private_addresses.workers }}", port: "{{ monitoring_receiver_ports.metrics }}" }
+              - what: the metrics receiver
+                host: "{{ prod_private_addresses.workers }}"
+                port: "{{ monitoring_receiver_ports.metrics }}"
               - { what: the MySQL database, host: "{{ mysql_address }}", port: "{{ mysql_port }}" }
               - what: another site's container
                 host: "{{ (drill_containers.results[1].container.NetworkSettings.Networks | dict2items | first).value.IPAddress }}"
