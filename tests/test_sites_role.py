@@ -78,10 +78,11 @@ def main():
 
 main()
 """
-# Answers what systemd_service asks; the state of the one timer is a file.
+# Answers what systemd_service asks; the state of the one timer is a file. Caddy always runs.
 SYSTEMCTL = """#!/bin/sh
 on="$STAND_IN/timer"
 case "$*" in
+  *show*caddy*) echo ActiveState=active; echo LoadState=loaded ;;
   *show*) if [ -e "$on" ]; then echo ActiveState=active; else echo ActiveState=inactive; fi; echo LoadState=loaded ;;
   *is-enabled*) if [ -e "$on" ]; then echo enabled; else echo disabled; exit 1; fi ;;
   *reload\\ caddy*) echo reload >> "$STAND_IN/reloads" ;;
