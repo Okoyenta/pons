@@ -23,4 +23,3 @@ sites:
     memory: 64m
     settings:
       MAX_BODY_SIZE: '400000000'
-      PORT: '9999'
