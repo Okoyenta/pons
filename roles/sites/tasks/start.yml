@@ -73,5 +73,5 @@
         pull: never
         remove_orphans: false
 
-    - name: Ask {{ sites_site.name }} itself
+    - name: Ask the new version of {{ sites_site.name }}
       ansible.builtin.include_tasks: page.yml
