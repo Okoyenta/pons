@@ -126,13 +126,27 @@
             fail_msg: "The caches' firewall line is missing or below the drop:\n{{ test_forwarded.stdout }}"
             quiet: true
 
-        # FR-007 (quickstart.md step 1): uat's network has no path to production's.
-        - name: The test server cannot reach prod's cache
+        # Or the connections below would fail for the wrong reason.
+        - name: "Control: this way of connecting works"
           ansible.builtin.command:
-            cmd: timeout 5 bash -c '</dev/tcp/{{ prod_private_addresses.workers }}/6380'
-          register: test_prod_cache
+            cmd: timeout 5 bash -c '</dev/tcp/127.0.0.1/22'
           changed_when: false
-          failed_when: test_prod_cache.rc == 0
+
+        # Spec 007 FR-007 (quickstart.md step 1), spec 004: uat's network has no path to production's.
+        - name: The test server cannot reach production
+          ansible.builtin.command:
+            cmd: timeout 5 bash -c '</dev/tcp/{{ item.host }}/{{ item.port }}'
+          register: test_prod
+          changed_when: false
+          failed_when: test_prod.rc == 0
+          loop:
+            - { what: app's login, host: "{{ prod_private_addresses.app }}", port: 22 }
+            - { what: workers' login, host: "{{ prod_private_addresses.workers }}", port: 22 }
+            - { what: the AI database, host: "{{ prod_private_addresses.workers }}", port: 5432 }
+            - { what: prod's cache, host: "{{ prod_private_addresses.workers }}", port: 6380 }
+            - { what: staging's cache, host: "{{ prod_private_addresses.workers }}", port: 6381 }
+          loop_control:
+            label: "{{ item.what }}"
 
         # The throwaway logins of playbooks/cache.yml, from the files it kept on the runner for this job.
         - name: Test each cache's logins

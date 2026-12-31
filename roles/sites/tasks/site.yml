@@ -45,8 +45,24 @@
   vars:
     sites_live_container: "{{ sites_containers.results[1 if sites_live == 'b' else 0] }}"
 
+- name: Read the health page watched for {{ sites_site.name }}
+  ansible.builtin.slurp:
+    src: "{{ sites_health_folder }}/{{ sites_site.project }}"
+  register: sites_watched
+  failed_when: false
+
 - name: Apply the file to {{ sites_site.name }}
   block:
+    # A new health page alone starts no new container, so nothing else would ask it (proof 0009). Only when it changed: a
+    # site that is unwell must not stop the deploys of the others.
+    - name: Ask the new health page of {{ sites_site.name }}
+      ansible.builtin.include_tasks: page.yml
+      vars:
+        sites_slot: "{{ sites_live }}"
+      when: >-
+        sites_same and not ansible_check_mode
+        and (sites_watched.content | default('') | b64decode | split | last | default('')) != sites_site.health
+
     - name: Start beside the old version of {{ sites_site.name }}
       ansible.builtin.include_tasks: start.yml
       vars:

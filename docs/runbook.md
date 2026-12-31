@@ -100,6 +100,9 @@ comparison. It opened an issue labelled `drift`, or commented on the one already
      `server` for `prod` as usual.
    - **A change made by hand on a server.** Put it into a role by pull request, or let the next `server` run
      for `prod` undo it. Never leave it.
+   - **"Compare the address with the copy in prod_private_addresses".** terra replaced a server. Copy terra's prod output
+     `server_private_ips` into `inventory/group_vars/all.yml` by pull request, with a uat run: until then the checks that
+     dev and uat cannot reach production prove nothing for that server.
    - **"Could not finish".** Read the failed step: the `login:` and `check:` messages name their own runbook
      entry. If GitHub cancelled the run, run `drift` again by hand.
 3. When a `drift` run by hand from `main` is clean, close the issue with a line on what it was.
@@ -916,6 +919,7 @@ public. An image that writes to a folder of its own needs it in `writable`; volu
 
 Run `site-prepare` with the site's name and only what changes, then merge the pull request it links to. The new version
 starts beside the old one and takes over once it answers; if it never does, the old one keeps serving and the run fails.
+A new `health` page alone replaces nothing, but it must answer too, or the run fails and the old page stays watched.
 
 To go back: revert the pull request. To repeat a deploy: run `sites` by hand; it changes nothing when all is as the file
 says. A changed `slot` is refused: it stays for as long as the site exists.

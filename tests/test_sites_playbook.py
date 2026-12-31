@@ -54,7 +54,7 @@ class Files(unittest.TestCase):
         return compose, compose["services"][slot]
 
     def test_every_rehearsal_file_is_valid(self):
-        self.assertEqual(len(REHEARSALS), 4)
+        self.assertEqual(len(REHEARSALS), 5)
         for path in REHEARSALS:
             with self.subTest(file=path.name):
                 self.assertEqual(sites.sites_faults(ROOT, f"tests/data/{path.name}")[0], [])
@@ -111,13 +111,19 @@ class Order(unittest.TestCase):
         steps = tasks("site.yml")
         block = next(task for task in steps if "block" in task)
         self.assertEqual(
-            [task.get("ansible.builtin.include_tasks") for task in block["block"][:3]],
+            [task.get("ansible.builtin.include_tasks") for task in block["block"][1:4]],
             ["start.yml", "route.yml", "smoke.yml"],
         )
         self.assertEqual(block["rescue"][1]["ansible.builtin.include_tasks"], "back.yml")
         # Stopping the old slot is in finish.yml, after the block.
         self.assertEqual(steps[-1]["ansible.builtin.include_tasks"], "finish.yml")
         self.assertEqual(steps[-1]["when"], "sites_well")
+
+    def test_a_new_health_page_is_asked_before_the_route_and_the_watch_change(self):
+        # Alone it starts no new container: on 2026-12-31 a page that always answers 500 was deployed as a success.
+        block = next(task for task in tasks("site.yml") if "block" in task)["block"]
+        self.assertEqual(block[0]["ansible.builtin.include_tasks"], "page.yml")
+        self.assertEqual(tasks("start.yml")[-1]["block"][-1]["ansible.builtin.include_tasks"], "page.yml")
 
     def test_memory_is_checked_before_anything_starts(self):
         self.assertEqual(names("start.yml")[1], "Refuse without enough free memory for {{ sites_site.name }}")

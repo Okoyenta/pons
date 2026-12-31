@@ -104,8 +104,8 @@ credentials stay in the OCI Vault.
 - uat has no registry login, so app deploys cannot be tested there.
 - `uat-required.yml` follows `checks` through `workflow_run`: GitHub blocks `pull_request_target` in public
   repositories. A new uat needs a minute after terra is done; `playbooks/uat-before.yml` waits for it.
-- `prod_private_addresses.workers` is stale since terra replaced `workers` (2026-12-11): read addresses from facts, and give
-  every "cannot reach" check a control that can (proof 0009).
+- `prod_private_addresses` is a copy that goes stale when terra replaces a server (`drift` reports it): read addresses from
+  facts, and give every "cannot reach" check a control that can (proof 0009).
 - A key or setting added on a server by hand is removed by the next `server` run, and `drift` reports it first.
 
 ## Commands

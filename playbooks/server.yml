@@ -25,6 +25,19 @@
       ansible.builtin.setup:
         gather_subset: [network]
 
+    # The checks that dev and uat cannot reach production use a copy of its addresses. It was stale for weeks, and they
+    # passed because nothing was there (proof 0009). Shown as a difference, never a failure: a replaced server must
+    # still be set up.
+    - name: Compare the address with the copy in prod_private_addresses
+      ansible.builtin.debug:
+        msg: >-
+          this server is {{ ansible_facts.default_ipv4.address }}; prod_private_addresses in inventory/group_vars/all.yml
+          says {{ server_copied_address }}
+      vars:
+        server_copied_address: "{{ prod_private_addresses['app' if 'role_app' in group_names else 'workers'] }}"
+      changed_when: ansible_facts.default_ipv4.address != server_copied_address
+      when: ansible_check_mode and target != 'uat'
+
 - name: Set up every server
   hosts: all
   # The next server starts only after this one is set up, checked and, if asked, rebooted.

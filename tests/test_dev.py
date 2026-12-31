@@ -205,6 +205,12 @@ class Playbooks(unittest.TestCase):
             self.assertTrue(set(task) & {"ansible.builtin.command", "ansible.builtin.debug"}, task["name"])
             self.assertIs(task.get("changed_when", False), False)
 
+    def test_the_reach_check_has_a_control(self):
+        # Without one, a stale address or a broken command looks like a closed door (proof 0009).
+        for name in ("dev-reach.yml", "uat-after.yml"):
+            text = (ROOT / "playbooks" / name).read_text(encoding="utf-8")
+            self.assertLess(text.index("/dev/tcp/127.0.0.1/22"), text.index("</dev/tcp/{{"), name)
+
     def test_the_reach_check_covers_prod(self):
         text = (ROOT / "playbooks/dev-reach.yml").read_text(encoding="utf-8")
         for target in (
