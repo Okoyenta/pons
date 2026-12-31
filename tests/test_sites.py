@@ -147,7 +147,7 @@ class Refusals(unittest.TestCase):
             ("memory", "513m"),
             ("memory", "1g"),
             ("memory", 256),
-            ("on", "pages"),
+            ("on", "page"),
             ("tag", 1.4),
         ):
             with self.subTest(field=field, value=value):
@@ -332,6 +332,98 @@ class Changed(unittest.TestCase):
             with self.subTest(expected=expected):
                 write(**entries)
                 self.assertEqual(sites.changed(root, "HEAD"), expected)
+
+
+class Static(unittest.TestCase):
+    """Entries with `on: pages` (US6): files at Cloudflare Pages, nothing on our servers."""
+
+    IMAGE: typing.ClassVar[dict] = {
+        "host": "docs.appliedintelligent.com",
+        "on": "pages",
+        "image": f"docker.io/someone/docs@{ONE}",
+        "tag": "1.4",
+        "files": "/usr/share/nginx/html",
+        "published": "0a1b2c3d.site-docs.pages.dev",
+    }
+    SOURCE: typing.ClassVar[dict] = {
+        "host": "docs.appliedintelligent.com",
+        "on": "pages",
+        "source": "https://github.com/someone/docs",
+        "ref": "v1.2.0",
+        "commit": "a" * 40,
+        "build": "npm ci && npm run build",
+        "output": "dist",
+        "published": "0a1b2c3d.site-docs-x1y.pages.dev",
+    }
+
+    def faults(self, fields, **changes):
+        fields = {key: value for key, value in {**fields, **changes}.items() if value is not None}
+        return Repository({"docs": fields}).faults()
+
+    def test_both_kinds_are_good(self):
+        self.assertEqual(self.faults(self.IMAGE), [])
+        self.assertEqual(self.faults(self.SOURCE), [])
+        self.assertEqual(self.faults(self.SOURCE, build=None, ref=None, output="."), [])
+
+    def test_refusals(self):
+        for fields, field, value, reason in (
+            (self.IMAGE, "files", None, "required"),
+            (self.IMAGE, "files", "html", "full path"),
+            (self.IMAGE, "files", "/a/../etc", "full path"),
+            (self.IMAGE, "image", "docker.io/someone/docs:1.4", "tag alone"),
+            (self.IMAGE, "port", 80, "does not belong"),
+            (self.IMAGE, "memory", "64m", "does not belong"),
+            (self.IMAGE, "build", "make", "does not belong"),
+            (self.IMAGE, "secrets", ["x"], "not offered yet"),
+            (self.IMAGE, "command", "sh", "unknown field"),
+            (self.IMAGE, "published", None, "required"),
+            (self.IMAGE, "published", "site-docs.pages.dev", "hex digits"),
+            (self.IMAGE, "published", "0a1b2c3d.site-blog.pages.dev", "hex digits"),
+            (self.IMAGE, "published", "0a1b2c3d.site-docs.pages.dev.example.org", "hex digits"),
+            (self.IMAGE, "host", "grafana.appliedintelligent.com", "already used"),
+            (self.SOURCE, "source", "http://github.com/someone/docs", "https address"),
+            (self.SOURCE, "source", "https://me:pw@github.com/someone/docs", "https address"),
+            (self.SOURCE, "source", "https://github.com/someone/--upload-pack=x", "https address"),
+            (self.SOURCE, "commit", "abc1234", "40 hex digits"),
+            (self.SOURCE, "commit", None, "required"),
+            (self.SOURCE, "output", "../dist", "folder inside"),
+            (self.SOURCE, "output", "/dist", "folder inside"),
+            (self.SOURCE, "build", "a\nb", "one line"),
+            (self.SOURCE, "build", "TOKEN=ghp_abc make", "secret"),
+        ):
+            with self.subTest(field=field, value=value):
+                faults = self.faults(fields, **{field: value})
+                self.assertEqual(len(faults), 1, faults)
+                self.assertIn(f"sites.docs.{field}: ", faults[0])
+                self.assertIn(reason, faults[0])
+                self.assertNotIn("ghp_", faults[0])
+
+    def test_one_origin(self):
+        self.assertIn("needs image and files, or source", self.faults(self.IMAGE, image=None, files=None, tag=None)[0])
+        both = self.faults(self.IMAGE, source="https://github.com/someone/docs")
+        self.assertIn("needs image and files, or source", both[0])
+
+    def test_a_program_takes_no_static_field(self):
+        faults = Repository({"blog": entry(files="/html")}).faults()
+        self.assertIn("only for a static site", faults[0])
+
+    def test_the_plan_starts_nothing_for_it(self):
+        repository = Repository({"docs": self.IMAGE, "blog": entry()})
+        plan = sites.plan(repository.root)
+        self.assertEqual([program["name"] for program in plan["programs"]], ["blog"])
+        self.assertEqual(
+            plan["pages"],
+            [
+                {
+                    "name": "docs",
+                    "project": "site-docs",
+                    "host": "docs.appliedintelligent.com",
+                    "health": "/",
+                    "published": "0a1b2c3d.site-docs.pages.dev",
+                }
+            ],
+        )
+        self.assertEqual(plan["memory_left"], 1024 - 256)
 
 
 if __name__ == "__main__":

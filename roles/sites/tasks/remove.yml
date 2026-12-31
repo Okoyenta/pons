@@ -1,5 +1,6 @@
 # Sites on the server that the file no longer names (research.md R15): first nobody watches them, then nobody is sent to
 # them, then they stop. Only names this role gives are looked at: folders of sites_folder and routes named site-*.caddy.
+# sites_stay: the names to leave alone. A static site's route always stays: only what its former program left goes.
 - name: Find the sites on the server
   ansible.builtin.find:
     paths: "{{ item.path }}"
@@ -18,7 +19,7 @@
       {{ ((sites_found.results[0].files | map(attribute='path') | map('basename') | list)
           + (sites_found.results[1].files | map(attribute='path') | map('basename')
              | map('regex_replace', '^site-(.*)\.caddy$', '\1') | list))
-         | unique | sort | difference(sites_plan.programs | map(attribute='name') | list) }}
+         | unique | sort | difference(sites_stay) }}
 
 - name: Stop watching the sites that go
   ansible.builtin.file:
@@ -34,7 +35,7 @@
   ansible.builtin.file:
     path: "{{ sites_routes_folder }}/site-{{ item }}.caddy"
     state: absent
-  loop: "{{ sites_gone }}"
+  loop: "{{ sites_gone | difference(sites_plan.pages | map(attribute='name') | list) }}"
   register: sites_routes_gone
 
 - name: Reload the proxy without them

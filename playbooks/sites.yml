@@ -45,8 +45,10 @@
     - name: Show it
       ansible.builtin.debug:
         msg: >-
-          {{ sites_plan.programs | map(attribute='name') | zip(sites_plan.programs | map(attribute='host'))
+          {{ sites_all | map(attribute='name') | zip(sites_all | map(attribute='host'))
              | map('join', ' at ') | list or ['no hosted site'] }}
+      vars:
+        sites_all: "{{ sites_plan.programs + sites_plan.pages }}"
 
 - name: Run the hosted sites
   hosts: "{{ 'role_uat' if target | default('') == 'uat' else 'role_app' }}"

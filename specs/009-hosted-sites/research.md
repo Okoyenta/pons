@@ -119,6 +119,12 @@ than derived, because Cloudflare may add a suffix to a project name that is take
 `CF-Visitor`; **403** with `CF-Connecting-IP`, which the tunnel adds to every request; 403 with another `Host`. Cloudflare
 documents that header as a cause of [error 1000](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1000/)
 and advises against proxying back to itself, so V8 comes before any other work on static sites.
+**V8, first half, tried 2026-12-31** (run 52941187433, on a branch since removed): a request through a real Cloudflare
+tunnel, Caddy 2.11.9 on a GitHub runner and a public `pages.dev` site answered 200, the same page as asked directly. The
+control route, which passed `CF-Connecting-IP` on, answered 200 as well, so the 403 of the day before does not come on this
+path; the headers are still removed. **Not shown yet**: the same through our own domain and `app`, a redirect, and a preview
+upload's `X-Robots-Tag` (that tunnel adds one of its own). The first real static site shows these (T067).
+
 **So Caddy**: sends the Pages host name; removes `Cf-*`, `X-Forwarded-*` and cookies; removes `X-Robots-Tag` from the
 answer, which Pages is expected to add to previews to keep them out of search engines; rewrites redirects that name the
 Pages address.

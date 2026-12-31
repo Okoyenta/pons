@@ -1,0 +1,23 @@
+# The route as it was before this run (sites_route), which may have led to the site's other kind; none if there was none.
+- name: Put back the old route of {{ sites_site.name }}
+  ansible.builtin.copy:
+    content: "{{ sites_route.content | b64decode }}"
+    dest: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+    owner: root
+    group: root
+    mode: "0644"
+  register: sites_route_back
+  when: sites_route.content is defined
+
+- name: Remove the first route of {{ sites_site.name }}
+  ansible.builtin.file:
+    path: "{{ sites_routes_folder }}/{{ sites_site.project }}.caddy"
+    state: absent
+  register: sites_route_gone
+  when: sites_route.content is not defined
+
+- name: Reload the proxy with the routes it had
+  ansible.builtin.systemd_service:
+    name: caddy
+    state: reloaded
+  when: (sites_route_back is changed or sites_route_gone is changed) and not ansible_check_mode

@@ -70,6 +70,18 @@ class Files(unittest.TestCase):
         self.assertEqual((network["name"], network["enable_ipv6"]), ("site-uat-web", False))
         self.assertEqual(network["driver_opts"], {"com.docker.network.bridge.name": "site-0"})
 
+    def test_the_route_of_a_static_site(self):
+        site = {"name": "docs", "host": "docs.mybrand.com", "published": "0a1b2c3d.site-docs.pages.dev"}
+        text = render("site.caddy.j2", site)
+        self.assertIn("http://docs.mybrand.com {\n\tbind 127.0.0.1\n", text)
+        self.assertIn("\theader X-Pons-Site docs\n", text)
+        self.assertIn("\treverse_proxy https://0a1b2c3d.site-docs.pages.dev {\n", text)
+        self.assertIn("header_up Host 0a1b2c3d.site-docs.pages.dev\n", text)
+        for gone in ("up -Cf-*", "up -X-Forwarded-*", "up -Cookie", "down -X-Robots-Tag", "down -Set-Cookie"):
+            self.assertIn(f"\t\theader_{gone}\n", text)
+        self.assertIn(r"^https://0a1b2c3d\.site-docs\.pages\.dev(.*)$ https://docs.mybrand.com$1", text)
+        self.assertNotIn("127.0.0.1:", text)
+
     def test_limits_and_rights(self):
         _, service = self.service(self.web)
         self.assertEqual((service["mem_limit"], service["memswap_limit"]), ("64m", "64m"))
@@ -124,6 +136,20 @@ class Order(unittest.TestCase):
         block = next(task for task in tasks("site.yml") if "block" in task)["block"]
         self.assertEqual(block[0]["ansible.builtin.include_tasks"], "page.yml")
         self.assertEqual(tasks("start.yml")[-1]["block"][-1]["ansible.builtin.include_tasks"], "page.yml")
+
+    def test_a_static_site_is_asked_before_its_route_changes(self):
+        block = next(task for task in tasks("pages.yml") if "block" in task)
+        self.assertIn("ansible.builtin.uri", block["block"][0])
+        self.assertEqual(
+            [task.get("ansible.builtin.include_tasks") for task in block["block"][2:]], ["route.yml", "smoke.yml"]
+        )
+        self.assertEqual(block["rescue"][-1]["ansible.builtin.include_tasks"], "route-back.yml")
+
+    def test_what_a_program_left_goes_after_the_static_route_is_there(self):
+        order = names("main.yml")
+        self.assertLess(
+            order.index("Set up each static site"), order.index("Remove what static sites left behind as programs")
+        )
 
     def test_memory_is_checked_before_anything_starts(self):
         self.assertEqual(names("start.yml")[1], "Refuse without enough free memory for {{ sites_site.name }}")
