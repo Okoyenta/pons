@@ -3,7 +3,7 @@ description: Installs Python and the tools in scripts/install-tools.sh
 
 inputs:
   for:
-    description: "checks or run (see scripts/install-tools.sh)"
+    description: "checks, run or site (see scripts/install-tools.sh)"
     required: true
   timeout-minutes:
     description: "The job's own timeout-minutes, for jobs that reach a server: the run lock waits at most half of the

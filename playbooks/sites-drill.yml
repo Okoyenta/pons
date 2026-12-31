@@ -261,7 +261,7 @@
             cmd: |
               set -eu
               for file in /etc/pons/sites/site-*; do
-                cat "$file"; basename "$file" | sed 's/^site-//'
+                cat "$file"; echo "${file#/etc/pons/sites/site-}"
               done > /run/pons-site-watch.sites
           changed_when: true
 

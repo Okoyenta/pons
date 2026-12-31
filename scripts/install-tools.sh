@@ -3,14 +3,15 @@
 # README.md. The only place their versions are written. Every download is checked against its SHA-256,
 # because runs that use these tools hold production credentials (spec 001, research.md R10).
 #
-#   usage: scripts/install-tools.sh checks|run
+#   usage: scripts/install-tools.sh checks|run|site
 #   checks: what scripts/checks.sh needs
 #   run:    what reaching a server needs
+#   site:   what site-prepare needs
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mode="${1:-}"
-case "$mode" in checks | run) ;; *) echo "usage: $0 checks|run" >&2; exit 2 ;; esac
+case "$mode" in checks | run | site) ;; *) echo "usage: $0 checks|run|site" >&2; exit 2 ;; esac
 
 bin="${TOOLS_BIN:-$HOME/.local/bin}"
 mkdir -p "$bin"
@@ -24,6 +25,28 @@ fetch() { # url, sha256, file
 }
 
 github=https://github.com
+
+# Spec 009: known vulnerabilities of a hosted site's image (scripts/site_image.py).
+install_trivy() {
+  fetch "$github/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz" \
+    c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 trivy.tar.gz
+  tar -xzf "$work/trivy.tar.gz" -C "$work" trivy
+  install -m 755 "$work/trivy" "$bin/trivy"
+}
+
+# The packages of a requirements file, each with its hash.
+install_python() { # requirements file
+  python3 -m pip install --quiet --disable-pip-version-check --root-user-action=ignore \
+    --require-hashes --requirement "$1"
+}
+
+# site-prepare needs nothing else, and the owner waits for it (SC-002).
+if [[ "$mode" == site ]]; then
+  install_trivy
+  awk '/^[^ #]/ { wanted = tolower($0) ~ /^pyyaml==/ } wanted' requirements-dev.txt > "$work/site.txt"
+  install_python "$work/site.txt"
+  exit 0
+fi
 
 fetch "$github/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64" \
   e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b sops
@@ -52,11 +75,7 @@ if [[ "$mode" == checks ]]; then
     alertmanager-0.35.1.linux-amd64/amtool alertmanager-0.35.1.linux-amd64/alertmanager
   install -m 755 "$work/amtool" "$work/alertmanager" "$bin/"
 
-  # Spec 009: known vulnerabilities of a hosted site's image (scripts/site_image.py).
-  fetch "$github/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz" \
-    c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 trivy.tar.gz
-  tar -xzf "$work/trivy.tar.gz" -C "$work" trivy
-  install -m 755 "$work/trivy" "$bin/trivy"
+  install_trivy
   requirements="requirements-dev.txt"
 else
   fetch "$github/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64" \
@@ -65,8 +84,7 @@ else
   requirements="requirements.txt"
 fi
 
-python3 -m pip install --quiet --disable-pip-version-check --root-user-action=ignore \
-  --require-hashes --requirement "$requirements"
+install_python "$requirements"
 # Galaxy first. When it cannot be reached (it was down for hours on 2026-12-26), the same versions from each
 # collection's own GitHub repository, pinned by commit (requirements-git.yml). Never a third-party mirror.
 if ! ansible-galaxy collection install --requirements-file requirements.yml > "$work/galaxy.log" 2>&1; then
