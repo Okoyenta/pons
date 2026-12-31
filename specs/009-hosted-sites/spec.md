@@ -393,11 +393,12 @@ fabrica's CI, the pull request names the built image by fingerprint, and after t
 - **SC-006**: A program made to pass its memory limit is running again within 1 minute; other containers restarted or
   made unhealthy: 0.
 - **SC-013**: During an update to a working version, and during one to a version that never becomes healthy, requests to
-  that site that fail: 0. After the second, the old version is the one running.
+  that site that fail: 0, but for at most one request per change of a route that gets no answer at all, while the proxy
+  takes the new route (the owner, 2026-12-31; research.md V6). After the second, the old version is the one running.
 - **SC-007**: From inside a hosted program, connections to other containers, the databases, the caches, both servers and
   the cloud identity: 0 succeed. A public internet address: succeeds.
 - **SC-008**: After an entry is removed, its address gives the not-found page, nothing of it is left on the server, and
-  no request to another site failed meanwhile.
+  no request to another site failed meanwhile, but for the one SC-013 allows.
 - **SC-009**: A second deploy reports 0 changes and restarts nothing.
 - **SC-010**: A program made unhealthy leads to a mail within 10 minutes.
 - **SC-011**: All addresses that worked before this feature answer the same after it: 0 differences.

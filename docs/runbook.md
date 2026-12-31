@@ -1011,7 +1011,7 @@ when it breaks. They need a site named `stand-in`, which exists for nothing else
    - `pause`: it stops answering until `SiteUnhealthy` fires, about 7 minutes; two mails, the second when it is over. The
      server lets it answer again after 20 minutes if the run dies.
    - `watch`, then a change of the sites file, then `watched`: no request failed meanwhile. It stops by itself after an
-     hour.
+     hour. A single `000` at the change is the proxy taking the new route, which is accepted (spec 009, SC-013).
 3. `site-remove` for `stand-in`.
 
 ## site-unhealthy

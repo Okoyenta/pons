@@ -321,5 +321,41 @@ class Workflows(unittest.TestCase):
         self.assertEqual(["GH_TOKEN" in (step.get("env") or {}) for step in steps[2:]], [False, True])
 
 
+class LostRequests(unittest.TestCase):
+    """playbooks/uat-sites.yml: what SC-013 allows while a route changes, and nothing more."""
+
+    def test_only_one_unanswered_request(self):
+        play = yaml.safe_load((ROOT / "playbooks/uat-sites.yml").read_text(encoding="utf-8"))[-1]
+        block = next(task for task in play["tasks"] if task.get("when") == "step == 'watched'")["block"]
+        check = next(task for task in block if "ansible.builtin.assert" in task)
+        environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+        environment.tests["search"] = lambda text, form: bool(re.search(form, text))
+        environment.tests["match"] = lambda text, form: bool(re.match(form, text))
+        environment.filters["split"] = lambda text, mark: text.split(mark)
+
+        def passes(*lines):
+            known = {"uat_answers": {"stdout_lines": list(lines)}}
+            for name, value in check["vars"].items():
+                known[name] = environment.compile_expression(value.strip("{} "))(**known)
+            conditions = check["ansible.builtin.assert"]["that"]
+            return all(environment.compile_expression(condition)(**known) for condition in conditions)
+
+        good = ("   3873 bin 200", "   3874 web 200")
+        self.assertTrue(passes(*good))
+        for lost, allowed in (
+            (["      1 bin 000-52"], True),
+            (["      1 web 000-56"], True),
+            (["      2 bin 000-52"], False),
+            (["      1 bin 000-52", "      1 web 000-56"], False),
+            (["      1 bin 502"], False),
+            (["      1 bin 000-28"], False),
+            (["      1 bin 000-7"], False),
+        ):
+            with self.subTest(lost=lost):
+                self.assertEqual(passes(*lost, *good), allowed)
+        self.assertFalse(passes(good[0]))
+        self.assertFalse(passes(good[0], "     12 web 200"))
+
+
 if __name__ == "__main__":
     unittest.main()

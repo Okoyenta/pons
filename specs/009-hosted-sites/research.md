@@ -183,6 +183,8 @@ pause, each request on a new connection (runs 52984064607 and 52984536839, on a 
 
 The setting ends the refused connections; what is left is a visitor Caddy had just accepted when it stopped its old
 half, and keeping the port does not help there. `roles/caddy` makes the setting. It also applies to our products' deploys.
+**Decided by the owner**: one unanswered request per change of a route is accepted (SC-013). A switch without a reload was
+rejected: one more part in production against a very rare loss.
 
 ## Test images (T003, looked up 2026-12-30)
 
