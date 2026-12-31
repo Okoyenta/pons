@@ -12,14 +12,3 @@ sites:
     port: 8080
     health: /
     memory: 64m
-  stand-in:
-    host: stand-in.appliedintelligent.com
-    on: app
-    image: docker.io/mccutchen/go-httpbin@sha256:4b8ca2826fdf3423aafe479d5cdf3bbf6122c47ee590734c01e3df8f9fadde0e
-    tag: 2.27.0
-    slot: 1
-    port: 8080
-    health: /status/200
-    memory: 64m
-    settings:
-      MAX_BODY_SIZE: '400000000'
