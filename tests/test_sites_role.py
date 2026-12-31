@@ -359,7 +359,8 @@ class Role(unittest.TestCase):
             self.deployed({"blog": good})
             self.assertEqual((self.docker(), self.files()), (nothing, ["caddy/site-blog.caddy"]))
             self.assertEqual(self.ask("blog"), (200, {"X-Pons-Site": "blog"}))
-            self.assertEqual(self.changes(self.deployed({"blog": good})), 0)
+            again = self.deployed({"blog": good}, "--diff")
+            self.assertEqual(self.changes(again), 0, again)
 
         with self.subTest("a bad update keeps the old upload, a good one takes over"):
             self.assertNotEqual(self.deploy({"blog": gone})[0], 0)
