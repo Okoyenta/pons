@@ -19,9 +19,19 @@
       changed_when: false
       check_mode: false
 
+    # Hosted sites' images share one repository: `sites <site> current|previous <digest>` (spec 009).
+    - name: List the hosted sites' from main's sites file
+      ansible.builtin.command:
+        argv: [python3, "{{ playbook_dir }}/../scripts/sites.py", --protected]
+      register: protected_sites
+      changed_when: false
+      check_mode: false
+
     - name: Keep them
       ansible.builtin.set_fact:
-        protected_images: "{{ protected_list.stdout_lines | map('split') | list }}"
+        protected_images: >-
+          {{ (protected_list.stdout_lines + (protected_sites.stdout_lines
+              | map('regex_replace', '^sites \S+ ', 'prod sites ') | list)) | map('split') | list }}
 
     - name: Read the registry's path from the vault
       ansible.builtin.command:

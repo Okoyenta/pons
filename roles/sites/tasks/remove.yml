@@ -72,12 +72,16 @@
   ansible.builtin.command:
     argv: [docker, image, rm, "{{ item }}"]
   register: sites_images_gone
+  no_log: "{{ '/fabrica/' in item }}"
   changed_when: sites_images_gone.rc == 0
   # Another site may run the same image, and an interrupted run may have removed it.
   failed_when: sites_images_gone.rc != 0 and sites_images_gone.stderr is not search('conflict|No such image')
   loop: >-
     {{ sites_containers_gone.results | default([]) | selectattr('exists') | map(attribute='container.Config.Image')
-       | unique | difference(sites_plan.programs | map(attribute='image') | list) }}
+       | unique | difference(sites_plan.programs | map(attribute='image')
+                             | map('replace', '${SITES_REGISTRY}', sites_registry) | list) }}
+  loop_control:
+    label: "{{ item.split('@')[-1][:19] }}"
 
 - name: Remove their folders
   ansible.builtin.file:

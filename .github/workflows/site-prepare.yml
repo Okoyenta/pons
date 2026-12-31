@@ -19,7 +19,7 @@ on:
         description: "Link to a public Docker image, with a tag or digest (new site: this or source)"
         type: string
       source:
-        description: "Static site: public repository and tag, https://github.com/someone/docs@v1.2"
+        description: "Public repository and tag, https://github.com/someone/docs@v1.2: built by us, static or program"
         type: string
       files:
         description: "Static site: the folder with the website, /usr/share/nginx/html in an image or dist in a repository"
@@ -85,7 +85,7 @@ jobs:
           export SITE_MESSAGE="$RUNNER_TEMP/message"
           python3 scripts/site_prepare.py
 
-      # The only step with a token. A static site's files are uploaded first (below).
+      # The only step with a token. What fabrica has to upload or build first is pushed by the last job.
       - name: Push the branch
         if: steps.entry.outputs.request == ''
         env:
@@ -93,29 +93,31 @@ jobs:
           SITE_NAME: ${{ inputs.name }}
         run: scripts/push_site_branch.sh
 
-  # fabrica takes the files out of the image, or builds them, and uploads them (research.md R13 and R14).
+  # fabrica takes a static site's files out of the image, or builds them, and uploads them; or builds a program for Arm
+  # (research.md R13, R14 and R16).
   ask-fabrica:
     needs: prepare
     if: needs.prepare.outputs.request != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 80
     environment: sites
     outputs:
       published: ${{ steps.ask.outputs.published }}
+      facts: ${{ steps.ask.outputs.facts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
 
-      - name: Have the files uploaded
+      - name: Have it uploaded or built
         id: ask
         env:
           FABRICA_TOKEN: ${{ secrets.FABRICA_TOKEN }}
           FABRICA_REQUEST: ${{ needs.prepare.outputs.request }}
         run: python3 scripts/fabrica_run.py
 
-  static:
+  write:
     needs: [prepare, ask-fabrica]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -131,11 +133,13 @@ jobs:
         with:
           for: site
 
-      - name: Write the entry with the uploaded address
+      - name: Write the entry with fabrica's answer
         env:
           SITE_NAME: ${{ inputs.name }}
           SITE_ENTRY: ${{ needs.prepare.outputs.entry }}
           SITE_PUBLISHED: ${{ needs.ask-fabrica.outputs.published }}
+          SITE_FACTS: ${{ needs.ask-fabrica.outputs.facts }}
+          SITE_IMAGE: ${{ inputs.image }}
         run: |
           export SITE_MESSAGE="$RUNNER_TEMP/message"
           python3 scripts/site_prepare.py

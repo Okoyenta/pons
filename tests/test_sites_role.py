@@ -60,7 +60,11 @@ def main():
         answer = {"images": [{"Architecture": "arm64", "Config": {"Volumes": None}}] if name in held["images"] else []}
     elif KIND == "docker_compose_v2":
         with open(os.path.join(asked["project_src"], asked["files"][0])) as file:
-            compose = yaml.safe_load(file)
+            text = file.read()
+        settings = os.path.join(asked["project_src"], ".env")
+        for line in open(settings).read().splitlines() if os.path.exists(settings) else []:
+            text = text.replace("${%s}" % line.partition("=")[0], line.partition("=")[2])
+        compose = yaml.safe_load(text)
         for service, wanted in compose["services"].items():
             if wanted["image"] not in held["images"]:
                 module.fail_json(msg="no such image")
@@ -90,11 +94,16 @@ case "$*" in
   *disable*|*stop*) rm -f "$on" ;;
 esac
 """
-# `docker image rm <image>`, as Docker answers it.
+# `docker image rm <image>` and `docker manifest inspect <image>`, as Docker answers it.
 DOCKER = """#!/usr/bin/env python3
 import json, os, sys
 path = os.path.join(os.environ["STAND_IN"], "docker.json")
 held = json.load(open(path))
+if sys.argv[1:3] == ["manifest", "inspect"]:
+    if "2222" in sys.argv[3]:
+        sys.exit("no such manifest: " + sys.argv[3])
+    print(json.dumps({"layers": [{"size": 2 * 10**9 if "3333" in sys.argv[3] else 5}, {"size": 7}]}))
+    sys.exit()
 assert sys.argv[1:3] == ["image", "rm"], sys.argv
 name = sys.argv[3]
 if name not in held["images"]:
@@ -200,7 +209,7 @@ class Role(unittest.TestCase):
     def program(self, port, _host, path):
         """What the container with this port answers: BAD never gets healthy, and the page /down never answers well."""
         found = [c for c in self.docker()["containers"].values() if c["Port"] == port]
-        return (200 if found and found[0]["Config"]["Image"] == GOOD and path != "/down" else 503), {}
+        return (200 if found and found[0]["Config"]["Image"] != BAD and path != "/down" else 503), {}
 
     def upload(self, _port, _host, path):
         """Cloudflare Pages: every upload answers but those starting with 0000."""
@@ -237,6 +246,7 @@ class Role(unittest.TestCase):
                 "sites_spare_megabytes": 1,
                 "sites_health_delay": 1,
                 "sites_drain": 0,
+                "sites_registry": "registry.example/space/fabrica/",
             },
             "roles": ["sites"],
         }
@@ -386,6 +396,25 @@ class Role(unittest.TestCase):
         with self.subTest("removed"):
             self.deployed({})
             self.assertEqual(self.files(), [])
+
+    def test_an_image_of_ours(self):
+        ours, digest = {"source": "https://github.com/a/blog", "commit": "c" * 40}, "@sha256:" + "1" * 64
+        self.deployed({"blog": entry("blog", f"fabrica/sites{digest}", **ours)}, "--check", "--diff")
+        output = self.deployed({"blog": entry("blog", f"fabrica/sites{digest}", **ours)}, "--diff")
+        # The whole name only on the server: the registry's path is in no log and no file but .env.
+        self.assertNotIn("space/fabrica", output)
+        self.assertEqual(self.docker()["images"], [f"registry.example/space/fabrica/sites{digest}"])
+        self.assertIn("${SITES_REGISTRY}sites", (self.folder / "srv/blog/a.yml").read_text(encoding="utf-8"))
+        for bad, reason in (("2", "could not be read from our registry"), ("3", "2000 MB as downloaded")):
+            with self.subTest(reason=reason):
+                code, output = self.deploy({"blog": entry("blog", "fabrica/sites@sha256:" + bad * 64, **ours)})
+                self.assertNotEqual(code, 0)
+                self.assertIn(reason, output)
+                self.assertNotIn("space/fabrica", output)
+                self.assertEqual(self.docker()["images"], [f"registry.example/space/fabrica/sites{digest}"])
+        output = self.deployed({}, "--diff")
+        self.assertNotIn("space/fabrica", output)
+        self.assertEqual((self.docker()["images"], self.files()), ([], []))
 
     def test_a_new_site_that_fails_leaves_nothing(self):
         code, output = self.deploy({"blog": entry("blog", BAD)})

@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import typing
 import unittest
 from pathlib import Path
 
@@ -258,7 +259,7 @@ class Prepare(unittest.TestCase):
     def test_static_refusals(self):
         new = {"name": "shop", "host": "shop.mybrand.com", "source": "https://github.com/a/shop@v2"}
         for reason, changes in (
-            ("^files: say which folder.*dist", {}),
+            ("^files: say which folder.*dist", {"build": "make"}),
             ("^source: name a tag", {"source": "https://github.com/a/shop", "files": "dist"}),
             ("^source: must be the https", {"source": "git@github.com:a/shop@v2", "files": "dist"}),
             ("^source: must be the https", {"source": "https://u:p@github.com/a/shop@v2", "files": "dist"}),
@@ -300,6 +301,67 @@ class Prepare(unittest.TestCase):
         ):
             with self.subTest(reason=reason), self.assertRaisesRegex(site_prepare.Refused, reason):
                 site_prepare.commit_of(address, "v2", answer)
+
+    FACTS: typing.ClassVar[dict] = {
+        "digest": NEW,
+        "size": 5_000_000,
+        "user": "root",
+        "ports": [8080],
+        "volumes": ["/data"],
+        "findings": {},
+    }
+
+    def test_a_program_from_source(self):
+        source = "https://github.com/a/shop"
+        asked = self.static(name="shop", host="shop.mybrand.com", source=f"{source}@v2", memory="64m")
+        request = {"action": "build", "site": "shop", "source": source, "commit": self.COMMIT}
+        self.assertEqual(asked["request"], request)
+        entry = json.dumps(asked["entry"])
+        text, said = self.static(name="shop", entry=entry, facts=json.dumps(self.FACTS), image="ghcr.io/a/shop:2")
+        self.assertEqual(
+            sites.read_sites(text)["shop"],
+            {
+                "host": "shop.mybrand.com",
+                "on": "app",
+                "image": f"fabrica/sites@{NEW}",
+                "source": source,
+                "ref": "v2",
+                "commit": self.COMMIT,
+                "slot": 1,
+                "port": 8080,
+                "health": "/",
+                "memory": "64m",
+                "writable": ["/data"],
+            },
+        )
+        for words in (f"Built from {source} at {self.COMMIT} (tag v2)", "administrator", "was not used"):
+            self.assertIn(words, said)
+        self.write(sites.SITES_FILE, text)
+        with self.subTest("a setting changes without a new build, and the registry is not asked"):
+            environment = {"SITE_NAME": "shop", "SITE_MEMORY": "128m"}
+            text, _ = site_prepare.prepare(self.root, environment, self.fail, self.fail, self.fail)
+            self.assertEqual(sites.read_sites(text)["shop"]["memory"], "128m")
+        with self.subTest("a public image takes its place"):
+            text, _ = self.prepare(name="shop", image="ghcr.io/a/shop:3")
+            entry = sites.read_sites(text)["shop"]
+            self.assertEqual((entry["image"], entry["tag"]), (f"ghcr.io/a/shop@{NEW}", "3"))
+            self.assertFalse({"source", "ref", "commit"} & set(entry))
+
+    def test_a_built_program_is_refused_for_its_findings(self):
+        new = {"name": "shop", "host": "shop.mybrand.com", "source": "https://github.com/a/shop@v2"}
+        facts = json.dumps({**self.FACTS, "findings": {"CVE-2026-0001": "openssl"}})
+        asked = self.static(**new)
+        with self.assertRaisesRegex(site_prepare.Refused, "critical vulnerability CVE-2026-0001"):
+            self.static(name="shop", entry=json.dumps(asked["entry"]), facts=facts)
+        asked = self.static(**new, more="accept: [{id: CVE-2026-0001, reason: not reachable}]")
+        text, _ = self.static(name="shop", entry=json.dumps(asked["entry"]), facts=facts)
+        self.assertEqual(sites.read_sites(text)["shop"]["accept"][0]["digest"], NEW)
+
+    def test_an_image_with_an_arm_build_needs_no_source(self):
+        environment = {"SITE_NAME": "shop", "SITE_HOST": "shop.mybrand.com", "SITE_IMAGE": "ghcr.io/a/shop:2"}
+        environment["SITE_SOURCE"] = "https://github.com/a/shop@v2"
+        with self.assertRaisesRegex(site_prepare.Refused, "^source: not needed"):
+            site_prepare.prepare(self.root, environment, look(), self.fail, self.pin)
 
     def test_a_refusal_ends_the_summary_with_its_reason(self):
         summary = self.root / "summary"

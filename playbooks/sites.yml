@@ -42,6 +42,40 @@
       ansible.builtin.set_fact:
         sites_plan: "{{ sites_read.stdout | from_json }}"
 
+    - name: Know whether a site runs an image of ours
+      ansible.builtin.set_fact:
+        sites_ours: "{{ sites_plan.programs | map(attribute='image') | select('match', '\\$\\{') | list | length > 0 }}"
+
+    - name: Refuse an image of ours on uat
+      ansible.builtin.assert:
+        that: target != 'uat' or not sites_ours
+        fail_msg: uat has no login to our registry
+        quiet: true
+
+    # As playbooks/deploy.yml does. A preview starts nothing and needs none.
+    - name: Read the registry's login from the vault
+      ansible.builtin.command:
+        argv: [python3, "{{ sites_root }}/scripts/read_secret.py", "{{ target }}", pons-registry-fetch]
+      register: sites_registry_read
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when: sites_ours and not ansible_check_mode
+
+    # Its error lines name the secret and the cloud's status, never a value (scripts/read_secret.py).
+    - name: Stop if the registry's login could not be read
+      ansible.builtin.fail:
+        msg: "{{ sites_registry_read.stderr_lines[-3:] | join(' / ') }} (runbook registry-login)"
+      when: sites_ours and not ansible_check_mode and sites_registry_read.rc != 0
+
+    - name: Keep the registry's login and path
+      ansible.builtin.set_fact:
+        sites_login: "{{ sites_registry_read.stdout | from_json }}"
+        sites_registry: >-
+          {{ (sites_registry_read.stdout | from_json).registry }}/{{ (sites_registry_read.stdout | from_json).repository_prefix }}
+      no_log: true
+      when: sites_ours and not ansible_check_mode
+
     - name: Show it
       ansible.builtin.debug:
         msg: >-
@@ -67,5 +101,14 @@
         group: root
         mode: "0755"
       when: target == 'uat'
+
+    # Through Docker's API, never a command line; kept in root's Docker credential file, as the products' deploy does.
+    - name: Log this server in to our registry
+      community.docker.docker_login:
+        registry_url: "{{ hostvars['localhost'].sites_login.registry }}"
+        username: "{{ hostvars['localhost'].sites_login.username }}"
+        password: "{{ hostvars['localhost'].sites_login.token }}"
+      no_log: true
+      when: hostvars['localhost'].sites_ours and not ansible_check_mode
   roles:
     - sites

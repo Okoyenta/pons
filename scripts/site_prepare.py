@@ -9,9 +9,10 @@ An input left empty keeps what the entry has; a new entry gets the image's port,
 known without a download first, then pins and checks the image, then writes environments/prod/sites.yml: this entry's lines
 only. Inputs are data: they reach this script as environment variables and are never part of a command.
 
-A static site is one with files (US6). Its files must be uploaded first, by fabrica: then nothing is written yet, and
-GITHUB_OUTPUT gets `request`, for scripts/fabrica_run.py, and `entry`, the pinned entry. A second call with SITE_ENTRY and
-SITE_PUBLISHED, fabrica's answer, checks and writes that entry.
+A static site is one with files (US6): its files must be uploaded first. A program with a source (US7) must be built
+first. Both by fabrica: then nothing is written yet, and GITHUB_OUTPUT gets `request`, for scripts/fabrica_run.py, and
+`entry`, the pinned entry. A second call with SITE_ENTRY and fabrica's answer, SITE_PUBLISHED or SITE_FACTS, checks and
+writes that entry.
 Exit 0: written. 1: refused, nothing written, the reason is the summary's last line.
 """
 
@@ -51,6 +52,7 @@ ORDER = (
 )
 UNKNOWN_DIGEST = "sha256:" + "0" * 64
 UNKNOWN_IMAGE = f"docker.io/library/unknown@{UNKNOWN_DIGEST}"
+UNKNOWN_BUILT = f"fabrica/sites@{UNKNOWN_DIGEST}"
 UNKNOWN_PORT = 1
 UNKNOWN_COMMIT = "0" * 40
 UNKNOWN_UPLOAD = "0" * 8
@@ -104,7 +106,7 @@ def draft(entries, name, fields):
     if new:
         missing = [field for field in ("host", "image") if field not in fields]
         if missing:
-            raise Refused(f"{' and '.join(missing)}: required for a new site")
+            raise Refused(f"{' and '.join(missing)}: required for a new site (or source, in place of an image)")
         used = {other.get("slot") for other in entries.values()}
         free = [slot for slot in range(sites.SLOTS) if slot not in used]
         if not free:
@@ -158,15 +160,56 @@ def with_image(entry, fields, facts, new):
 
 
 def wants_static(environment, entries, name):
-    """Whether this run is about a static site: it has a folder of files, or it is one already."""
+    """Whether this run is about a static site: it names a folder of files, or it is one already."""
 
     def filled(*fields):
         return [field for field in fields if environment.get(f"SITE_{field.upper()}", "").strip()]
 
-    static, other = filled("files", "source", "build"), filled("port", "health", "memory", "more")
+    static, other = filled("files", "build"), filled("port", "health", "memory", "more")
     if static and other:
         raise Refused(f"{other[0]}: only for a program, and {static[0]} only for a static site")
     return bool(static) or ((entries.get(name) or {}).get("on") == "pages" and not other)
+
+
+def from_source(root, environment, entries, name, look, pin):
+    """(the pinned entry of a program fabrica has to build, what to ask it for)."""
+    fields = given(environment)
+    address, ref = split_source(environment["SITE_SOURCE"].strip())
+    if link := fields.pop("image", None):
+        facts = look(link)
+        if site_image.PLATFORM in facts["platforms"]:
+            raise Refused("source: not needed, the image has a build for our Arm server; leave one of the two empty")
+    entry, _ = draft(entries, name, {**fields, "image": UNKNOWN_BUILT})
+    entry.pop("tag", None)
+    entry.pop("ref", None)
+    entry |= {"image": UNKNOWN_BUILT, "source": address, "commit": UNKNOWN_COMMIT}
+    refuse_faults(root, entries, name, entry)
+    entry["commit"] = pin(address, ref)
+    if ref != entry["commit"]:
+        entry["ref"] = ref
+    return entry, {"action": "build", "site": name, "source": address, "commit": entry["commit"]}
+
+
+def write_built(root, environment, entries, name, text, entry):
+    """(the file's new text, the commit message) once fabrica built the program: it told the facts of its image."""
+    try:
+        facts = json.loads(environment["SITE_FACTS"])
+    except ValueError:
+        raise Refused("image: fabrica's answer is not readable") from None
+    facts |= {"image": f"fabrica/sites@{facts['digest']}", "tag": None, "static": False}
+    unknown = entry.get("port") == UNKNOWN_PORT
+    entry = with_image(entry, {} if unknown else {"port": entry["port"]}, facts, unknown)
+    refuse_faults(root, entries, name, entry)
+    refusals, accepted = site_image.size_refusals(facts), []
+    if not refusals:
+        refusals, accepted = site_image.finding_refusals(facts, facts["findings"], entry.get("accept"))
+    if refusals:
+        raise Refused("; ".join(refusals))
+    said = message(name, entry, name not in entries, facts, accepted)
+    if environment.get("SITE_IMAGE", "").strip():
+        said += "\nThe image that was given has no build for our Arm server and was not used: "
+        said += "this one is built from the source.\n"
+    return checked(text, entries, name, entry), said
 
 
 def split_source(text):
@@ -222,14 +265,14 @@ def static_entry(root, environment, entries, name, look, pin):
         raise Refused("host: required for a new site")
     entry |= {"host": host, "on": "pages"}
     entry.setdefault("published", f"{UNKNOWN_UPLOAD}.{sites.project(name)}.pages.dev")
-    from_source = bool(given["source"]) or "source" in entry
-    folder = "output" if from_source else "files"
+    by_source = bool(given["source"]) or "source" in entry
+    folder = "output" if by_source else "files"
     if given["files"]:
         entry[folder] = given["files"].rstrip("/") or "/"
     if folder not in entry:
         raise Refused(f"files: say which folder holds the website: {USUAL_FOLDERS}")
     if given["build"]:
-        if not from_source:
+        if not by_source:
             raise Refused("build: only with a source; an image is already built")
         entry["build"] = given["build"]
     ref = None
@@ -284,14 +327,16 @@ def prepare_static(root, environment, entries, name, look, pin):
     return entry, {"action": "publish", "site": name} | {field: entry[field] for field in MADE_FROM if field in entry}
 
 
-def write_static(root, environment, entries, name, text):
+def write_answered(root, environment, entries, name, text):
     """(the file's new text, the commit message) for an entry pinned before, with fabrica's answer."""
     try:
         entry = json.loads(environment["SITE_ENTRY"])
     except ValueError:
         entry = None
-    if not isinstance(entry, dict) or entry.get("on") != "pages":
+    if not isinstance(entry, dict) or entry.get("on") not in ("app", "pages"):
         raise Refused("entry: not one this script pinned")
+    if entry["on"] == "app":
+        return write_built(root, environment, entries, name, text, entry)
     if published := environment.get("SITE_PUBLISHED", "").strip():
         entry["published"] = published
     if str(entry.get("published")).startswith(UNKNOWN_UPLOAD):
@@ -336,11 +381,16 @@ def write_entry(text, name, entry):
 def message(name, entry, new, facts, accepted):
     """The commit message: what was pinned, warnings and accepted findings, so that the pull request shows them."""
     first = f"{'Put' if new else 'Change'} the site {name} {'online at' if new else 'at'} {entry['host']}"
-    said = site_image.warnings(facts)
+    said = site_image.warnings(facts) if facts else []
     if entry["host"].endswith(sites.MAIN_DOMAIN):
         said.append(OUR_DOMAIN)
     lines = [first, "", f"Image: {entry['image']}" + (f" (tag {entry['tag']})" if entry.get("tag") else "")]
-    lines.append(f"Limits: {entry['memory']} of memory; {facts['size'] / 1e6:.0f} MB to download")
+    if entry.get("source"):
+        ref = f" (tag {entry['ref']})" if entry.get("ref") else ""
+        lines.append(f"Built from {entry['source']} at {entry['commit']}{ref}")
+    lines.append(
+        f"Limits: {entry['memory']} of memory" + (f"; {facts['size'] / 1e6:.0f} MB to download" if facts else "")
+    )
     lines += ["", "Merging this pull request deploys it. Reverting it takes it back."]
     if said:
         lines += ["", "Warnings:", *(f"- {line}" for line in said)]
@@ -357,18 +407,24 @@ def prepare(root, environment, look=site_image.inspect, scan=site_image.scan, pi
     text = (Path(root) / sites.SITES_FILE).read_text(encoding="utf-8")
     entries = sites.read_sites(text)
     if environment.get("SITE_ENTRY"):
-        return write_static(root, environment, entries, name, text)
+        return write_answered(root, environment, entries, name, text)
     if wants_static(environment, entries, name):
         entry, request = prepare_static(root, environment, entries, name, look, pin)
         if request is None:
             return checked(text, entries, name, entry), static_message(name, entry, new=False)
         return None, {"entry": json.dumps(entry), "request": json.dumps(request)}
+    kept = {}
     if (entries.get(name) or {}).get("on") == "pages":
         # It becomes a program: nothing of the static entry but its address is of use.
         kept = {"SITE_HOST": environment.get("SITE_HOST", "").strip() or entries[name]["host"]}
-        entries = {site: entry for site, entry in entries.items() if site != name}
-        return program(root, {**environment, **kept}, entries, name, text, look, scan)
-    return program(root, environment, entries, name, text, look, scan)
+    others = {site: entry for site, entry in entries.items() if site != name or not kept}
+    if environment.get("SITE_SOURCE", "").strip():
+        try:
+            entry, request = from_source(root, {**environment, **kept}, others, name, look, pin)
+        except site_image.Refused as error:
+            raise Refused(str(error)) from None
+        return None, {"entry": json.dumps(entry), "request": json.dumps(request)}
+    return program(root, {**environment, **kept}, others, name, text, look, scan)
 
 
 def program(root, environment, entries, name, text, look, scan):
@@ -377,7 +433,18 @@ def program(root, environment, entries, name, text, look, scan):
     if not fields:
         raise Refused("nothing to change: fill in at least one input beside the name")
     entry, new = draft(entries, name, fields)
+    if "image" in fields:
+        # From source until now, from an image from now on.
+        for field in ("source", "ref", "commit"):
+            entry.pop(field, None)
+        if sites.built(entry["image"]):
+            entry["image"] = UNKNOWN_IMAGE
     refuse_faults(root, entries, name, entry)
+    if sites.built(entry["image"]):
+        # What fabrica built stays; only its settings change, and nothing has to be looked at.
+        if entry == entries[name]:
+            raise Refused("nothing to change: the entry already says this")
+        return checked(text, entries, name, entry), message(name, entry, new, None, [])
     try:
         facts = look(fields.get("image") or entry["image"])
         if refusals := site_image.platform_refusals(facts):

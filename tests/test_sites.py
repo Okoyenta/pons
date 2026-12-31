@@ -129,7 +129,6 @@ class Refusals(unittest.TestCase):
             f"docker.io/someone/blog:1.4@{ONE}",
             f"docker.io/someone/blog@{ONE[:-1]}",
             f"docker.io/someone/$(id)@{ONE}",
-            f"fabrica/sites@{ONE}",
         ):
             with self.subTest(image):
                 self.refused(".image", "@sha256:", image=image)
@@ -434,6 +433,62 @@ class Static(unittest.TestCase):
             self.assertEqual(sites.removed_static(now, "abc"), ["gone", "news"])
         with mock.patch.object(sites.versions, "git", return_value="sites: ["):
             self.assertEqual(sites.removed_static(now, "abc"), [])
+
+
+class Built(unittest.TestCase):
+    """Programs fabrica built from source (US7)."""
+
+    OURS: typing.ClassVar[dict] = {
+        "image": f"fabrica/sites@{ONE}",
+        "tag": None,
+        "source": "https://github.com/someone/blog",
+        "ref": "v2.1",
+        "commit": "a" * 40,
+    }
+
+    def faults(self, **changes):
+        return Repository({"blog": entry(**{**self.OURS, **changes})}).faults()
+
+    def test_rules(self):
+        self.assertEqual(self.faults(), [])
+        for changes, reason in (
+            ({"commit": None}, "commit: required"),
+            ({"source": None}, "source: required"),
+            ({"tag": "1"}, "tag: an image fabrica built has none"),
+            ({"commit": "main"}, "commit: must be the full commit"),
+            ({"image": f"fabrica/peel@{ONE}"}, "image: must be"),
+        ):
+            with self.subTest(changes=changes):
+                self.assertTrue(any(reason in fault for fault in self.faults(**changes)))
+        faults = Repository({"blog": entry(source="https://github.com/a/b", commit="a" * 40)}).faults()
+        self.assertEqual(len(faults), 2)
+        self.assertIn("only with an image fabrica built", faults[0])
+
+    def test_the_plan_never_names_the_registry(self):
+        program = sites.plan(Repository({"blog": entry(**self.OURS)}).root)["programs"][0]
+        self.assertEqual(program["image"], f"${{SITES_REGISTRY}}sites@{ONE}")
+
+    def test_protected(self):
+        def file(digest):
+            blog = {"blog": entry(**{**self.OURS, "image": f"fabrica/sites@{digest}"})} if digest else {}
+            return yaml.safe_dump({"sites": {"news": entry(), **blog}})
+
+        def lines(*history):
+            texts = {f"c{number}": text for number, text in enumerate(history)}
+
+            def git(_root, command, *rest):
+                return "\n".join(texts) if command == "rev-list" else texts[rest[0].partition(":")[0]]
+
+            with mock.patch.object(sites.versions, "git", git):
+                return sites.protected("x", "main")
+
+        self.assertEqual(lines(file(TWO), file(ONE)), [("blog", "current", TWO), ("blog", "previous", ONE)])
+        self.assertEqual(lines(file(ONE), file(ONE)), [("blog", "current", ONE)])
+        # Removed: what it held last, for a revert.
+        self.assertEqual(lines(file(None), file(TWO), file(ONE)), [("blog", "previous", TWO)])
+        self.assertEqual(lines(file(TWO), "sites: ["), [("blog", "current", TWO)])
+        with self.assertRaises(ValueError):
+            lines("sites: [", file(ONE))
 
 
 if __name__ == "__main__":

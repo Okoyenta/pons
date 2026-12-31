@@ -65,6 +65,23 @@ class Run(unittest.TestCase):
     def test_delete(self):
         self.assertIs(self.run_it(Played({"deleted": True}), {"action": "delete", "site": "docs"}), True)
 
+    def test_a_build_s_facts(self):
+        asked = {"action": "build", "site": "docs", "source": "https://github.com/a/b", "commit": "a" * 40}
+        facts = {"digest": "sha256:" + "1" * 64, "size": 5, "user": "app", "ports": [80], "volumes": ["/data"]}
+        facts["findings"] = {"CVE-2026-0001": "openssl 1, fixed in 2"}
+        self.assertEqual(self.run_it(Played({"facts": facts}), asked), facts)
+        for bad in (
+            {"digest": "latest"},
+            {"size": True},
+            {"ports": ["80"]},
+            {"volumes": ["/a b"]},
+            {"findings": {"x": "y"}},
+            {"user": "a\nb"},
+            {"more": 1},
+        ):
+            with self.subTest(bad=bad):
+                self.refused("did not do it", Played({"facts": facts | bad}), asked)
+
     def test_its_reason_is_passed_on_with_the_run(self):
         said = self.refused("^files: no index.html", Played({"error": "files: no index.html\nin /html"}, "failure"))
         self.assertIn("in /html; see https://github.com/Okoyenta/fabrica/actions/runs/2", said)
@@ -84,7 +101,7 @@ class Run(unittest.TestCase):
         self.refused("did not start in time", never)
 
     def test_only_requests_it_knows(self):
-        for asked in ({"action": "build"}, {**ASKED, "ref": "x"}, {**ASKED, "files": 1}, {}):
+        for asked in ({"action": "push"}, {**ASKED, "ref": "x"}, {**ASKED, "files": 1}, {}):
             with self.subTest(asked=asked):
                 self.refused("not a request", Played(), asked)
 

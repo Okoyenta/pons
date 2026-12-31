@@ -5,6 +5,7 @@ usage: scripts/sites.py [--file <path>] [folder]
        scripts/sites.py --plan [--file <path>] [folder]
        scripts/sites.py --changed <base> [folder]
        scripts/sites.py --removed-static <base> [folder]
+       scripts/sites.py --protected [folder]
 
 With no mode: the schema of environments/prod/sites.yml, addresses that are ours and free, slots, memory of all sites
 together, nothing that looks like a secret.
@@ -12,6 +13,7 @@ together, nothing that looks like a secret.
 static site's route.
 --changed: prints the names of entries whose image the base commit's history never held, for scripts/site_image.py.
 --removed-static: prints the names of static sites the base commit had and the file no longer has, whose uploads go.
+--protected: the images of ours the registry's clean-up must keep, `sites <name> current|previous <digest>`, from main.
 --file: another file in place of environments/prod/sites.yml, for the rehearsal on uat.
 
 Prints one line per fault: file, key, reason. Never a setting's value: this repository and its logs are public.
@@ -37,6 +39,8 @@ NAME = re.compile(r"[a-z][a-z0-9-]{1,30}")
 LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 # <registry>/<path>@sha256:<64 hex>. The registry is always written: docker.io too.
 IMAGE = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]{1,5})?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+@sha256:[0-9a-f]{64}")
+# Built from source by fabrica, in our own registry, whose path is not in this repository (US7).
+BUILT = re.compile(r"fabrica/sites@sha256:[0-9a-f]{64}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 HEALTH = re.compile(r"/[A-Za-z0-9._~/?=&%-]*")
 FOLDER = re.compile(r"(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+")
@@ -45,6 +49,7 @@ SETTING = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 FINDING = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}|GHSA(-[0-9a-z]{4}){3}")
 
 MEMORY_LEAST, MEMORY_MOST, MEMORY_TOGETHER = 32, 512, 1024
+REGISTRY_VARIABLE = "${SITES_REGISTRY}"
 SLOTS = 50
 FIRST_PORT = 21000
 DEFAULT_WAIT, LONGEST_WAIT = 60, 300
@@ -53,7 +58,7 @@ MOST_FOLDERS = 8
 KEPT_FOLDERS = ("/proc", "/sys", "/dev", "/tmp")  # noqa: S108
 
 REQUIRED = {"host", "on", "image", "slot", "port", "health", "memory"}
-OPTIONAL = {"tag", "wait", "settings", "writable", "accept"}
+OPTIONAL = {"tag", "wait", "settings", "writable", "accept", "source", "ref", "commit"}
 # A static site: its files are at Cloudflare Pages, taken from an image or built from a repository (US6).
 STATIC_REQUIRED = {"host", "on", "published"}
 FROM_IMAGE, FROM_SOURCE = {"image", "files"}, {"source", "commit", "output"}
@@ -215,6 +220,42 @@ def megabytes(memory):
     return int(match.group(1)) if match else None
 
 
+def built(image):
+    """Whether fabrica built this image from source."""
+    return isinstance(image, str) and bool(BUILT.fullmatch(image))
+
+
+def full_name(image):
+    return image.replace("fabrica/", REGISTRY_VARIABLE) if built(image) else image
+
+
+def source_faults(where, fields):
+    """Which source an image was built from: always known for one of ours, and only for those."""
+    if not built(fields.get("image")):
+        given = [field for field in ("commit", "ref", "source") if field in fields]
+        return [f"{where}.{field}: only with an image fabrica built" for field in given]
+    missing = [field for field in ("commit", "source") if field not in fields]
+    faults = [f"{where}.{field}: required with an image fabrica built" for field in missing]
+    if "tag" in fields:
+        faults.append(f"{where}.tag: an image fabrica built has none; use ref")
+    return faults + form_faults(where, fields, ORIGIN_FORMS)
+
+
+def form_faults(where, fields, forms):
+    return [
+        f"{where}.{field}: {reason}"
+        for field, form, reason in forms
+        if field in fields and not (isinstance(fields[field], str) and form.fullmatch(fields[field]))
+    ]
+
+
+ORIGIN_FORMS = (
+    ("source", SOURCE, "must be the https address of a public repository, without a login"),
+    ("commit", COMMIT, "must be the full commit, 40 hex digits"),
+    ("ref", REF, "must be the name of a tag"),
+)
+
+
 def project(name):
     """The Compose project of a program, and the Pages project of a static site."""
     return f"site-{name}"
@@ -240,17 +281,14 @@ def static_faults(where, name, fields):
     faults += [f"{where}.{field}: required" for field in sorted(required - set(fields))]
     # Pages may add a few characters to a project name that is taken anywhere in the world.
     published = rf"[0-9a-f]{{8}}\.{re.escape(project(name))}(-[a-z0-9]{{3}})?\.pages\.dev"
-    for field, form, reason in (
+    forms = (
         ("image", IMAGE, "must be <registry>/<path>@sha256:<64 hex digits>; a tag alone is not enough"),
         ("files", FOLDER, "must be a full path of plain names inside the image, such as /usr/share/nginx/html"),
-        ("source", SOURCE, "must be the https address of a public repository, without a login"),
-        ("commit", COMMIT, "must be the full commit, 40 hex digits"),
-        ("ref", REF, "must be the name of a tag"),
+        *ORIGIN_FORMS,
         ("output", OUTPUT, "must be a folder inside the repository, such as dist, or ."),
         ("published", re.compile(published), f"must be <8 hex digits>.{project(name)}.pages.dev"),
-    ):
-        if field in fields and not (isinstance(fields[field], str) and form.fullmatch(fields[field])):
-            faults.append(f"{where}.{field}: {reason}")
+    )
+    faults += form_faults(where, fields, forms)
     if "tag" in fields and not isinstance(fields["tag"], str):
         faults.append(f"{where}.tag: must be text; quote it")
     if "build" in fields:
@@ -289,7 +327,10 @@ def entry_faults(where, name, fields, domains, taken):
         faults.append(f"{where}.host: {fault}")
     if "on" in fields and fields["on"] != "app":
         faults.append(f"{where}.on: must be app or pages")
-    if "image" in fields and not (isinstance(fields["image"], str) and IMAGE.fullmatch(fields["image"])):
+    faults += source_faults(where, fields)
+    if "image" in fields and not (
+        built(fields["image"]) or (isinstance(fields["image"], str) and IMAGE.fullmatch(fields["image"]))
+    ):
         faults.append(f"{where}.image: must be <registry>/<path>@sha256:<64 hex digits>; a tag alone is not enough")
     if "tag" in fields and not isinstance(fields["tag"], str):
         faults.append(f"{where}.tag: must be text; quote it")
@@ -376,7 +417,8 @@ def plan(root, name=SITES_FILE):
                 "bridge": f"site-{fields['slot']}",
                 "ports": {"a": first, "b": first + 1},
                 "host": fields["host"],
-                "image": fields["image"],
+                # Compose fills in our registry's path, which stays out of every log (roles/sites/tasks/start.yml).
+                "image": full_name(fields["image"]),
                 "tag": fields.get("tag"),
                 "port": fields["port"],
                 "health": fields["health"],
@@ -400,7 +442,8 @@ def changed(root, base):
         except (RuntimeError, ValueError):
             continue  # Not there yet, or not valid then.
         held |= {(site, fields.get("image")) for site, fields in entries.items() if isinstance(fields, dict)}
-    programs = {site: fields for site, fields in load(root).items() if fields["on"] == "app"}
+    # An image of ours was scanned where it was built, and cannot be fetched without a login.
+    programs = {s: fields for s, fields in load(root).items() if fields["on"] == "app" and not built(fields["image"])}
     return sorted(site for site, fields in programs.items() if (site, fields["image"]) not in held)
 
 
@@ -418,10 +461,37 @@ def removed_static(root, base):
     return sorted(site for site in static(before) - static(load(root)) if NAME.fullmatch(site))
 
 
+def protected(root, ref=None):
+    """[(name, 'current' | 'previous', digest)] of the images of ours (contracts/sites-file.md): what each entry names on
+    main, and what it held before its last change; for a removed entry what it held last, so that a revert still works."""
+    ref = ref or versions.main_ref(root)
+    commits = versions.git(root, "rev-list", "--first-parent", ref, "--", SITES_FILE).split()
+    history = []
+    for commit in commits:
+        try:
+            entries = read_sites(versions.git(root, "show", f"{commit}:{SITES_FILE}"))
+        except (RuntimeError, ValueError):
+            if commit == commits[0]:
+                raise ValueError(f"{SITES_FILE}: cannot be read on main") from None
+            entries = {}  # Not there yet, or not valid then.
+        history.append({s: f["image"] for s, f in entries.items() if isinstance(f, dict) and built(f.get("image"))})
+    found = []
+    for site in sorted({site for images in history for site in images}):
+        now = history[0].get(site)
+        if now:
+            found.append((site, "current", now.partition("@")[2]))
+        # Newest first: the first other image is the one before the last change.
+        before = next((images[site] for images in history if images.get(site) not in (None, now)), None)
+        if before:
+            found.append((site, "previous", before.partition("@")[2]))
+    return found
+
+
 def main(arguments):
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--changed", metavar="base")
+    parser.add_argument("--protected", action="store_true")
     parser.add_argument("--removed-static", metavar="base")
     parser.add_argument("--file", default=SITES_FILE)
     parser.add_argument("folder", nargs="?", default=str(Path(__file__).resolve().parent.parent))
@@ -435,7 +505,14 @@ def main(arguments):
     except ValueError as error:
         print(error, file=sys.stderr)
         return 1
-    if options.changed or options.removed_static:
+    if options.protected:
+        try:
+            for site, kind, digest in protected(options.folder):
+                print("sites", site, kind, digest)
+        except (RuntimeError, ValueError) as error:
+            print(error, file=sys.stderr)
+            return 1
+    elif options.changed or options.removed_static:
         try:
             if options.changed:
                 print("\n".join(changed(options.folder, options.changed)))

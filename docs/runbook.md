@@ -903,7 +903,7 @@ new server for a missing `current` one, would fail.
 ## site-add
 
 Put a program (a website or API that runs) online from a public Docker image (spec 009). For a website that is only files,
-use `site-static`: it costs no memory. Programs from source are not offered yet.
+use `site-static`: it costs no memory. From source, or when the image has no Arm build: `site-no-arm-build`.
 
 1. Actions, `site-prepare`, from `main`: a name, the address (`<name>.<one of our domains>`) and the image link. The port
    comes from the image if it names one; memory is 256 MB unless you say otherwise. For software we did not write,
@@ -915,6 +915,35 @@ use `site-static`: it costs no memory. Programs from source are not offered yet.
 A site gets no secret, no database and no disk: what it writes is in memory, inside its limit, and gone when it restarts.
 It reaches the internet, and nothing of ours. It is not backed up and has no outside monitor. A setting (`more`) is
 public. An image that writes to a folder of its own needs it in `writable`; volumes the image declares are added for you.
+
+## site-no-arm-build
+
+Our servers have Arm processors. A program built for another kind cannot be converted, but it can be built again from its
+source, if the repository has a `Dockerfile` in its first folder.
+
+1. First look for another tag or image with `linux/arm64`: it costs nothing to run and is updated by its makers.
+2. `site-prepare` as in `site-add`, with `source` in place of the image: `https://github.com/someone/shop@v2.1`, a tag or a
+   full commit; a branch is refused. With the image given too, the summary says that the image was not used.
+3. fabrica's workflow `hosted-sites` builds that commit on an Arm machine without any credential, scans the result and
+   stores it in our registry. This takes minutes, at most an hour. Then merge the pull request as usual.
+
+A new version is the same with a new tag. Changing only a setting builds nothing again.
+
+## site-build-failed
+
+fabrica could not build a program or a static site. The last line of `site-prepare`'s summary has the reason, the run it
+links has the build's own output. Nothing was changed and nothing of the build is kept.
+
+| Reason | Do |
+|---|---|
+| no Dockerfile in its first folder | It cannot be built here. Look for an image, or another repository |
+| the Dockerfile failed | Read the output. `no match for platform` or `exec format error`: a part of it has no Arm build, so neither has the program. Otherwise try another tag |
+| at most 1 GB | Too large to host |
+| critical vulnerability | As in `site-refused`. Building again gives another image, so accept it in the same `site-prepare` run |
+| the registry refused the login | The secrets `REGISTRY*` of fabrica's environment `hosted-sites`: terra's runbook, `registry-token-rotate` |
+
+A deploy that says "could not be read from our registry": the servers' login is refused (`registry-login`), or the image is
+gone, because the pull request waited more than 30 days. Then run `site-prepare` again.
 
 ## site-static
 
@@ -1005,7 +1034,7 @@ sites are not our software, so the usual cure is a restart or an older version.
 
 | Reason | Do |
 |---|---|
-| no build for our Arm server | Look for another tag or image that has one. It cannot be converted |
+| no build for our Arm server | See `site-no-arm-build` |
 | more than 1 GB | Look for a smaller variant (`-slim`, `-alpine`) |
 | critical vulnerability | Take a newer image. If there is none and the risk is small, accept it: `more: {accept: [{id: CVE-..., reason: ...}]}`. Both are public, and it counts for that exact image only |
 | may not be fetched without a login | The image is private or misspelt. Only public images can be hosted |

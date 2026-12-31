@@ -37,7 +37,8 @@
   ansible.builtin.command:
     argv: [docker, image, rm, "{{ sites_old_image }}"]
   register: sites_image_gone
+  no_log: "{{ '/fabrica/' in sites_old_image }}"
   changed_when: sites_image_gone.rc == 0
   # Another site may run the same image, and an interrupted run may have removed it.
   failed_when: sites_image_gone.rc != 0 and sites_image_gone.stderr is not search('conflict|No such image')
-  when: not sites_same and sites_old_image not in ['', sites_site.image]
+  when: not sites_same and sites_old_image not in ['', sites_image_name]

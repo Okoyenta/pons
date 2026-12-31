@@ -5,7 +5,8 @@ usage: scripts/fabrica_run.py   (FABRICA_TOKEN; FABRICA_REQUEST, a JSON object: 
 
 Starts the workflow with a random `request`, finds the run by it, waits, and reads result.json from its artifact. The
 token may start that workflow and nothing else; it is only ever read from the environment and never printed. The answer
-goes to GITHUB_OUTPUT as `published`, checked first: the other repository ran code we did not write.
+goes to GITHUB_OUTPUT, as `published` or as `facts` (one line of JSON), checked first: the other repository ran code we
+did not write.
 Exit 0: done. 1: not done, the reason in plain words.
 """
 
@@ -22,10 +23,14 @@ import zipfile
 
 API = "https://api.github.com/repos/Okoyenta/fabrica/actions"
 WORKFLOW = "hosted-sites.yml"
-ACTIONS = {"publish": "published", "delete": "deleted"}
+ACTIONS = {"publish": "published", "delete": "deleted", "build": "facts"}
 INPUTS = {"site", "image", "files", "source", "commit", "build", "output"}
 PUBLISHED = re.compile(r"[0-9a-f]{8}\.site-[a-z][a-z0-9-]{1,34}\.pages\.dev")
-FIND_FOR, WAIT_FOR, PAUSE = 120, 25 * 60, 10
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+FOLDER = re.compile(r"(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+")
+FINDING = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}|GHSA(-[0-9a-z]{4}){3}")
+# A build's own limit in fabrica is 60 minutes.
+FIND_FOR, WAIT_FOR, PAUSE = 120, 75 * 60, 10
 MOST_BYTES = 8 * 10**6
 
 
@@ -90,6 +95,37 @@ def result(archive):
     return found
 
 
+def good_facts(facts):
+    """Whether these are the facts of a built image, each in its own form (scripts/site_image.py names them)."""
+
+    def every(name, kind, form=None):
+        items = facts[name]
+        return isinstance(items, list) and all(type(i) is kind and (form is None or form.fullmatch(i)) for i in items)
+
+    if not isinstance(facts, dict) or set(facts) != {"digest", "size", "user", "ports", "volumes", "findings"}:
+        return False
+    findings = facts["findings"]
+    return (
+        isinstance(facts["digest"], str)
+        and bool(DIGEST.fullmatch(facts["digest"]))
+        and type(facts["size"]) is int
+        and isinstance(facts["user"], str)
+        and facts["user"].isprintable()
+        and every("ports", int)
+        and every("volumes", str, FOLDER)
+        and isinstance(findings, dict)
+        and all(FINDING.fullmatch(name) and isinstance(what, str) for name, what in findings.items())
+    )
+
+
+def good(action, value):
+    if action == "delete":
+        return value is True
+    if action == "build":
+        return good_facts(value)
+    return isinstance(value, str) and bool(PUBLISHED.fullmatch(value))
+
+
 def run(asked, github, wait=time.sleep, clock=time.monotonic):
     """fabrica's answer to one request."""
     action = asked.get("action")
@@ -114,8 +150,7 @@ def run(asked, github, wait=time.sleep, clock=time.monotonic):
     if "error" in answer:
         raise Failed(f"{' '.join(str(answer['error']).split())[:500]}; {seen}")
     value = answer.get(ACTIONS[action])
-    good = value is True if action == "delete" else isinstance(value, str) and PUBLISHED.fullmatch(value)
-    if found["conclusion"] != "success" or not good:
+    if found["conclusion"] != "success" or not good(action, value):
         raise Failed(f"fabrica: the run did not do it; {seen}")
     return value
 
@@ -130,10 +165,12 @@ def main(environment):
         with open(environment.get("GITHUB_STEP_SUMMARY", os.devnull), "a", encoding="utf-8") as file:
             file.write(f"### Refused: nothing was prepared\n\n{reason}\n")
         return 1
-    if isinstance(value, str):
-        with open(environment.get("GITHUB_OUTPUT", os.devnull), "a", encoding="utf-8") as file:
+    with open(environment.get("GITHUB_OUTPUT", os.devnull), "a", encoding="utf-8") as file:
+        if isinstance(value, str):
             file.write(f"published={value}\n")
-    print(f"fabrica: done{f': {value}' if isinstance(value, str) else ''}")
+        elif isinstance(value, dict):
+            file.write(f"facts={json.dumps(value)}\n")
+    print("fabrica: done")
     return 0
 
 
