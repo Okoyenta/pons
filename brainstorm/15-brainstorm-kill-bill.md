@@ -20,12 +20,14 @@ kept fully apart.
 **Out of scope:** prices, plans and checkout screens (fabrica); tax and accounting.
 **Waiting on:** briefs 3 to 6, 11 and 14 (customers need accounts), and a product with something to sell.
 **Open questions:**
-- **Is Kill Bill still the right choice?** A payment provider's own subscription billing may cover a
-  first product with no memory, upgrades or backups to look after. Compare them before specifying.
+- ~~Is Kill Bill still the right choice?~~ Resolved 2 Jan 2027: yes. The owner wants to self-host, after hearing that a
+  payment provider's own subscription billing would need no memory, upgrades or backups. The timing stays the
+  same: not before a product is about to charge. Kill Bill still needs a payment provider behind it.
 - Which payment provider, and what its notifications need. They may require a public address, which is
   a terra change.
 - App Store and Google Play rules on selling digital goods inside mobile apps.
-- Whether the admin pages are needed. If so, behind an Access address from terra.
+- Whether the admin pages (Kaui) are needed. If so, behind an Access address from terra (terra brief 20). Their
+  memory is not in the 1 GB, and `app` is already planned at 85%.
 - Whether the 1 GB still fits once real products are running.
 
 ## Why

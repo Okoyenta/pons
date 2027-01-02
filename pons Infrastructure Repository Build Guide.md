@@ -445,7 +445,7 @@ A server-level change can lock everyone out, so it is tested first:
 
 ## Build order
 
-The work is split into 16 briefs in `brainstorm/`, one spec each (14 Dec 2026; brief 8, Redis, added 26 Dec 2026; briefs 9, hosted sites, and 10, fabrica's checks on dev, added 29 Dec 2026; brief 16, fabrica on dev, added 2 Jan 2027). They replace the 10 steps that stood here. Each brief holds its scope, open questions and the prompt for `/speckit-specify`. Where a brief records a later decision than this guide, the brief wins; the constitution wins over both.
+The work is split into 19 briefs in `brainstorm/`, one spec each (14 Dec 2026; brief 8, Redis, added 26 Dec 2026; briefs 9, hosted sites, and 10, fabrica's checks on dev, added 29 Dec 2026; brief 16, fabrica on dev, and drafts 17 to 19, self-hosted company tools, added 2 Jan 2027). They replace the 10 steps that stood here. Each brief holds its scope, open questions and the prompt for `/speckit-specify`. Where a brief records a later decision than this guide, the brief wins; the constitution wins over both.
 
 **Built**
 
@@ -472,6 +472,12 @@ The work is split into 16 briefs in `brainstorm/`, one spec each (14 Dec 2026; b
 | [ ] | 14. Shared login (Keycloak) with Google sign-in, when a product needs sign-in | 3 to 5; a constitution amendment |
 | [ ] | 15. Billing with Kill Bill, only when a product is about to charge | 3 to 6, 11 and 14 |
 | [ ] | 16. Developing fabrica on the dev server: its tools, previews through the editor, local test databases without Docker | 7 |
+| [ ] | 17. Error tracking for the products (GlitchTip). Draft | 3 to 5, 11; terra brief 20 |
+| [ ] | 18. Newsletters (Listmonk), once there is a list. Draft | 3 to 5; terra briefs 19 and 20 |
+| [ ] | 19. Support desk (FreeScout), once the mailbox is hard to follow. Draft | 3 to 5; a rented mailbox; terra brief 20 |
+
+Briefs 17 to 19 together need an estimated 1.0 to 1.3 GB on `workers`, where about 1.7 GB is left below the 85% limit.
+Measure each before starting the next (the note in brief 17).
 
 Built briefs come first, then the rest in order of importance. Renumbered on 29 Dec 2026 (the owner's
 decision). Numbers used from 24 to 28 Dec 2026, which specs, proofs and pull requests from those days still
